@@ -12,8 +12,8 @@ public extension FormatRule {
     /// Replaces forwarding overloads with default arguments on the original declaration
     static let redundantOverload = FormatRule(
         help: "Replace forwarding overloads with default arguments.",
-        disabledByDefault: true,
-        usesProjectContext: true
+        usesProjectContext: true,
+        options: ["overload-visibility"]
     ) { formatter in
         let candidates = formatter.redundantOverloadCandidates().filter { candidate in
             guard let fileURL = formatter.currentFileURL,
@@ -127,7 +127,7 @@ extension Formatter {
 
         var candidates = [RedundantOverloadCandidate]()
 
-        for (name, typeDeclarations) in typeDeclarationsByName {
+        for typeDeclarations in typeDeclarationsByName.values {
             // Protocol requirements can't have default arguments. Extensions of a
             // protocol are excluded as well, since they share the same qualified name.
             guard !typeDeclarations.contains(where: { $0.keyword == "protocol" }) else { continue }
@@ -135,18 +135,15 @@ extension Formatter {
             // A method with a default argument can't witness a requirement without that
             // parameter. The protocol may be declared in another file, so skip any type
             // that declares a conformance (or a superclass) here or in a local extension.
-            let declaresConformance = typeDeclarations.contains(where: { !$0.conformances.isEmpty }) ||
-                typeDeclarationsByName.contains { qualifiedName, declarations in
-                    qualifiedName.hasSuffix(".\(name)") &&
-                        declarations.contains { $0.keyword == "extension" && !$0.conformances.isEmpty }
-                }
-            guard !declaresConformance else { continue }
+            guard !typeDeclarations.contains(where: { !$0.conformances.isEmpty }) else { continue }
 
             let functions = typeDeclarations.flatMap { typeDeclaration in
                 typeDeclaration.body.filter { $0.keyword == "func" }
             }
 
-            for wrapper in functions where !declarationIsObjectiveC(wrapper) && !wrapper.hasModifier("override") {
+            for wrapper in functions where !declarationIsObjectiveC(wrapper) &&
+                effectiveVisibility(of: wrapper) <= options.overloadVisibility
+            {
                 let matchingFunctions = functions.filter { target in
                     target !== wrapper && defaultArgumentMatch(
                         wrapper: wrapper,
@@ -173,7 +170,9 @@ extension Formatter {
                     }
                 }
 
-            for wrapper in extensionFunctions where !declarationIsObjectiveC(wrapper) {
+            for wrapper in extensionFunctions where !declarationIsObjectiveC(wrapper) &&
+                effectiveVisibility(of: wrapper) <= options.overloadVisibility
+            {
                 let matchingCases = enumCases.filter { enumCase in
                     defaultArgumentMatch(
                         wrapper: wrapper,

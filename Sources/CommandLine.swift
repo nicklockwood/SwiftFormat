@@ -1402,7 +1402,7 @@ func processInput(_ inputURLs: [URL],
 
     // Resolve the effective rules for the selected inputs before scanning the wider project.
     // Rules can vary by directory or source filter, so checking the top-level options isn't sufficient.
-    var requiresProjectIndex = false
+    var requiredFeatures = Set<ProjectContextFeature>()
     if projectIndexMode == .auto {
         let projectIndexRequirementErrors = enumerateFiles(
             withInputURLs: inputURLs,
@@ -1417,15 +1417,20 @@ func processInput(_ inputURLs: [URL],
             var options = try applyOverrides(to: options, for: inputURL)
             try options.addFilterArguments(path: inputURL.path, source: input)
             let rules = options.rules ?? defaultRules
-            let usesProjectContext = rules.contains {
-                FormatRules.byName[$0]?.usesProjectContext == true
+            let features = rules.reduce(into: Set<ProjectContextFeature>()) { features, name in
+                features.formUnion(FormatRules.byName[name]?.projectContextFeatures ?? [])
             }
-            return { requiresProjectIndex = requiresProjectIndex || usesProjectContext }
+            return {
+                requiredFeatures.formUnion(features)
+            }
         }
         guard projectIndexRequirementErrors.isEmpty else {
             return ((0, 0, 0, 0), projectIndexRequirementErrors)
         }
     }
+
+    let requiresProjectIndex = !requiredFeatures.isEmpty
+    let requiresFunctionReferences = requiredFeatures.contains(.functionReferences)
 
     // Build a complete, immutable project index before any file is formatted.
     let projectIndex: ProjectIndex? = requiresProjectIndex ? {
@@ -1465,11 +1470,16 @@ func processInput(_ inputURLs: [URL],
                    let key,
                    let cached = caches[rootCacheURL]?.sourceIndexes[key],
                    cached.contentHash == sourceHash,
-                   cached.moduleIdentifiers == modules.sorted()
+                   cached.moduleIdentifiers == modules.sorted(),
+                   !requiresFunctionReferences || cached.includesFunctionReferences
                 {
                     sourceIndex = cached
                 } else {
-                    sourceIndex = makeSourceFileIndex(from: source, moduleIdentifiers: modules)
+                    sourceIndex = makeSourceFileIndex(
+                        from: source,
+                        moduleIdentifiers: modules,
+                        includeFunctionReferences: requiresFunctionReferences
+                    )
                 }
                 indexQueue.sync {
                     indexedFiles.append((fileURL.standardizedFileURL.path, sourceIndex))
@@ -1733,7 +1743,8 @@ func processInput(_ inputURLs: [URL],
                         if outputURL == inputURL {
                             caches[fileCacheURL, default: SwiftFormatCache()].sourceIndexes[cacheKey] = makeSourceFileIndex(
                                 from: output,
-                                moduleIdentifiers: Set(projectIndex?.files[inputURL.path]?.moduleIdentifiers ?? [])
+                                moduleIdentifiers: Set(projectIndex?.files[inputURL.path]?.moduleIdentifiers ?? []),
+                                includeFunctionReferences: requiresFunctionReferences
                             )
                         }
                     }

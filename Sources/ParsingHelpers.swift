@@ -5637,7 +5637,7 @@ extension Formatter {
             let project = project()
             let modules = Set(project.files[fileURL.standardizedFileURL.path]?.moduleIdentifiers ?? [])
             let properties = project.files.values.filter { !modules.isDisjoint(with: $0.moduleIdentifiers) }
-                .flatMap(\.propertyDeclarations).filter { $0.declaringType == owner && $0.name == tokens[name].string }
+                .flatMap(\.propertyDeclarations).filter { !$0.isStatic && $0.declaringType == owner && $0.name == tokens[name].string }
             guard properties.count == 1 else { return nil }
             return properties.first?.type
         }

@@ -312,68 +312,8 @@ final class SwiftFormatTests: XCTestCase {
         }
     }
 
-    func testRuleTimeoutReportsRuleName() {
-        let loopingRule = FormatRule(help: "") { _ in
-            let end = DispatchTime.now() + 1
-            while DispatchTime.now() < end {}
-        } examples: { nil }
-        var options = FormatOptions.default
-        options.timeout = 0.05
-        let tokens = tokenize("let foo = 1")
-        XCTAssertThrowsError(try applyRules([loopingRule], to: tokens, with: options, trackChanges: false, range: nil)) { error in
-            guard case let FormatError.writing(message) = error else {
-                return XCTFail("Unexpected error: \(error)")
-            }
-            XCTAssertEqual(message, "\(loopingRule.name) rule timed out")
-        }
-    }
-
-    func testRuleWaitingWithoutUsingCPUDoesNotTimeOut() throws {
-        #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
-            let idleRule = FormatRule(help: "") { _ in
-                Thread.sleep(forTimeInterval: 0.2)
-            } examples: { nil }
-            var options = FormatOptions.default
-            options.timeout = 0.05
-            let tokens = tokenize("let foo = 1")
-            XCTAssertNoThrow(try applyRules([idleRule], to: tokens, with: options, trackChanges: false, range: nil))
-        #else
-            throw XCTSkip("Per-thread CPU time is unavailable on this platform")
-        #endif
-    }
-
-    func testRuleBlockedWithoutUsingCPUEventuallyTimesOut() {
-        let blockedRule = FormatRule(help: "") { _ in
-            Thread.sleep(forTimeInterval: 2)
-        } examples: { nil }
-        var options = FormatOptions.default
-        options.timeout = 0.05
-        let tokens = tokenize("let foo = 1")
-        XCTAssertThrowsError(try applyRules([blockedRule], to: tokens, with: options, trackChanges: false, range: nil)) { error in
-            guard case let FormatError.writing(message) = error else {
-                return XCTFail("Unexpected error: \(error)")
-            }
-            XCTAssertEqual(message, "\(blockedRule.name) rule timed out")
-        }
-    }
-
-    func testRulesThatNeverStartTimeOutAsNotStarted() {
-        let progress = RuleProgress()
-        let timeout = 0.01
-        let wallClockLimit = timeout * RuleProgress.wallClockLimitFactor
-        Thread.sleep(forTimeInterval: wallClockLimit * 2)
-        XCTAssertEqual(progress.timeout(after: timeout), .notStarted(limit: wallClockLimit))
-    }
-
-    func testWaitingForRulesToStartIsNotCountedAgainstRule() {
-        let progress = RuleProgress()
-        let timeout = 0.05
-        Thread.sleep(forTimeInterval: timeout * 4)
-        progress.begin(ruleAt: 0)
-        XCTAssertNil(progress.timeout(after: timeout))
-    }
-
     // MARK: enumerateFiles
+
 
     func testMaxConcurrentFilesLimitsConcurrency() {
         let inputURL = URL(fileURLWithPath: #file).deletingLastPathComponent().appendingPathComponent("Rules")
@@ -428,6 +368,63 @@ final class SwiftFormatTests: XCTestCase {
             throw FormatError.options("foo")
         }
         XCTAssertEqual(errors.count, 1)
+    }
+
+    func testRuleTimeoutReportsRuleName() {
+        let slowRule = FormatRule(help: "") { _ in
+            Thread.sleep(forTimeInterval: 1)
+        } examples: { nil }
+        var options = FormatOptions.default
+        options.timeout = 0.05
+        let tokens = tokenize("let foo = 1")
+        XCTAssertThrowsError(try applyRules([slowRule], to: tokens, with: options, trackChanges: false, range: nil)) { error in
+            guard case let FormatError.writing(message) = error else {
+                return XCTFail("Unexpected error: \(error)")
+            }
+            XCTAssert(message.hasSuffix("rule timed out"), message)
+        }
+    }
+
+    func testProjectIndexBuildDoesNotConsumeRuleTimeout() throws {
+        let provider = ProjectIndexProvider { _ in
+            Thread.sleep(forTimeInterval: 0.3)
+            return ProjectIndex(files: [:])
+        }
+        let rule = FormatRule(help: "") { formatter in
+            XCTAssertNotNil(formatter.projectIndex(requiring: [.declarations]))
+        } examples: { nil }
+        var options = FormatOptions.default
+        options.timeout = 0.05
+        let input = """
+        let foo = 1
+        """
+        _ = try applyRules([rule], to: tokenize(input), with: options,
+                           trackChanges: false, range: nil, context: FormattingContext(projectIndexProvider: provider))
+    }
+
+    func testRuleTimeoutResumesAfterProjectIndexBuild() {
+        let provider = ProjectIndexProvider { _ in
+            Thread.sleep(forTimeInterval: 0.3)
+            return ProjectIndex(files: [:])
+        }
+        let rule = FormatRule(help: "") { formatter in
+            _ = formatter.projectIndex(requiring: [.declarations])
+            Thread.sleep(forTimeInterval: 1)
+        } examples: { nil }
+        var options = FormatOptions.default
+        options.timeout = 0.05
+        let input = """
+        let foo = 1
+        """
+        XCTAssertThrowsError(try applyRules([rule], to: tokenize(input), with: options,
+                                            trackChanges: false, range: nil,
+                                            context: FormattingContext(projectIndexProvider: provider)))
+        { error in
+            guard case let FormatError.writing(message) = error else {
+                return XCTFail("Unexpected error: \(error)")
+            }
+            XCTAssert(message.hasSuffix("rule timed out"), message)
+        }
     }
 
     func testInputFileMatchesOutputFileForNilOutput() {

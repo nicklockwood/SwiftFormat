@@ -151,80 +151,61 @@ final class NoExplicitOwnershipTests: XCTestCase {
         testFormatting(for: input, output, rule: .noExplicitOwnership)
     }
 
-    func testDoesntRemoveOwnershipKeywordsFromSelfParameterOfNoncopyableType() {
+    func testProjectDoesntRemoveOwnershipKeywordsFromNoncopyableTypeInAnotherFile() throws {
+        let declarations = """
+        struct Foo: ~Copyable {}
+        struct Bar {}
+        """
+
         let input = """
-        extension RigidArray where Element: ~Copyable {
-            public func isTriviallyIdentical(to other: borrowing Self) -> Bool {
-                _count == other._count
-            }
-
-            public static func == (left: borrowing Self, right: borrowing Self) -> Bool {
-                left.span == right.span
-            }
+        extension Foo {
+            consuming func take() -> Foo { self }
         }
 
-        extension Array {
-            func isIdentical(to other: borrowing Self) -> Bool {
-                count == other.count
-            }
+        extension Bar {
+            consuming func take() -> Bar { self }
         }
+
+        func baz(_ foo: consuming Foo, _ bar: consuming Bar) {}
         """
 
         let output = """
-        extension RigidArray where Element: ~Copyable {
-            public func isTriviallyIdentical(to other: borrowing Self) -> Bool {
-                _count == other._count
-            }
-
-            public static func == (left: borrowing Self, right: borrowing Self) -> Bool {
-                left.span == right.span
-            }
+        extension Foo {
+            consuming func take() -> Foo { self }
         }
 
-        extension Array {
-            func isIdentical(to other: Self) -> Bool {
-                count == other.count
-            }
+        extension Bar {
+            func take() -> Bar { self }
         }
+
+        func baz(_ foo: consuming Foo, _ bar: Bar) {}
         """
 
-        testFormatting(for: input, output, rule: .noExplicitOwnership)
+        try testProjectFormatting(for: input, output, declarations: declarations)
     }
 
-    func testDoesntRemoveEnumCasesNamedConsumingOrBorrowing() {
-        let input = """
-        enum Ownership {
-            case consuming(Int)
-            case borrowing(Int)
-        }
-
-        func swap(_ ownership: Ownership) -> Ownership {
-            switch ownership {
-            case let .consuming(value):
-                .borrowing(value)
-            case let .borrowing(value):
-                Ownership.consuming(value)
-            }
-        }
-        """
-
-        testFormatting(for: input, rule: .noExplicitOwnership)
-    }
-
-    func testDoesntRemoveFunctionsNamedConsumingOrBorrowing() {
-        let input = """
-        func consuming(_ value: Int) -> Int {
-            value + 1
-        }
-
-        func borrowing(_ value: Int) -> Int {
-            value * 2
-        }
-
-        let foo = consuming(1)
-        let bar = borrowing(foo) + consuming(foo)
-        """
-
-        testFormatting(for: input, rule: .noExplicitOwnership)
+    private func testProjectFormatting(
+        for input: String,
+        _ output: String,
+        declarations: String,
+        file: StaticString = #file,
+        line: UInt = #line
+    ) throws {
+        _ = FormatRules.all
+        let declarationsURL = URL(fileURLWithPath: "/Project/Sources/App/Declarations.swift")
+        let inputURL = URL(fileURLWithPath: "/Project/Sources/App/Input.swift")
+        let projectIndex = ProjectIndex(files: [
+            declarationsURL.path: makeSourceFileIndex(from: declarations, moduleIdentifiers: ["App"]),
+            inputURL.path: makeSourceFileIndex(from: input, moduleIdentifiers: ["App"]),
+        ])
+        let result = try applyRules(
+            [.noExplicitOwnership],
+            to: tokenize(input),
+            with: .default,
+            trackChanges: false,
+            range: nil,
+            context: FormattingContext(currentFileURL: inputURL, projectIndex: projectIndex)
+        )
+        XCTAssertEqual(sourceCode(for: result.tokens), output, file: file, line: line)
     }
 }

@@ -16,15 +16,15 @@ public extension FormatRule {
         // Ownership modifiers can't be removed from noncopyable types
         let noncopyableTypeNames = formatter.noncopyableTypeNames()
         func isNoncopyableType(named name: String?) -> Bool {
-            name.map(noncopyableTypeNames.contains) ?? false
-        }
-
-        // Whether `Self` in the type enclosing the given index may be noncopyable,
-        // e.g. in `struct Foo: ~Copyable` or `extension Foo where Element: ~Copyable`
-        func enclosingTypeMayBeNoncopyable(at index: Int) -> Bool {
-            guard let type = formatter.parseEnclosingType(containing: index) else { return false }
-            return formatter.containsCopyableSuppression(in: type.keywordIndex ..< type.openBraceIndex)
-                || isNoncopyableType(named: formatter.nominalTypeName(of: type))
+            guard let name else { return false }
+            if noncopyableTypeNames.contains(name) {
+                return true
+            }
+            guard let fileURL = formatter.currentFileURL else { return false }
+            return formatter.projectIndex(requiring: [.declarations])?.isNoncopyableType(
+                named: name,
+                visibleFrom: fileURL
+            ) ?? false
         }
 
         formatter.forEachToken { keywordIndex, token in
@@ -49,7 +49,11 @@ public extension FormatRule {
             let isValidOwnershipModifier: Bool
             if formatter.tokens[nextTokenIndex] == .keyword("func") {
                 // A `consuming` method of a noncopyable type can consume or mutate `self`
-                if token == .identifier("consuming"), enclosingTypeMayBeNoncopyable(at: keywordIndex) {
+                if token == .identifier("consuming"),
+                   let type = formatter.parseEnclosingType(containing: keywordIndex),
+                   formatter.containsCopyableSuppression(in: type.keywordIndex ..< type.openBraceIndex)
+                   || isNoncopyableType(named: type.name?.unqualifiedTypeName)
+                {
                     return
                 }
                 isValidOwnershipModifier = true
@@ -60,10 +64,6 @@ public extension FormatRule {
             {
                 // A parameter of a noncopyable type must specify its ownership
                 if isNoncopyableType(named: type.nominalTypeName) {
-                    return
-                }
-                // `Self` is the enclosing type
-                if type.nominalTypeName == "Self", enclosingTypeMayBeNoncopyable(at: keywordIndex) {
                     return
                 }
                 isValidOwnershipModifier = true
@@ -133,14 +133,5 @@ extension TypeName {
     var nominalTypeName: String? {
         guard tokens.first?.isIdentifier == true else { return nil }
         return tokens.prefix { $0 != .startOfScope("<") }.last(where: \.isIdentifier)?.string
-    }
-}
-
-extension Formatter {
-    func nominalTypeName(of declaration: TypeDeclaration) -> String? {
-        guard let nameIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: declaration.keywordIndex) else {
-            return nil
-        }
-        return parseType(at: nameIndex)?.nominalTypeName
     }
 }

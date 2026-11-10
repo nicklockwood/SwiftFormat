@@ -1226,12 +1226,25 @@ func processInput(_ inputURLs: [URL],
     // Load cache
     let cacheDirectory = cacheURL?.deletingLastPathComponent().absoluteURL
     var cache: [String: String]?
+    var cacheIsDirty = false
     if let cacheURL {
-        if let data = try? Data(contentsOf: cacheURL) {
-            cache = try? JSONDecoder().decode([String: String].self, from: data)
+        if let data = try? Data(contentsOf: cacheURL),
+           let decodedCache = try? JSONDecoder().decode([String: String].self, from: data)
+        {
+            cache = decodedCache
+        } else {
+            cache = [:]
+            cacheIsDirty = true
         }
-        cache = cache ?? [:]
     }
+
+    func updateCache(_ value: String?, for key: String) {
+        if cache?[key] != value {
+            cache?[key] = value
+            cacheIsDirty = true
+        }
+    }
+
     // Logging skipped files
     var outputFlags: OutputFlags = (0, 0, 0, 0)
     let skippedHandler: FileEnumerationHandler? = verbose ? { inputURL, _, _ in
@@ -1489,7 +1502,7 @@ func processInput(_ inputURLs: [URL],
                 // No changes needed
                 return {
                     outputFlags.filesChecked += 1
-                    cache?[cacheKey] = cacheValue
+                    updateCache(cacheValue, for: cacheKey)
                     showConfigurationWarnings(configurationWarnings, options: options)
                 }
             }
@@ -1508,7 +1521,7 @@ func processInput(_ inputURLs: [URL],
                     outputFlags.filesChecked += 1
                     outputFlags.filesFailed += 1
                     outputFlags.filesWritten += 1
-                    cache?[cacheKey] = cacheValue
+                    updateCache(cacheValue, for: cacheKey)
                     showConfigurationWarnings(configurationWarnings, options: options)
                 }
             }
@@ -1568,7 +1581,7 @@ func processInput(_ inputURLs: [URL],
         }
     }
     // Save cache
-    if outputFlags.filesChecked > 0, let cache, let cacheURL, let cacheDirectory {
+    if outputFlags.filesChecked > 0, cacheIsDirty, let cache, let cacheURL, let cacheDirectory {
         do {
             let data = try JSONEncoder().encode(cache)
             try data.write(to: cacheURL, options: .atomic)

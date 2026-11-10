@@ -342,6 +342,26 @@ final class CommandLineTests: XCTestCase {
         }
     }
 
+    func testUnchangedFormattingCacheIsNotRewritten() throws {
+        try withTmpDirectory(["Input.swift": "let input = 1\n"]) { directory in
+            let cacheURL = directory.appendingPathComponent("swiftformat.cache")
+            let arguments = "Input.swift --rules indent --cache \(cacheURL.path) --quiet"
+            CLI.print = { _, _ in }
+
+            XCTAssertEqual(CLI.run(in: directory.path, with: arguments), .ok)
+            let original = try Data(contentsOf: cacheURL)
+            let timestamp = Date(timeIntervalSince1970: 1_000_000)
+            try FileManager.default.setAttributes([.modificationDate: timestamp], ofItemAtPath: cacheURL.path)
+
+            XCTAssertEqual(CLI.run(in: directory.path, with: arguments), .ok)
+            XCTAssertEqual(try Data(contentsOf: cacheURL), original)
+            XCTAssertEqual(
+                try FileManager.default.attributesOfItem(atPath: cacheURL.path)[.modificationDate] as? Date,
+                timestamp
+            )
+        }
+    }
+
     func testFileInputWithStdoutOutputPrintsFormattedSource() throws {
         let input = "func foo() {\n print(1)\n}\n"
         try withTmpDirectory(["foo.swift": input]) { directory in

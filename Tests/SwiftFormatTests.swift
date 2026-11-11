@@ -314,7 +314,6 @@ final class SwiftFormatTests: XCTestCase {
 
     // MARK: enumerateFiles
 
-
     func testMaxConcurrentFilesLimitsConcurrency() {
         let inputURL = URL(fileURLWithPath: #file).deletingLastPathComponent().appendingPathComponent("Rules")
         let lock = NSLock()

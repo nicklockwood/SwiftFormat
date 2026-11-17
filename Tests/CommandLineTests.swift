@@ -1035,6 +1035,32 @@ final class CommandLineTests: XCTestCase {
         XCTAssert(error.contains("'ifdef' is not a formatting rule"), error)
     }
 
+    func testMaxConcurrentFilesOption() throws {
+        try withTmpDirectory([
+            "Sources/First.swift": "let first = 1;\n",
+            "Sources/Nested/Second.swift": "let second = 2;\n",
+        ]) { directory in
+            CLI.print = { _, _ in }
+            XCTAssertEqual(CLI.run(
+                in: directory.path,
+                with: "Sources --max-concurrent-files 1 --timeout 2.5 --rules semicolons --cache ignore"
+            ), .ok)
+            XCTAssertEqual(try String(contentsOf: directory.appendingPathComponent("Sources/First.swift")), "let first = 1\n")
+            XCTAssertEqual(try String(contentsOf: directory.appendingPathComponent("Sources/Nested/Second.swift")), "let second = 2\n")
+        }
+    }
+
+    func testInvalidMaxConcurrentFilesOptionFails() {
+        var error = ""
+        CLI.print = { message, type in
+            if type == .error {
+                error += message + "\n"
+            }
+        }
+        XCTAssertEqual(CLI.run(in: projectDirectory.path, with: "Sources/EnumAssociable.swift --max-concurrent-files 0 --lint"), .error)
+        XCTAssert(error.contains("--max-concurrent-files option expects a positive integer"), error)
+    }
+
     func testBadConfigFails2() {
         var error = ""
         CLI.print = { message, type in

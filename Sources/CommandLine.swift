@@ -237,6 +237,8 @@ func printHelp(as type: CLI.OutputType) {
     --reporter         Report format: \(Reporters.help)
     --lenient          Suppress errors for unformatted code in --lint mode
     --strict           Emit errors for unformatted code when formatting
+    --max-concurrent-files
+                       Maximum number of files to format concurrently (default: automatic)
     --verbose          Display detailed formatting output and warnings/errors
     --quiet            Disables non-critical output messages and warnings
     --color            Colored output: "auto" (default), "always" or "never"
@@ -464,6 +466,15 @@ func processArguments(_ args: [String], environment: [String: String] = [:], in 
 
         // Verbose
         verbose = (args["verbose"] != nil)
+
+        // Max concurrent files
+        var maxConcurrentFiles: Int?
+        if let value = args["max-concurrent-files"] {
+            guard let count = Int(value), count > 0 else {
+                throw FormatError.options("--max-concurrent-files option expects a positive integer")
+            }
+            maxConcurrentFiles = count
+        }
 
         // Lenient
         lenient = (args["lenient"] != nil)
@@ -982,6 +993,7 @@ func processArguments(_ args: [String], environment: [String: String] = [:], in 
                                                   commandLineOptions: commandLineOptions,
                                                   lineRange: lineRange,
                                                   verbose: verbose,
+                                                  maxConcurrentFiles: maxConcurrentFiles,
                                                   dryrun: dryrun,
                                                   lint: lint,
                                                   lenient: lenient,
@@ -1165,6 +1177,7 @@ func processInput(_ inputURLs: [URL],
                   commandLineOptions: [String: String] = [:],
                   lineRange: ClosedRange<Int>?,
                   verbose: Bool,
+                  maxConcurrentFiles: Int? = nil,
                   dryrun: Bool,
                   lint: Bool,
                   lenient _: Bool,
@@ -1186,6 +1199,7 @@ func processInput(_ inputURLs: [URL],
             withInputURLs: inputURLs,
             options: options,
             concurrent: !verbose,
+            maxConcurrentFiles: maxConcurrentFiles,
             logger: logger
         ) { inputURL, _, _ in
             { inputFileURLs.append(inputURL.standardizedFileURL) }
@@ -1558,6 +1572,7 @@ func processInput(_ inputURLs: [URL],
         outputURL: outputURL,
         options: options,
         concurrent: !verbose,
+        maxConcurrentFiles: maxConcurrentFiles,
         logger: logger,
         skipped: skippedHandler,
         handler: fileHandler

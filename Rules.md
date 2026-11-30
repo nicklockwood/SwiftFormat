@@ -1579,7 +1579,7 @@ Move inline `await` keyword(s) to start of expression.
 
 Option | Description
 --- | ---
-`--async-capturing` | List of functions with async @autoclosure arguments (detected automatically when declared in the same file)
+`--async-capturing` | List of functions with async @autoclosure arguments (detected automatically when declared in the same file, or in other project files when project indexing is available)
 
 <details>
 <summary>Examples</summary>
@@ -1632,7 +1632,7 @@ Move inline `try` keyword(s) to start of expression.
 
 Option | Description
 --- | ---
-`--throw-capturing` | List of functions with throwing @autoclosure arguments (detected automatically when declared in the same file)
+`--throw-capturing` | List of functions with throwing @autoclosure arguments (detected automatically when declared in the same file, or in other project files when project indexing is available)
 
 <details>
 <summary>Examples</summary>

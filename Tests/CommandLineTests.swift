@@ -4272,6 +4272,22 @@ final class CommandLineTests: XCTestCase {
 
     // MARK: Reporters
 
+    func testRelativePathInsideDirectory() {
+        let directory = URL(fileURLWithPath: "/bar", isDirectory: true)
+        XCTAssertEqual(relativePath("/bar/Sources/foo.swift", to: directory), "Sources/foo.swift")
+    }
+
+    func testRelativePathOutsideDirectory() {
+        let directory = URL(fileURLWithPath: "/bar", isDirectory: true)
+        XCTAssertEqual(relativePath("/baz/foo.swift", to: directory), "/baz/foo.swift")
+        XCTAssertEqual(relativePath("/barbaz/foo.swift", to: directory), "/barbaz/foo.swift")
+    }
+
+    func testRelativePathStandardizesDotSegments() {
+        let directory = URL(fileURLWithPath: "/bar/", isDirectory: true)
+        XCTAssertEqual(relativePath("/bar/Sources/../foo.swift", to: directory), "foo.swift")
+    }
+
     func testWrite() throws {
         let reporter = GithubActionsLogReporter(environment: ["GITHUB_WORKSPACE": "/bar"])
         let rule = FormatRule.consecutiveSpaces

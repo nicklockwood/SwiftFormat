@@ -67,6 +67,21 @@ final class DefaultReporter: Reporter {
     }
 }
 
+func workingDirectory(from environment: [String: String]) -> URL {
+    URL(
+        fileURLWithPath: environment["PWD"] ?? FileManager.default.currentDirectoryPath,
+        isDirectory: true
+    ).standardizedFileURL
+}
+
+func relativePath(_ filePath: String, to directory: URL) -> String {
+    let path = URL(fileURLWithPath: filePath, relativeTo: directory).standardizedFileURL.path
+    let rootPath = directory.standardizedFileURL.path
+    let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
+    guard path.hasPrefix(prefix) else { return path }
+    return String(path.dropFirst(prefix.count))
+}
+
 enum Reporters {
     static let all: [Reporter.Type] = [
         JSONReporter.self,

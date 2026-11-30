@@ -1552,12 +1552,6 @@ struct _Descriptors {
         help: "Convert only exhaustive if case statements:",
         keyPath: \.exhaustiveOnly
     )
-    let guardCase = OptionDescriptor(
-        argumentName: "guard-case",
-        displayName: "Guard Case",
-        help: "Convert guard case statements followed by a return:",
-        keyPath: \.guardCase
-    )
     let initCoderNil = OptionDescriptor(
         argumentName: "init-coder-nil",
         displayName: "Return nil in init?(coder)",

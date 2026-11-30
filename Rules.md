@@ -32,6 +32,7 @@
 * [fileHeader](#fileHeader)
 * [fileMacro](#fileMacro)
 * [genericExtensions](#genericExtensions)
+* [guardCase](#guardCase)
 * [headerFileName](#headerFileName)
 * [hoistAwait](#hoistAwait)
 * [hoistPatternLet](#hoistPatternLet)
@@ -1551,6 +1552,29 @@ Option | Description
 </details>
 <br/>
 
+## guardCase
+
+Convert guard case statements followed by a return to switch statements.
+
+<details>
+<summary>Examples</summary>
+
+```diff
+  func isLoading(_ state: State) -> Bool {
+-     guard case .loading = state else { return false }
+-     return true
++     switch state {
++     case .loading:
++         return true
++     default:
++         return false
++     }
+  }
+```
+
+</details>
+<br/>
+
 ## headerFileName
 
 Ensure file name in header comment matches the actual file name.
@@ -1657,7 +1681,6 @@ Convert if case statements to switch statements or expressions.
 Option | Description
 --- | ---
 `--exhaustive-only` | Convert only exhaustive if case statements: "true" (default) or "false"
-`--guard-case` | Convert guard case statements followed by a return: "convert" or "preserve" (default)
 
 <details>
 <summary>Examples</summary>
@@ -1684,21 +1707,6 @@ Option | Description
       handle(value)
 + default:
 +     break
-  }
-```
-
-`--guard-case convert`:
-
-```diff
-  func isLoading(_ state: State) -> Bool {
--     guard case .loading = state else { return false }
--     return true
-+     switch state {
-+     case .loading:
-+         return true
-+     default:
-+         return false
-+     }
   }
 ```
 

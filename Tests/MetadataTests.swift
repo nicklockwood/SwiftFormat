@@ -283,6 +283,10 @@ final class MetadataTests: XCTestCase {
                             Descriptors.wrapTernaryOperators, Descriptors.wrapStringInterpolation,
                             Descriptors.allowPartialWrapping,
                         ]
+                    case .identifier("convertIfCaseToSwitch"):
+                        referencedOptions += [
+                            Descriptors.indent, Descriptors.indentCase, Descriptors.linebreak, Descriptors.wrapStringInterpolation,
+                        ]
                     case .identifier("wrapStatementBody"):
                         referencedOptions += [Descriptors.indent, Descriptors.linebreak]
                     case .identifier("indexWhereLineShouldWrapInLine"), .identifier("indexWhereLineShouldWrap"):

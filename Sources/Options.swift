@@ -109,12 +109,6 @@ public enum WrapEnumCases: String, CaseIterable {
     case withValues = "with-values"
 }
 
-/// Whether to convert `guard case` statements
-public enum GuardCaseMode: String, CaseIterable {
-    case convert
-    case preserve
-}
-
 /// Argument type for stripping
 public enum ArgumentStrippingMode: String, CaseIterable {
     case unnamedOnly = "unnamed-only"
@@ -1098,7 +1092,6 @@ public struct FormatOptions: CustomStringConvertible {
     public var conditionalAssignmentOnlyAfterNewProperties: Bool
     public var typeDelimiterSpacing: DelimiterSpacing
     public var exhaustiveOnly: Bool
-    public var guardCase: GuardCaseMode
     public var initCoderNil: Bool
     public var dateFormat: DateFormat
     public var timeZone: FormatTimeZone
@@ -1286,7 +1279,6 @@ public struct FormatOptions: CustomStringConvertible {
                 conditionalAssignmentOnlyAfterNewProperties: Bool = true,
                 typeDelimiterSpacing: DelimiterSpacing = .spaceAfter,
                 exhaustiveOnly: Bool = true,
-                guardCase: GuardCaseMode = .preserve,
                 initCoderNil: Bool = false,
                 dateFormat: DateFormat = .system,
                 timeZone: FormatTimeZone = .system,
@@ -1462,7 +1454,6 @@ public struct FormatOptions: CustomStringConvertible {
         self.conditionalAssignmentOnlyAfterNewProperties = conditionalAssignmentOnlyAfterNewProperties
         self.typeDelimiterSpacing = typeDelimiterSpacing
         self.exhaustiveOnly = exhaustiveOnly
-        self.guardCase = guardCase
         self.initCoderNil = initCoderNil
         self.dateFormat = dateFormat
         self.timeZone = timeZone

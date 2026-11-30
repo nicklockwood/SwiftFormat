@@ -11,14 +11,16 @@ import Foundation
 public extension FormatRule {
     static let ifCase = FormatRule(
         help: "Convert if case statements to switch statements or expressions.",
-        options: ["exhaustive-only"],
+        options: ["exhaustive-only", "guard-case"],
         sharedOptions: ["linebreaks", "indent", "indent-case", "wrap-string-interpolation"]
     ) { formatter in
         formatter.forEach(.keyword("if")) { ifIndex, _ in
             formatter.convertIfCaseToSwitch(at: ifIndex)
         }
-        formatter.forEach(.keyword("guard")) { guardIndex, _ in
-            formatter.convertGuardCaseToSwitch(at: guardIndex)
+        if formatter.options.guardCase == .convert {
+            formatter.forEach(.keyword("guard")) { guardIndex, _ in
+                formatter.convertGuardCaseToSwitch(at: guardIndex)
+            }
         }
     } examples: {
         """
@@ -44,6 +46,21 @@ public extension FormatRule {
               handle(value)
         + default:
         +     break
+          }
+        ```
+
+        `--guard-case convert`:
+
+        ```diff
+          func isLoading(_ state: State) -> Bool {
+        -     guard case .loading = state else { return false }
+        -     return true
+        +     switch state {
+        +     case .loading:
+        +         return true
+        +     default:
+        +         return false
+        +     }
           }
         ```
         """
@@ -205,6 +222,9 @@ extension Formatter {
               let bodyEnd = endOfScope(at: bodyStart),
               !tokens[guardIndex ..< bodyStart].contains(where: \.isComment),
               !ifCaseBodyContainsOuterBreak(at: bodyStart),
+              let guardReturnIndex = lastIndex(of: .keyword("return"), in: (bodyStart + 1) ..< bodyEnd),
+              endOfScope(at: guardReturnIndex) == bodyEnd,
+              ifCaseReturnEndsScope(at: guardReturnIndex),
               case let conditions = parseConditionalStatement(at: guardIndex),
               conditions.count == 1,
               case let .patternMatching(range) = conditions[0],

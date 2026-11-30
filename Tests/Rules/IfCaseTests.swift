@@ -1151,7 +1151,7 @@ final class IfCaseTests: XCTestCase {
             }
         }
         """
-        testFormatting(for: input, output, rule: .ifCase)
+        testFormatting(for: input, output, rule: .ifCase, options: FormatOptions(guardCase: .convert))
     }
 
     func testGuardCaseFollowedByReturnWithRedundantReturn() {
@@ -1171,7 +1171,7 @@ final class IfCaseTests: XCTestCase {
             }
         }
         """
-        testFormatting(for: input, [output], rules: [.ifCase, .redundantReturn], options: FormatOptions(swiftVersion: "5.9"))
+        testFormatting(for: input, [output], rules: [.ifCase, .redundantReturn], options: FormatOptions(guardCase: .convert, swiftVersion: "5.9"))
     }
 
     func testGuardCaseWithMultilineElseAndBindingWithRedundantReturn() {
@@ -1195,7 +1195,7 @@ final class IfCaseTests: XCTestCase {
             }
         }
         """
-        testFormatting(for: input, [output], rules: [.ifCase, .redundantReturn], options: FormatOptions(swiftVersion: "5.9"))
+        testFormatting(for: input, [output], rules: [.ifCase, .redundantReturn], options: FormatOptions(guardCase: .convert, swiftVersion: "5.9"))
     }
 
     func testGuardCaseNotFollowedByReturnUnchanged() {
@@ -1206,7 +1206,7 @@ final class IfCaseTests: XCTestCase {
             show(value)
         }
         """
-        testFormatting(for: input, rule: .ifCase)
+        testFormatting(for: input, rule: .ifCase, options: FormatOptions(guardCase: .convert))
     }
 
     func testGuardCaseWithBreakInLoopUnchanged() {
@@ -1220,6 +1220,28 @@ final class IfCaseTests: XCTestCase {
             return nil
         }
         """
+        testFormatting(for: input, rule: .ifCase, options: FormatOptions(guardCase: .convert))
+    }
+
+    func testGuardCasePreservedByDefault() {
+        let input = """
+        func isLoading(_ state: State) -> Bool {
+            guard case .loading = state else { return false }
+
+            return true
+        }
+        """
         testFormatting(for: input, rule: .ifCase)
+    }
+
+    func testGuardCaseWithNeverReturningElseUnchanged() {
+        let input = """
+        func value(from result: Result<Int, Error>) -> Int {
+            guard case let .success(value) = result else { fatalError() }
+
+            return value
+        }
+        """
+        testFormatting(for: input, rule: .ifCase, options: FormatOptions(guardCase: .convert))
     }
 }

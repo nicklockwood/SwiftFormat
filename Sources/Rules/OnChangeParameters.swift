@@ -13,8 +13,8 @@ public extension FormatRule {
     static let onChangeParameters = FormatRule(
         help: """
         Prefer the SwiftUI `onChange(of:)` closure with no parameters when the old value is unused.
-        The new value is only replaced with the observed value when that value is a stored
-        property of the enclosing type, declared in the same file.
+        The new value is only replaced with the observed value when that value is an immutable
+        `let` property of the enclosing type, declared in the same file.
         """,
         disabledByDefault: true
     ) { formatter in
@@ -37,18 +37,37 @@ public extension FormatRule {
     } examples: {
         """
         ```diff
-          struct SettingsView: View {
-            @State private var isOn = false
+          struct StatusView: View {
+            let isOnline: Bool
 
             var body: some View {
-              Toggle("Notifications", isOn: $isOn)
-        -       .onChange(of: isOn) { _, newValue in
-        -         service.update(isEnabled: newValue)
-        +       .onChange(of: isOn) {
-        +         service.update(isEnabled: isOn)
+              StatusBadge(isOnline: isOnline)
+        -       .onChange(of: isOnline) { _, newValue in
+        -         service.update(isOnline: newValue)
+        +       .onChange(of: isOnline) {
+        +         service.update(isOnline: isOnline)
                 }
             }
           }
+        ```
+
+        The closure is preserved when the observed value is mutable state, like a `@State`
+        property. The new value is a snapshot, but the property is read again when the closure
+        runs, and may have been modified since SwiftUI observed the change:
+
+        ```swift
+        struct SettingsView: View {
+          @State private var isOn = false
+
+          var body: some View {
+            Toggle("Notifications", isOn: $isOn)
+              .onAppear { isOn = true }
+              // With `initial: true`, `newValue` is `false` in the first call but `isOn` is `true`
+              .onChange(of: isOn, initial: true) { _, newValue in
+                service.update(isEnabled: newValue)
+              }
+          }
+        }
         ```
 
         ```diff
@@ -150,10 +169,13 @@ extension Formatter {
             return []
         }
 
-        // The observed value is read again wherever the argument was used, so it must be a stored
-        // property. Reading a computed property again could be expensive or return a different value.
+        // The observed value is read again wherever the argument was used, so it must be an immutable
+        // property. Reading a computed property again could be expensive or return a different value,
+        // and mutable state like a `@State` property can be modified between SwiftUI observing the
+        // change and calling the closure: by `onAppear` before the `initial` call, or by another
+        // `onChange` closure for the same value.
         let observedValue = tokens[onChange.observedValueRange]
-        guard isStoredPropertyOfEnclosingType(observedValue, at: onChange.closureStartIndex) else { return nil }
+        guard isImmutablePropertyOfEnclosingType(observedValue, at: onChange.closureStartIndex) else { return nil }
 
         // A local declaration that shadows the argument, or the root of the observed value,
         // means later references may no longer refer to the same value.
@@ -179,10 +201,10 @@ extension Formatter {
         return usages
     }
 
-    /// Whether the given tokens are a reference to a stored property of the type that contains
+    /// Whether the given tokens are a reference to a `let` property of the type that contains
     /// the given index, like `foo` or `self.foo`, where the property is declared in the same file.
-    /// Other values, like `foo.bar`, may be computed properties declared in another file.
-    func isStoredPropertyOfEnclosingType(_ observedValue: ArraySlice<Token>, at index: Int) -> Bool {
+    /// Other values, like `foo.bar`, may be computed or mutable properties declared in another file.
+    func isImmutablePropertyOfEnclosingType(_ observedValue: ArraySlice<Token>, at index: Int) -> Bool {
         let components = observedValue.map(\.string)
         guard components.count == 1 || (components.count == 3 && components[0] == "self" && components[1] == "."),
               let propertyToken = observedValue.last,
@@ -226,24 +248,24 @@ extension Formatter {
             typeBodies += extendedTypeBodies
         }
 
-        // The type must declare a stored property with this name, and no other declaration
-        // with the same name in the type can be a computed property that would shadow it.
-        var hasStoredProperty = false
+        // The type must declare a `let` property with this name, and no other declaration with
+        // the same name in the type can be a `var`, which could be computed or modified.
+        var hasImmutableProperty = false
         for typeBody in typeBodies {
             for introducerIndex in typeBody where [.keyword("let"), .keyword("var")].contains(tokens[introducerIndex]) {
                 guard let property = parsePropertyDeclaration(atIntroducerIndex: introducerIndex),
                       property.identifier == propertyToken.string
                 else { continue }
 
-                guard isStoredProperty(atIntroducerIndex: introducerIndex) else { return false }
+                guard tokens[introducerIndex] == .keyword("let") else { return false }
 
                 if startOfScope(at: introducerIndex) == typeBody.lowerBound {
-                    hasStoredProperty = true
+                    hasImmutableProperty = true
                 }
             }
         }
 
-        return hasStoredProperty
+        return hasImmutableProperty
     }
 
     /// Whether a complete statement in the given closure body is executed before the token at the given index

@@ -2270,25 +2270,44 @@ Option | Description
 ## onChangeParameters
 
 Prefer the SwiftUI `onChange(of:)` closure with no parameters when the old value is unused.
-The new value is only replaced with the observed value when that value is a stored
-property of the enclosing type, declared in the same file.
+The new value is only replaced with the observed value when that value is an immutable
+`let` property of the enclosing type, declared in the same file.
 
 <details>
 <summary>Examples</summary>
 
 ```diff
-  struct SettingsView: View {
-    @State private var isOn = false
+  struct StatusView: View {
+    let isOnline: Bool
 
     var body: some View {
-      Toggle("Notifications", isOn: $isOn)
--       .onChange(of: isOn) { _, newValue in
--         service.update(isEnabled: newValue)
-+       .onChange(of: isOn) {
-+         service.update(isEnabled: isOn)
+      StatusBadge(isOnline: isOnline)
+-       .onChange(of: isOnline) { _, newValue in
+-         service.update(isOnline: newValue)
++       .onChange(of: isOnline) {
++         service.update(isOnline: isOnline)
         }
     }
   }
+```
+
+The closure is preserved when the observed value is mutable state, like a `@State`
+property. The new value is a snapshot, but the property is read again when the closure
+runs, and may have been modified since SwiftUI observed the change:
+
+```swift
+struct SettingsView: View {
+  @State private var isOn = false
+
+  var body: some View {
+    Toggle("Notifications", isOn: $isOn)
+      .onAppear { isOn = true }
+      // With `initial: true`, `newValue` is `false` in the first call but `isOn` is `true`
+      .onChange(of: isOn, initial: true) { _, newValue in
+        service.update(isEnabled: newValue)
+      }
+  }
+}
 ```
 
 ```diff

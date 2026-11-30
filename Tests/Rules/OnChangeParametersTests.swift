@@ -69,13 +69,13 @@ final class OnChangeParametersTests: XCTestCase {
         testFormatting(for: input, output, rule: .onChangeParameters)
     }
 
-    func testReplacesNewValueWithStoredProperty() {
+    func testReplacesNewValueWithImmutableProperty() {
         let input = """
         struct ContentView: View {
-            @State private var isOn = false
+            let isOn: Bool
 
             var body: some View {
-                Toggle("Notifications", isOn: $isOn)
+                content
                     .onChange(of: isOn) { _, newValue in
                         service.update(isEnabled: newValue)
                     }
@@ -84,10 +84,10 @@ final class OnChangeParametersTests: XCTestCase {
         """
         let output = """
         struct ContentView: View {
-            @State private var isOn = false
+            let isOn: Bool
 
             var body: some View {
-                Toggle("Notifications", isOn: $isOn)
+                content
                     .onChange(of: isOn) {
                         service.update(isEnabled: isOn)
                     }
@@ -97,7 +97,7 @@ final class OnChangeParametersTests: XCTestCase {
         testFormatting(for: input, output, rule: .onChangeParameters)
     }
 
-    func testReplacesNewValueWithStoredPropertyUsingExplicitSelf() {
+    func testReplacesNewValueWithImmutablePropertyUsingExplicitSelf() {
         let input = """
         struct ContentView: View {
             let query: String
@@ -129,7 +129,60 @@ final class OnChangeParametersTests: XCTestCase {
         testFormatting(for: input, output, rule: .onChangeParameters, exclude: [.redundantSelf])
     }
 
-    func testReplacesNewValueWithStoredPropertyWithObservers() {
+    func testPreservesNewValueOfStateProperty() {
+        let input = """
+        struct ContentView: View {
+            @State private var isOn = false
+
+            var body: some View {
+                Toggle("Notifications", isOn: $isOn)
+                    .onChange(of: isOn) { _, newValue in
+                        service.update(isEnabled: newValue)
+                    }
+            }
+        }
+        """
+        testFormatting(for: input, rule: .onChangeParameters)
+    }
+
+    func testPreservesNewValueOfStatePropertyModifiedBeforeInitialCall() {
+        // `onAppear` runs before the initial `onChange` call, so `newValue` is
+        // still `false` in that call while `isOn` has already been set to `true`.
+        let input = """
+        struct ContentView: View {
+            @State private var isOn = false
+
+            var body: some View {
+                content
+                    .onAppear { isOn = true }
+                    .onChange(of: isOn, initial: true) { _, newValue in
+                        guard newValue else { return }
+
+                        logImpression()
+                    }
+            }
+        }
+        """
+        testFormatting(for: input, rule: .onChangeParameters)
+    }
+
+    func testPreservesNewValueOfBindingProperty() {
+        let input = """
+        struct ContentView: View {
+            @Binding var isOn: Bool
+
+            var body: some View {
+                content
+                    .onChange(of: isOn) { _, isOn in
+                        service.update(isEnabled: isOn)
+                    }
+            }
+        }
+        """
+        testFormatting(for: input, rule: .onChangeParameters)
+    }
+
+    func testPreservesNewValueOfMutableProperty() {
         let input = """
         struct ContentView: View {
             var width: CGFloat = 0 {
@@ -146,18 +199,30 @@ final class OnChangeParametersTests: XCTestCase {
             }
         }
         """
-        let output = """
+        testFormatting(for: input, rule: .onChangeParameters)
+    }
+
+    func testRemovesUnusedArgumentsOfStateProperty() {
+        let input = """
         struct ContentView: View {
-            var width: CGFloat = 0 {
-                didSet { invalidate() }
-            }
+            @State private var isOn = false
 
             var body: some View {
-                content
-                    .onChange(of: width) {
-                        guard abs(containerWidth - width) > 1 else { return }
+                Toggle("Notifications", isOn: $isOn)
+                    .onChange(of: isOn, initial: true) { _, _ in
+                        refresh()
+                    }
+            }
+        }
+        """
+        let output = """
+        struct ContentView: View {
+            @State private var isOn = false
 
-                        updatePadding()
+            var body: some View {
+                Toggle("Notifications", isOn: $isOn)
+                    .onChange(of: isOn, initial: true) {
+                        refresh()
                     }
             }
         }
@@ -168,7 +233,7 @@ final class OnChangeParametersTests: XCTestCase {
     func testRemovesArgumentWithSameNameAsObservedValue() {
         let input = """
         struct ContentView: View {
-            @Binding var isOn: Bool
+            let isOn: Bool
 
             var body: some View {
                 content
@@ -180,7 +245,7 @@ final class OnChangeParametersTests: XCTestCase {
         """
         let output = """
         struct ContentView: View {
-            @Binding var isOn: Bool
+            let isOn: Bool
 
             var body: some View {
                 content
@@ -224,7 +289,7 @@ final class OnChangeParametersTests: XCTestCase {
     func testReplacesNewValueInSeparateBranches() {
         let input = """
         struct ContentView: View {
-            @State private var isOn = false
+            let isOn: Bool
 
             var body: some View {
                 content
@@ -241,7 +306,7 @@ final class OnChangeParametersTests: XCTestCase {
         """
         let output = """
         struct ContentView: View {
-            @State private var isOn = false
+            let isOn: Bool
 
             var body: some View {
                 content
@@ -259,10 +324,10 @@ final class OnChangeParametersTests: XCTestCase {
         testFormatting(for: input, output, rule: .onChangeParameters)
     }
 
-    func testReplacesNewValueWithStoredPropertyOfExtendedType() {
+    func testReplacesNewValueWithImmutablePropertyOfExtendedType() {
         let input = """
         struct ContentView: View {
-            @State private var isOn = false
+            let isOn: Bool
 
             var body: some View {
                 toggle
@@ -271,7 +336,7 @@ final class OnChangeParametersTests: XCTestCase {
 
         extension ContentView {
             var toggle: some View {
-                Toggle("Notifications", isOn: $isOn)
+                content
                     .onChange(of: isOn) { _, newValue in
                         service.update(isEnabled: newValue)
                     }
@@ -280,7 +345,7 @@ final class OnChangeParametersTests: XCTestCase {
         """
         let output = """
         struct ContentView: View {
-            @State private var isOn = false
+            let isOn: Bool
 
             var body: some View {
                 toggle
@@ -289,7 +354,7 @@ final class OnChangeParametersTests: XCTestCase {
 
         extension ContentView {
             var toggle: some View {
-                Toggle("Notifications", isOn: $isOn)
+                content
                     .onChange(of: isOn) {
                         service.update(isEnabled: isOn)
                     }
@@ -333,7 +398,7 @@ final class OnChangeParametersTests: XCTestCase {
             }
 
             var toggle: some View {
-                Toggle("Notifications", isOn: $isOn)
+                content
                     .onChange(of: isOn) { _, newValue in
                         service.update(isEnabled: newValue)
                     }
@@ -414,7 +479,7 @@ final class OnChangeParametersTests: XCTestCase {
     func testPreservesNewValueUsedInNestedClosure() {
         let input = """
         struct ContentView: View {
-            @State private var isOn = false
+            let isOn: Bool
 
             var body: some View {
                 content
@@ -432,7 +497,7 @@ final class OnChangeParametersTests: XCTestCase {
     func testPreservesNewValueUsedAfterFirstStatement() {
         let input = """
         struct ContentView: View {
-            @State private var query = ""
+            let query: String
 
             var body: some View {
                 content
@@ -449,7 +514,7 @@ final class OnChangeParametersTests: XCTestCase {
     func testPreservesNewValueUsedAfterStatementInConditionalBody() {
         let input = """
         struct ContentView: View {
-            @State private var query = ""
+            let query: String
 
             var body: some View {
                 content
@@ -468,7 +533,7 @@ final class OnChangeParametersTests: XCTestCase {
     func testPreservesShadowedNewValue() {
         let input = """
         struct ContentView: View {
-            @State private var selection: Set<Item>?
+            let selection: Set<Item>?
 
             var body: some View {
                 content

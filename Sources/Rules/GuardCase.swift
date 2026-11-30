@@ -11,7 +11,7 @@ import Foundation
 public extension FormatRule {
     static let guardCase = FormatRule(
         help: "Convert guard case statements followed by a return to switch statements.",
-        sharedOptions: ["linebreaks", "indent", "indent-case", "wrap-string-interpolation"]
+        sharedOptions: ["exhaustive-only", "linebreaks", "indent", "indent-case", "wrap-string-interpolation"]
     ) { formatter in
         formatter.forEach(.keyword("guard")) { guardIndex, _ in
             formatter.convertGuardCaseToSwitch(at: guardIndex)
@@ -73,6 +73,6 @@ extension Formatter {
         let returnStart = subjectEnd + 5
         indentIfCaseBody(in: returnStart ... (returnStart + returnTokens.count - 1))
         replaceToken(at: guardIndex, with: .keyword("if"))
-        convertIfCaseToSwitch(at: guardIndex, exhaustiveOnly: false)
+        convertIfCaseToSwitch(at: guardIndex)
     }
 }

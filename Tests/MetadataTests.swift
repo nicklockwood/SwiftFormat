@@ -285,7 +285,8 @@ final class MetadataTests: XCTestCase {
                         ]
                     case .identifier("convertIfCaseToSwitch"):
                         referencedOptions += [
-                            Descriptors.indent, Descriptors.indentCase, Descriptors.linebreak, Descriptors.wrapStringInterpolation,
+                            Descriptors.exhaustiveOnly, Descriptors.indent, Descriptors.indentCase,
+                            Descriptors.linebreak, Descriptors.wrapStringInterpolation,
                         ]
                     case .identifier("wrapStatementBody"):
                         referencedOptions += [Descriptors.indent, Descriptors.linebreak]

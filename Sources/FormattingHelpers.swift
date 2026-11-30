@@ -4397,11 +4397,11 @@ extension Formatter {
         return branches
     }
 
-    func convertIfCaseToSwitch(at ifIndex: Int, exhaustiveOnly: Bool) {
+    func convertIfCaseToSwitch(at ifIndex: Int) {
         guard var branches = ifCaseBranches(at: ifIndex) else { return }
         let defaultBranch = branches.last?.pattern != nil
             ? addIfCaseDefaultReturnBranch(at: ifIndex, branches: branches) : nil
-        if exhaustiveOnly, branches.last?.pattern != nil, defaultBranch == nil {
+        if options.exhaustiveOnly, branches.last?.pattern != nil, defaultBranch == nil {
             return
         }
         if let defaultBranch {

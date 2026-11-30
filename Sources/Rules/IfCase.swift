@@ -15,7 +15,7 @@ public extension FormatRule {
         sharedOptions: ["linebreaks", "indent", "indent-case", "wrap-string-interpolation"]
     ) { formatter in
         formatter.forEach(.keyword("if")) { ifIndex, _ in
-            formatter.convertIfCaseToSwitch(at: ifIndex, exhaustiveOnly: formatter.options.exhaustiveOnly)
+            formatter.convertIfCaseToSwitch(at: ifIndex)
         }
     } examples: {
         """

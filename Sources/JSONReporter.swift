@@ -35,12 +35,15 @@ final class JSONReporter: Reporter {
     static let name: String = "json"
     static let fileExtension: String? = "json"
 
+    private let relativeDirectory: URL?
     private var changes: [Formatter.Change] = []
 
-    init(environment _: [String: String]) {}
+    init(environment: [String: String]) {
+        relativeDirectory = relativePathsDirectory(from: environment)
+    }
 
     func report(_ changes: [Formatter.Change]) {
-        self.changes.append(contentsOf: changes)
+        self.changes.append(contentsOf: changes.map { $0.withFilePath(relativeTo: relativeDirectory) })
     }
 
     func write() throws -> Data? {

@@ -4368,6 +4368,27 @@ final class CommandLineTests: XCTestCase {
         }
     }
 
+    func testJSONReporterWithRelativePaths() throws {
+        _ = try createTestFile("Sources/foo.swift", contents: """
+        func foo() {
+        }
+        """)
+        var output: String?
+        CLI.print = { message, type in
+            if type == .raw {
+                output = message
+            }
+        }
+        _ = processArguments([
+            "", "--lint", "--rules", "emptyBraces", "--cache", "ignore",
+            "--reporter", "json", "--relative-paths", "Sources",
+        ], environment: ["PWD": temporaryDirectory.path], in: temporaryDirectory.path)
+
+        let data = try Data(XCTUnwrap(output).utf8)
+        let items = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        XCTAssertEqual(items.map { $0["file"] as? String }, ["Sources/foo.swift"])
+    }
+
     func testJSONReporterInferredFromURL() throws {
         let outputURL = try createTestFile("report.json", contents: "")
         try withTmpFiles([
@@ -4527,6 +4548,25 @@ final class CommandLineTests: XCTestCase {
                 url.path,
             ], in: "")
         }
+    }
+
+    func testXMLReporterWithRelativePaths() throws {
+        _ = try createTestFile("Sources/foo.swift", contents: """
+        func foo() {
+        }
+        """)
+        var output: String?
+        CLI.print = { message, type in
+            if type == .raw {
+                output = message
+            }
+        }
+        _ = processArguments([
+            "", "--lint", "--rules", "emptyBraces", "--cache", "ignore",
+            "--reporter", "xml", "--relative-paths", "Sources",
+        ], environment: ["PWD": temporaryDirectory.path], in: temporaryDirectory.path)
+
+        XCTAssert(try XCTUnwrap(output).contains("<file name=\"Sources/foo.swift\">"))
     }
 
     func testXMLReporterInferredFromURL() throws {

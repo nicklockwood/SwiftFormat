@@ -4288,6 +4288,43 @@ final class CommandLineTests: XCTestCase {
         XCTAssertEqual(relativePath("/bar/Sources/../foo.swift", to: directory), "foo.swift")
     }
 
+    func testDefaultReporterUsesAbsolutePathsByDefault() throws {
+        _ = try createTestFile("Sources/foo.swift", contents: """
+        func foo() {
+        }
+        """)
+        var messages = [String]()
+        CLI.print = { message, type in
+            if type == .error, message.contains("(emptyBraces)") {
+                messages.append(message)
+            }
+        }
+        _ = processArguments([
+            "", "--lint", "--rules", "emptyBraces", "--cache", "ignore", "Sources",
+        ], environment: ["PWD": temporaryDirectory.path], in: temporaryDirectory.path)
+        XCTAssertEqual(messages.count, 1)
+        let message = try XCTUnwrap(messages.first)
+        XCTAssert(message.hasPrefix("/"), message)
+        XCTAssert(message.hasSuffix("/Sources/foo.swift:1:1: error: (emptyBraces) \(FormatRule.emptyBraces.help)"), message)
+    }
+
+    func testDefaultReporterWithRelativePaths() throws {
+        _ = try createTestFile("Sources/foo.swift", contents: """
+        func foo() {
+        }
+        """)
+        var messages = [String]()
+        CLI.print = { message, type in
+            if type == .error, message.contains("(emptyBraces)") {
+                messages.append(message)
+            }
+        }
+        _ = processArguments([
+            "", "--lint", "--rules", "emptyBraces", "--cache", "ignore", "--relative-paths", "Sources",
+        ], environment: ["PWD": temporaryDirectory.path], in: temporaryDirectory.path)
+        XCTAssertEqual(messages, ["Sources/foo.swift:1:1: error: (emptyBraces) \(FormatRule.emptyBraces.help)"])
+    }
+
     func testWrite() throws {
         let reporter = GithubActionsLogReporter(environment: ["GITHUB_WORKSPACE": "/bar"])
         let rule = FormatRule.consecutiveSpaces

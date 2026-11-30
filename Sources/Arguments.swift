@@ -1187,6 +1187,7 @@ let commandLineArguments = [
     "color",
     "reporter",
     "report",
+    "relative-paths",
     // Misc
     "help",
     "version",

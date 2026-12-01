@@ -620,6 +620,12 @@ extension Formatter {
     func shouldWrapSingleMultilineElement(startOfScope i: Int, endOfScope: Int) -> Bool {
         switch tokens[i] {
         case .startOfScope("("):
+            // Don't wrap bare parens like `(a && b)` or closure arguments, only calls and parameter lists
+            guard let prevToken = last(.nonSpaceOrCommentOrLinebreak, before: i),
+                  prevToken.isIdentifier || prevToken == .keyword("init") || prevToken.isEndOfScope
+                  || prevToken == .operator("?", .postfix) || prevToken == .operator("!", .postfix),
+                  !isInClosureArguments(at: i)
+            else { return false }
             let mode = isParameterList(at: i) && options.wrapParameters != .default
                 ? options.wrapParameters : options.wrapArguments
             let closingParenPosition = isFunctionCall(at: i) && options.callSiteClosingParenPosition != .default
@@ -637,9 +643,23 @@ extension Formatter {
 
         // Find the last scope opened on the first line
         guard let lastTokenOnLine = index(of: .nonSpaceOrComment, before: endOfLine(at: i)),
-              let lastScopeOnLine = lastIndex(of: .startOfScope, in: i + 1 ..< lastTokenOnLine + 1),
-              let endOfLastScopeOnLine = self.endOfScope(at: lastScopeOnLine),
-              onSameLine(endOfLastScopeOnLine, endOfScope) else { return true }
+              var lastScopeOnLine = lastIndex(of: .startOfScope, in: i + 1 ..< lastTokenOnLine + 1),
+              var endOfLastScopeOnLine = self.endOfScope(at: lastScopeOnLine) else { return true }
+
+        // Follow lines that start by closing the previous scope and end by opening a new one,
+        // like `foo(bar(` / `).map {` / `})`
+        while !onSameLine(endOfLastScopeOnLine, endOfScope),
+              tokens[endOfLastScopeOnLine + 1 ..< endOfScope].contains(where: {
+                  !$0.isSpaceOrLinebreak && !$0.isEndOfScope
+              })
+        {
+            guard startOfLine(at: endOfLastScopeOnLine, excludingIndent: true) == endOfLastScopeOnLine,
+                  let lastTokenOnLine = index(of: .nonSpaceOrComment, before: endOfLine(at: endOfLastScopeOnLine)),
+                  let nextScope = lastIndex(of: .startOfScope, in: endOfLastScopeOnLine + 1 ..< lastTokenOnLine + 1),
+                  let endOfNextScope = self.endOfScope(at: nextScope) else { return true }
+            lastScopeOnLine = nextScope
+            endOfLastScopeOnLine = endOfNextScope
+        }
 
         guard let nextIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: endOfScope),
               tokens[nextIndex] == .operator(".", .infix)
@@ -725,6 +745,27 @@ extension Formatter {
             }
         }
 
+        func keepArgumentLabelsOnSameLineAsValue(startOfScope i: Int, endOfScope: inout Int) {
+            guard tokens[i] == .startOfScope("(") else { return }
+            var endIndex = endOfScope
+            while let colonIndex = self.lastIndex(of: .delimiter(":"), in: i + 1 ..< endIndex) {
+                endIndex = colonIndex
+                guard startOfScope(at: colonIndex) == i,
+                      let labelIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: colonIndex),
+                      tokens[labelIndex].isIdentifierOrKeyword, onSameLine(labelIndex, colonIndex),
+                      let prevIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: labelIndex),
+                      prevIndex == i || tokens[prevIndex] == .delimiter(","),
+                      let linebreakIndex = index(of: .nonSpace, after: colonIndex),
+                      tokens[linebreakIndex].isLinebreak,
+                      let valueIndex = index(of: .nonSpaceOrLinebreak, after: linebreakIndex),
+                      !tokens[valueIndex].isComment, !tokens[valueIndex].isEndOfScope
+                else { continue }
+                let range = colonIndex + 1 ..< valueIndex
+                replaceTokens(in: range, with: .space(" "))
+                endOfScope -= range.count - 1
+            }
+        }
+
         func wrapReturnAndEffectsIfNecessary(
             startOfScope: Int,
             endOfFunctionScope: Int
@@ -793,6 +834,8 @@ extension Formatter {
 
             keepParameterLabelsOnSameLine(startOfScope: i,
                                           endOfScope: &endOfScope)
+            keepArgumentLabelsOnSameLineAsValue(startOfScope: i,
+                                                endOfScope: &endOfScope)
 
             let closingParenOnSameLine: Bool
             if isFunctionCall(at: i) {

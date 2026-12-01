@@ -4241,4 +4241,120 @@ final class WrapArgumentsTests: XCTestCase {
         let options = FormatOptions(wrapArguments: .beforeFirst, closingParenPosition: .sameLine)
         testFormatting(for: input, rule: .wrapArguments, options: options)
     }
+
+    func testWrapArgumentsBeforeFirstUnwrapsLinebreakAfterArgumentLabel() {
+        let input = """
+        let startDate = Date(timeIntervalSince1970:
+            (earliestStart.timeIntervalSince1970 / slotInterval).rounded(.up) * slotInterval
+        )
+
+        let day = try XCTUnwrap(calendar.date(from:
+            pickerCalendar.dateComponents([.year, .month, .day], from: now)
+        ))
+
+        foo(bar:
+            baaz, quux: 1)
+        """
+        let output = """
+        let startDate = Date(
+            timeIntervalSince1970: (earliestStart.timeIntervalSince1970 / slotInterval).rounded(.up) * slotInterval
+        )
+
+        let day = try XCTUnwrap(calendar.date(
+            from: pickerCalendar.dateComponents([.year, .month, .day], from: now)
+        ))
+
+        foo(
+            bar: baaz,
+            quux: 1
+        )
+        """
+        let options = FormatOptions(wrapArguments: .beforeFirst, closingParenPosition: .balanced, allowPartialWrapping: false)
+        testFormatting(for: input, [output], rules: [.wrapArguments, .indent], options: options,
+                       exclude: [.propertyTypes])
+    }
+
+    func testWrapArgumentsBeforeFirstUnwrapsArgumentLabelEvenIfLineTooLong() {
+        let input = """
+        foo(bar:
+            baaz, quux: 1)
+        """
+        let output = """
+        foo(
+            bar: baaz,
+            quux: 1
+        )
+        """
+        let options = FormatOptions(wrapArguments: .beforeFirst, closingParenPosition: .balanced, maxWidth: 12)
+        testFormatting(for: input, [output], rules: [.wrapArguments, .indent], options: options)
+    }
+
+    func testWrapArgumentsBeforeFirstDoesntWrapSingleMultilineExpressionInBareParens() {
+        let input = """
+        guard
+            app.hasText(containingValue: "Expertise") ||
+            (app.hasButton(containingLabel: "Intro") &&
+                app.hasButton(containingLabel: "Qualifications"))
+        else { return }
+
+        return (foo &&
+            bar)
+        """
+        let options = FormatOptions(wrapArguments: .beforeFirst, closingParenPosition: .balanced, allowPartialWrapping: false)
+        testFormatting(for: input, rule: .wrapArguments, options: options,
+                       exclude: [.redundantParens])
+    }
+
+    func testWrapArgumentsBeforeFirstDoesntWrapSingleArgumentWithChainedTrailingClosure() {
+        let input = """
+        NSCompoundPredicate(orPredicateWithSubpredicates: languageLabels(
+            language,
+            alternateName: alternateName
+        ).map {
+            NSPredicate(format: "label ==[c] %@", $0)
+        })
+        """
+        let options = FormatOptions(wrapArguments: .beforeFirst, closingParenPosition: .balanced, allowPartialWrapping: false)
+        testFormatting(for: input, rule: .wrapArguments, options: options)
+    }
+
+    func testWrapArgumentsBeforeFirstDoesntWrapSingleMultilineClosureArgument() {
+        let input = """
+        foo { [weak self] (bar: Bar
+                .Baaz) in
+            print(bar)
+        }
+        """
+        let options = FormatOptions(wrapParameters: .beforeFirst, closingParenPosition: .balanced, allowPartialWrapping: false)
+        testFormatting(for: input, rule: .wrapArguments, options: options)
+    }
+
+    func testWrapArgumentsBeforeFirstDoesntWrapSingleArgumentFollowedByClosingParens() {
+        let input = """
+        .fixed(Elevation(
+            shadows: [.init(color: .gray, offset: .zero)]
+        )
+        )
+        """
+        let options = FormatOptions(wrapArguments: .beforeFirst, closingParenPosition: .balanced, allowPartialWrapping: false)
+        testFormatting(for: input, rule: .wrapArguments, options: options)
+    }
+
+    func testUnwrappedArgumentLabelRewrappedByWrapRuleIfLineTooLong() {
+        let input = """
+        date = Date(timeIntervalSince1970:
+            foo.bar(baaz: baaz, quux: quux)
+        )
+        """
+        let output = """
+        date = Date(
+            timeIntervalSince1970: foo.bar(
+                baaz: baaz,
+                quux: quux
+            )
+        )
+        """
+        let options = FormatOptions(wrapArguments: .beforeFirst, closingParenPosition: .balanced, maxWidth: 40, allowPartialWrapping: false)
+        testFormatting(for: input, [output], rules: [.wrapArguments, .wrap, .indent], options: options)
+    }
 }

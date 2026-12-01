@@ -1797,13 +1797,27 @@ extension Formatter {
     /// so this repeats until nothing changes. Otherwise a keyword nested in more scopes than the
     /// formatter's maximum number of iterations fails to terminate.
     func hoistEffectKeyword(_ keyword: String, isEffectCapturingAt: (Int) -> Bool) {
+        // Functions with `@autoclosure` arguments declared in other files are only known to the
+        // project index. It's only requested when needed, as it makes the result depend on other files.
+        var projectAutoclosureFunctionNames: Set<String>?
+        func isEffectCapturingOrAutoclosure(at i: Int) -> Bool {
+            if isEffectCapturingAt(i) {
+                return true
+            }
+            let names = projectAutoclosureFunctionNames ?? currentFileURL.flatMap { fileURL in
+                projectIndex(requiring: [.declarations])?.autoclosureFunctionNames(visibleFrom: fileURL)
+            } ?? []
+            projectAutoclosureFunctionNames = names
+            return isSymbol(at: i, in: names)
+        }
+
         var previousTokens: [Token]
         repeat {
             previousTokens = tokens
             forEachToken(where: {
                 $0 == .startOfScope("(") || $0 == .startOfScope("[")
             }) { i, _ in
-                hoistEffectKeyword(keyword, inScopeAt: i, isEffectCapturingAt: isEffectCapturingAt)
+                hoistEffectKeyword(keyword, inScopeAt: i, isEffectCapturingAt: isEffectCapturingOrAutoclosure)
             }
         } while tokens != previousTokens
     }

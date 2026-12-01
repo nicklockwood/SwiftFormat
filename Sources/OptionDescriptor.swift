@@ -890,14 +890,14 @@ struct _Descriptors {
     let throwCapturing = OptionDescriptor(
         argumentName: "throw-capturing",
         displayName: "Throw Capturing",
-        help: "List of functions with throwing @autoclosure arguments (detected automatically when declared in the same file)",
+        help: "List of functions with throwing @autoclosure arguments (detected automatically when declared in the same file, or in other project files when project indexing is available)",
         keyPath: \FormatOptions.throwCapturing,
         mergeWithDefaults: true
     )
     let asyncCapturing = OptionDescriptor(
         argumentName: "async-capturing",
         displayName: "Async Capturing",
-        help: "List of functions with async @autoclosure arguments (detected automatically when declared in the same file)",
+        help: "List of functions with async @autoclosure arguments (detected automatically when declared in the same file, or in other project files when project indexing is available)",
         keyPath: \FormatOptions.asyncCapturing
     )
     let importGrouping = OptionDescriptor(

@@ -1486,6 +1486,19 @@ struct ProjectIndex {
         return false
     }
 
+    /// Names of project-defined functions with an `@autoclosure` argument
+    /// in any module containing the current file.
+    func autoclosureFunctionNames(visibleFrom fileURL: URL) -> Set<String> {
+        let moduleIdentifiers = files[fileURL.standardizedFileURL.path]?.moduleIdentifiers ?? []
+        return Set(moduleIdentifiers.flatMap { moduleIdentifier in
+            (functionDeclarationsByModule[moduleIdentifier] ?? [:]).compactMap { name, declarations in
+                declarations.contains {
+                    $0.kind == .function && !$0.autoclosureArgumentIndices.isEmpty
+                } ? name : nil
+            }
+        })
+    }
+
     /// Project-defined members available in every module containing the current file, grouped by type.
     func memberNamesByType(visibleFrom fileURL: URL) -> MemberNamesByType {
         let path = fileURL.standardizedFileURL.path

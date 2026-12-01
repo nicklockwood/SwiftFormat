@@ -10,6 +10,31 @@ import XCTest
 @testable import SwiftFormat
 
 final class HoistAwaitTests: XCTestCase {
+    private func testProjectFormatting(
+        for input: String,
+        _ output: String,
+        declarations: String,
+        file: StaticString = #file,
+        line: UInt = #line
+    ) throws {
+        _ = FormatRules.all
+        let declarationsURL = URL(fileURLWithPath: "/Project/Sources/App/Declarations.swift")
+        let callURL = URL(fileURLWithPath: "/Project/Sources/App/Call.swift")
+        let projectIndex = ProjectIndex(files: [
+            declarationsURL.path: makeSourceFileIndex(from: declarations, moduleIdentifiers: ["App"]),
+            callURL.path: makeSourceFileIndex(from: input, moduleIdentifiers: ["App"]),
+        ])
+        let result = try applyRules(
+            [.hoistAwait],
+            to: tokenize(input),
+            with: FormatOptions(swiftVersion: "5.5"),
+            trackChanges: false,
+            range: nil,
+            context: FormattingContext(currentFileURL: callURL, projectIndex: projectIndex)
+        )
+        XCTAssertEqual(sourceCode(for: result.tokens), output, file: file, line: line)
+    }
+
     func testHoistAwait() {
         let input = """
         greet(await name, await surname)
@@ -325,6 +350,27 @@ final class HoistAwaitTests: XCTestCase {
         """
         testFormatting(for: input, rule: .hoistAwait,
                        options: FormatOptions(swiftVersion: "5.5"))
+    }
+
+    func testNoHoistAwaitOutOfAsyncAutoclosureArgumentDeclaredInAnotherFile() throws {
+        let declarations = """
+        func assertThrowsAsync(
+            _ expression: @autoclosure () async throws -> some Any,
+            _ errorHandler: (_ error: Error) -> Void
+        ) async {
+            do { _ = try await expression() } catch { errorHandler(error) }
+        }
+        """
+        let input = """
+        func asyncThrowing() async throws -> String {
+            throw MyError()
+        }
+
+        func run() async {
+            await assertThrowsAsync(try await asyncThrowing()) { _ in }
+        }
+        """
+        try testProjectFormatting(for: input, input, declarations: declarations)
     }
 
     func testHoistAwaitAfterOrdinaryOperator() {

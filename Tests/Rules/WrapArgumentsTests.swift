@@ -3169,6 +3169,69 @@ final class WrapArgumentsTests: XCTestCase {
                        options: FormatOptions(wrapConditions: .afterFirst))
     }
 
+    func testWrapConditionsAfterFirstKeepsElseIndentAfterMultilineCondition() {
+        let input = """
+        func refresh(token: String?) throws -> String {
+            guard
+                let value = validated(
+                    token,
+                    limit: 64
+                )
+            else {
+                throw RefreshError.invalid
+            }
+
+            return value
+        }
+        """
+        let output = """
+        func refresh(token: String?) throws -> String {
+            guard let value = validated(
+                token,
+                limit: 64
+            )
+            else {
+                throw RefreshError.invalid
+            }
+
+            return value
+        }
+        """
+        testFormatting(for: input, output, rule: .wrapArguments,
+                       options: FormatOptions(wrapConditions: .afterFirst))
+    }
+
+    func testWrapConditionsAfterFirstKeepsBraceIndentAfterMultilineCondition() {
+        let input = """
+        func refresh(token: String?) -> String {
+            if
+                let value = validated(
+                    token,
+                    limit: 64
+                )
+            {
+                return value
+            }
+            return ""
+        }
+        """
+        let output = """
+        func refresh(token: String?) -> String {
+            if let value = validated(
+                token,
+                limit: 64
+            )
+            {
+                return value
+            }
+            return ""
+        }
+        """
+        testFormatting(for: input, output, rule: .wrapArguments,
+                       options: FormatOptions(wrapConditions: .afterFirst),
+                       exclude: [.braces])
+    }
+
     func testWrapConditionsAfterFirst() {
         let input = """
         if

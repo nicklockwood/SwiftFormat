@@ -2311,8 +2311,14 @@ extension Formatter {
         if case .endOfScope = token {
             guard let startOfScope = index(of: .startOfScope, before: endIndex) else { return nil }
 
-            let previousExpression = index(of: .nonSpaceOrCommentOrLinebreak, before: startOfScope)
-                .flatMap { parseExpressionRange(endingAt: $0) }
+            let previous = index(of: .nonSpaceOrCommentOrLinebreak, before: startOfScope)
+            // Like the forward parser, keep a call or subscript suffix on the same line as its base.
+            if [.endOfScope(")"), .endOfScope("]"), .endOfScope(">")].contains(token),
+               let previous, !onSameLine(previous, startOfScope)
+            {
+                return startOfScope ... endIndex
+            }
+            let previousExpression = previous.flatMap { parseExpressionRange(endingAt: $0) }
 
             // An `#endif` is only part of an expression if it ends a postfix `#if` block
             if token == .endOfScope("#endif") {

@@ -1017,6 +1017,28 @@ final class UnwrapTests: XCTestCase {
         testFormatting(for: input, output, rule: .unwrap)
     }
 
+    func testPreserveParenthesizedAssignmentTargetAfterCall() {
+        let input = """
+        override func copy(with zone: NSZone? = nil) -> Any {
+            let copy = super.copy(with: zone)
+            (copy as? MessageThreadLayoutAttributes)?.isContentHidden = isContentHidden
+            return copy
+        }
+        """
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 160))
+    }
+
+    func testPreserveParenthesizedAssignmentTargetAfterCompilationCondition() {
+        let input = """
+        func configureAnimator() {
+            #if DEBUG || ALPHA
+            (animator as? DebuggableInteractiveAnimator)?.scrubsLinearly = false
+            #endif
+        }
+        """
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(ifdefIndent: .noIndent, maxWidth: 130))
+    }
+
     func testUnwrapAssignmentTargetWhenEntireAssignmentExceedsMaximumWidth() {
         let input = """
         insightCopy

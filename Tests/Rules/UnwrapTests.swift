@@ -1039,6 +1039,19 @@ final class UnwrapTests: XCTestCase {
         testFormatting(for: input, rule: .unwrap, options: FormatOptions(ifdefIndent: .noIndent, maxWidth: 130))
     }
 
+    func testPreserveTupleAssignmentAfterTypedDeclaration() {
+        let input = """
+        func drain() {
+            let continueRunLoop: Bool
+            let pendingOperations: [() -> Void]
+            (continueRunLoop, pendingOperations) = state.withLockUnchecked { state in
+                (state.isRunning, state.pendingOperations)
+            }
+        }
+        """
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 150))
+    }
+
     func testUnwrapAssignmentTargetWhenEntireAssignmentExceedsMaximumWidth() {
         let input = """
         insightCopy
@@ -1050,6 +1063,93 @@ final class UnwrapTests: XCTestCase {
             "You have popular dates blocked on your calendar"
         """
         testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 65))
+    }
+
+    func testUnwrapSelfQualifiedAssignmentTargetWithLongValue() {
+        let input = """
+        init(trailingAccessoryViewShouldAffectAdditionalSubtitleViewConstraints: Bool) {
+            self
+                .trailingAccessoryViewShouldAffectAdditionalSubtitleViewConstraints =
+                trailingAccessoryViewShouldAffectAdditionalSubtitleViewConstraints
+        }
+        """
+        let output = """
+        init(trailingAccessoryViewShouldAffectAdditionalSubtitleViewConstraints: Bool) {
+            self.trailingAccessoryViewShouldAffectAdditionalSubtitleViewConstraints =
+                trailingAccessoryViewShouldAffectAdditionalSubtitleViewConstraints
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testUnwrapAssignmentTargetBeforeCallWithWrappedMethodChain() {
+        let input = """
+        extension IconLinkActionRowStyle: DLSLegacy16Style {
+            public static var plusberry: IconLinkActionRowStyle {
+                let style = dlsLegacy16
+                style
+                    .linkStyle = .basic(
+                        font: Fonts.DLSCurrent.cereal(ofSize: .body_14_18, weight: .book).with(color: Colors.DLSCurrent.textPrimary)
+                            .with(underlineStyle: .single)
+                            .with(lineBreakMode: .byTruncatingTail)
+                    )
+                return style
+            }
+        }
+        """
+        let output = """
+        extension IconLinkActionRowStyle: DLSLegacy16Style {
+            public static var plusberry: IconLinkActionRowStyle {
+                let style = dlsLegacy16
+                style.linkStyle = .basic(
+                    font: Fonts.DLSCurrent.cereal(ofSize: .body_14_18, weight: .book).with(color: Colors.DLSCurrent.textPrimary)
+                        .with(underlineStyle: .single)
+                        .with(lineBreakMode: .byTruncatingTail)
+                )
+                return style
+            }
+        }
+        """
+        let allRulesOutput = """
+        extension IconLinkActionRowStyle: DLSLegacy16Style {
+            public static var plusberry: IconLinkActionRowStyle {
+                let style = dlsLegacy16
+                style.linkStyle = .basic(
+                    font: Fonts.DLSCurrent.cereal(ofSize: .body_14_18, weight: .book)
+                        .with(color: Colors.DLSCurrent.textPrimary)
+                        .with(underlineStyle: .single)
+                        .with(lineBreakMode: .byTruncatingTail)
+                )
+                return style
+            }
+        }
+        """
+        testFormatting(for: input, [output, allRulesOutput], rules: [.unwrap, .indent], options: FormatOptions(maxWidth: 130))
+    }
+
+    func testJoinAssignmentOperatorToClosurePropertyDeclaration() {
+        let input = """
+        private lazy var imageViewConstraints: (Constrainable, Constrainable) -> [NSLayoutConstraint]
+            = { [style] parent, imageView in
+                [
+                    imageView.topAnchor.constraint(equalTo: parent.topAnchor),
+                    imageView.bottomAnchor.constraint(equalTo: parent.bottomAnchor),
+                    imageView.leadingAnchor.constraint(equalTo: parent.leadingAnchor),
+                    imageView.trailingAnchor.constraint(equalTo: parent.leadingAnchor, constant: style.imageSize.width),
+                ]
+            }
+        """
+        let output = """
+        private lazy var imageViewConstraints: (Constrainable, Constrainable) -> [NSLayoutConstraint] = { [style] parent, imageView in
+            [
+                imageView.topAnchor.constraint(equalTo: parent.topAnchor),
+                imageView.bottomAnchor.constraint(equalTo: parent.bottomAnchor),
+                imageView.leadingAnchor.constraint(equalTo: parent.leadingAnchor),
+                imageView.trailingAnchor.constraint(equalTo: parent.leadingAnchor, constant: style.imageSize.width),
+            ]
+        }
+        """
+        testFormatting(for: input, [output], rules: [.unwrap, .indent], options: FormatOptions(maxWidth: 130))
     }
 
     func testUnwrapOptionalBindingInIfExpression() {

@@ -65,22 +65,54 @@ public extension FormatRule {
           }
         ```
 
-        Wrapping is also permitted in cases like these.
+        ```diff
+        - func distance(
+        -     to planet: Planet
+        - ) -> Planet {
+        + func distance(to planet: Planet) -> Planet {
+              ...
+          }
+        ```
 
-        ```swift
-        let solarSystem = SolarSystem(
-            star: sun,
-            planets: innerPlanets,
-        )
+        ```diff
+        - func distance(to planet: AstronomyFoundation.Planet) -> AstronomyFoundation.
+        -     Distance
+        - {
+        + func distance(to planet: AstronomyFoundation.Planet) -> AstronomyFoundation.Distance {
+              ...
+          }
+        ```
 
-        Text("Spaceship")
-            .font(.title)
-            .foregroundStyle(.secondary)
+        ```diff
+        - func explore(
+        -     planet: Planet =
+        -         .earth
+        - ) {
+        + func explore(planet: Planet = .earth) {
+              ...
+          }
+        ```
 
-        #expect(
-            SolarSystem.planet(named: "Earth", includeDwarfPlanets: false)
-                == .earth
-        )
+        ```diff
+        - struct SpaceshipView<
+        -     Content: View
+        - >: View {
+        + struct SpaceshipView<Content: View>: View {
+              ...
+          }
+        ```
+
+        ```diff
+        - solarSystem =
+        -     SolarSystem(star: sun)
+        + solarSystem = SolarSystem(star: sun)
+        ```
+
+        ```diff
+        - let distance = planet.distance(
+        -     to: sun
+        - )
+        + let distance = planet.distance(to: sun)
         ```
         """
     }

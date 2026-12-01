@@ -47,15 +47,18 @@ final class DefaultReporter: Reporter {
 
     private let quietMode: Bool
     private let lenient: Bool
+    private let relativeDirectory: URL?
 
     init(environment: [String: String]) {
         quietMode = environment["quiet"] != nil
         lenient = environment["lenient"] != nil
+        relativeDirectory = relativePathsDirectory(from: environment)
     }
 
     func report(_ changes: [Formatter.Change]) {
         if !quietMode {
             for change in changes {
+                let change = change.withFilePath(relativeTo: relativeDirectory)
                 CLI.print(change.description(asError: !lenient), lenient ? .warning : .error)
             }
         }
@@ -64,6 +67,37 @@ final class DefaultReporter: Reporter {
     // TODO: support file output?
     func write() throws -> Data? {
         nil
+    }
+}
+
+func workingDirectory(from environment: [String: String]) -> URL {
+    URL(
+        fileURLWithPath: environment["PWD"] ?? FileManager.default.currentDirectoryPath,
+        isDirectory: true
+    ).standardizedFileURL
+}
+
+func relativePath(_ filePath: String, to directory: URL) -> String {
+    let path = URL(fileURLWithPath: filePath, relativeTo: directory).standardizedFileURL.path
+    let rootPath = directory.standardizedFileURL.path
+    let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
+    guard path.hasPrefix(prefix) else { return path }
+    return String(path.dropFirst(prefix.count))
+}
+
+func relativePathsDirectory(from environment: [String: String]) -> URL? {
+    environment["relative-paths"] == nil ? nil : workingDirectory(from: environment)
+}
+
+extension Formatter.Change {
+    func withFilePath(relativeTo directory: URL?) -> Formatter.Change {
+        guard let directory, let filePath else { return self }
+        return Formatter.Change(
+            line: line,
+            rule: rule,
+            filePath: relativePath(filePath, to: directory),
+            isMove: isMove
+        )
     }
 }
 

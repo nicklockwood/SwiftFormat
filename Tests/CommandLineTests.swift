@@ -4272,6 +4272,59 @@ final class CommandLineTests: XCTestCase {
 
     // MARK: Reporters
 
+    func testRelativePathInsideDirectory() {
+        let directory = URL(fileURLWithPath: "/bar", isDirectory: true)
+        XCTAssertEqual(relativePath("/bar/Sources/foo.swift", to: directory), "Sources/foo.swift")
+    }
+
+    func testRelativePathOutsideDirectory() {
+        let directory = URL(fileURLWithPath: "/bar", isDirectory: true)
+        XCTAssertEqual(relativePath("/baz/foo.swift", to: directory), "/baz/foo.swift")
+        XCTAssertEqual(relativePath("/barbaz/foo.swift", to: directory), "/barbaz/foo.swift")
+    }
+
+    func testRelativePathStandardizesDotSegments() {
+        let directory = URL(fileURLWithPath: "/bar/", isDirectory: true)
+        XCTAssertEqual(relativePath("/bar/Sources/../foo.swift", to: directory), "foo.swift")
+    }
+
+    func testDefaultReporterUsesAbsolutePathsByDefault() throws {
+        _ = try createTestFile("Sources/foo.swift", contents: """
+        func foo() {
+        }
+        """)
+        var messages = [String]()
+        CLI.print = { message, type in
+            if type == .error, message.contains("(emptyBraces)") {
+                messages.append(message)
+            }
+        }
+        _ = processArguments([
+            "", "--lint", "--rules", "emptyBraces", "--cache", "ignore", "Sources",
+        ], environment: ["PWD": temporaryDirectory.path], in: temporaryDirectory.path)
+        XCTAssertEqual(messages.count, 1)
+        let message = try XCTUnwrap(messages.first)
+        XCTAssert(message.hasPrefix("/"), message)
+        XCTAssert(message.hasSuffix("/Sources/foo.swift:1:1: error: (emptyBraces) \(FormatRule.emptyBraces.help)"), message)
+    }
+
+    func testDefaultReporterWithRelativePaths() throws {
+        _ = try createTestFile("Sources/foo.swift", contents: """
+        func foo() {
+        }
+        """)
+        var messages = [String]()
+        CLI.print = { message, type in
+            if type == .error, message.contains("(emptyBraces)") {
+                messages.append(message)
+            }
+        }
+        _ = processArguments([
+            "", "--lint", "--rules", "emptyBraces", "--cache", "ignore", "--relative-paths", "Sources",
+        ], environment: ["PWD": temporaryDirectory.path], in: temporaryDirectory.path)
+        XCTAssertEqual(messages, ["Sources/foo.swift:1:1: error: (emptyBraces) \(FormatRule.emptyBraces.help)"])
+    }
+
     func testWrite() throws {
         let reporter = GithubActionsLogReporter(environment: ["GITHUB_WORKSPACE": "/bar"])
         let rule = FormatRule.consecutiveSpaces
@@ -4313,6 +4366,27 @@ final class CommandLineTests: XCTestCase {
                 url.path,
             ], in: "")
         }
+    }
+
+    func testJSONReporterWithRelativePaths() throws {
+        _ = try createTestFile("Sources/foo.swift", contents: """
+        func foo() {
+        }
+        """)
+        var output: String?
+        CLI.print = { message, type in
+            if type == .raw {
+                output = message
+            }
+        }
+        _ = processArguments([
+            "", "--lint", "--rules", "emptyBraces", "--cache", "ignore",
+            "--reporter", "json", "--relative-paths", "Sources",
+        ], environment: ["PWD": temporaryDirectory.path], in: temporaryDirectory.path)
+
+        let data = try Data(XCTUnwrap(output).utf8)
+        let items = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        XCTAssertEqual(items.map { $0["file"] as? String }, ["Sources/foo.swift"])
     }
 
     func testJSONReporterInferredFromURL() throws {
@@ -4474,6 +4548,25 @@ final class CommandLineTests: XCTestCase {
                 url.path,
             ], in: "")
         }
+    }
+
+    func testXMLReporterWithRelativePaths() throws {
+        _ = try createTestFile("Sources/foo.swift", contents: """
+        func foo() {
+        }
+        """)
+        var output: String?
+        CLI.print = { message, type in
+            if type == .raw {
+                output = message
+            }
+        }
+        _ = processArguments([
+            "", "--lint", "--rules", "emptyBraces", "--cache", "ignore",
+            "--reporter", "xml", "--relative-paths", "Sources",
+        ], environment: ["PWD": temporaryDirectory.path], in: temporaryDirectory.path)
+
+        XCTAssert(try XCTUnwrap(output).contains("<file name=\"Sources/foo.swift\">"))
     }
 
     func testXMLReporterInferredFromURL() throws {

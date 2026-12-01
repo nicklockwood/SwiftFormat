@@ -235,6 +235,7 @@ func printHelp(as type: CLI.OutputType) {
     --lint             Return an error for unformatted input, and list violations
     --report           Path to a file where --lint output should be written
     --reporter         Report format: \(Reporters.help)
+    --relative-paths   Report file paths relative to the current directory
     --lenient          Suppress errors for unformatted code in --lint mode
     --strict           Emit errors for unformatted code when formatting
     --max-concurrent-files
@@ -675,6 +676,7 @@ func processArguments(_ args: [String], environment: [String: String] = [:], in 
         try addInputPaths(for: "strict")
         try addInputPaths(for: "dry-run")
         try addInputPaths(for: "lint")
+        try addInputPaths(for: "relative-paths")
         try addInputPaths(for: "infer-options")
 
         // Output path

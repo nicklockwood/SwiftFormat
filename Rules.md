@@ -32,6 +32,7 @@
 * [fileHeader](#fileHeader)
 * [fileMacro](#fileMacro)
 * [genericExtensions](#genericExtensions)
+* [guardCase](#guardCase)
 * [headerFileName](#headerFileName)
 * [hoistAwait](#hoistAwait)
 * [hoistPatternLet](#hoistPatternLet)
@@ -1546,6 +1547,29 @@ Option | Description
 -     Environment == FooEnvironment {}
 + extension LinkedList<Foo> {}
 + extension Reducer<FooState, FooAction, FooEnvironment> {}
+```
+
+</details>
+<br/>
+
+## guardCase
+
+Convert guard case statements followed by a return to switch statements.
+
+<details>
+<summary>Examples</summary>
+
+```diff
+  func isLoading(_ state: State) -> Bool {
+-     guard case .loading = state else { return false }
+-     return true
++     switch state {
++     case .loading:
++         return true
++     default:
++         return false
++     }
+  }
 ```
 
 </details>

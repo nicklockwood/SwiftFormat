@@ -48,6 +48,7 @@ let ruleRegistry: [String: FormatRule] = [
     "fileMacro": .fileMacro,
     "forWhere": .forWhere,
     "genericExtensions": .genericExtensions,
+    "guardCase": .guardCase,
     "headerFileName": .headerFileName,
     "hoistAwait": .hoistAwait,
     "hoistPatternLet": .hoistPatternLet,

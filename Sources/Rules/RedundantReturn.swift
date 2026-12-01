@@ -156,6 +156,7 @@ public extension FormatRule {
             // Strip conditional returns when a rule that prefers conditional expressions is enabled.
             var stripConditionalReturn = formatter.options.enabledRules.contains("conditionalAssignment")
                 || formatter.options.enabledRules.contains("ifCase")
+                || formatter.options.enabledRules.contains("guardCase")
 
             // Don't strip return if type is opaque
             // (https://github.com/nicklockwood/SwiftFormat/issues/1819)

@@ -24,24 +24,30 @@ public extension XMLNode {
     }
 
     var isParameter: Bool {
-        guard case .node("param", _, _) = self else {
+        switch self {
+        case .node("param", _, _):
+            return true
+        default:
             return false
         }
-        return true
     }
 
     var isMacro: Bool {
-        guard case .node("macro", _, _) = self else {
+        switch self {
+        case .node("macro", _, _):
+            return true
+        default:
             return false
         }
-        return true
     }
 
     var isChildren: Bool {
-        guard case .node("children", _, _) = self else {
+        switch self {
+        case .node("children", _, _):
+            return true
+        default:
             return false
         }
-        return true
     }
 
     var isParameterOrMacro: Bool {

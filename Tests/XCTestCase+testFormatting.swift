@@ -87,6 +87,7 @@ extension XCTestCase {
             .preferStructSwiftTestingSuites,
             .preferExplicitFalse,
             .ifCase,
+            .guardCase,
             .nestedIf,
             .repeatedGuard,
             .residualPrint,

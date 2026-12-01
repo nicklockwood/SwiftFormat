@@ -178,12 +178,15 @@ extension Formatter {
 
         // For local declarations, use standard comments.
         // In before-non-local-declarations mode, all local declarations use regular comments.
-        // In before-declarations mode, only local non-func declarations use regular comments.
+        // In before-declarations mode, only local non-func declarations use regular comments,
+        // as well as local funcs that follow executable code.
+        // In before-declarations-and-local-functions mode, all local funcs use doc comments.
         if declarationScope(at: startIndex) == .local {
             if options.docComments == .beforeNonLocalDeclarations || declarationToken != .keyword("func") {
                 return false
             }
-            if let previousToken = index(of: .nonSpaceOrCommentOrLinebreak, before: startIndex),
+            if options.docComments == .beforeDeclarations,
+               let previousToken = index(of: .nonSpaceOrCommentOrLinebreak, before: startIndex),
                tokens[previousToken] != .startOfScope("{")
             {
                 return false

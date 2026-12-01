@@ -31,9 +31,7 @@ final class UnwrapTests: XCTestCase {
     func testUnwrapTypeDeclarationBelowAttribute() {
         let input = """
         @MainActor
-        final class Widget
-            :
-            BaseWidget,
+        final class Widget: BaseWidget,
             Sendable {}
         """
         let output = """
@@ -88,6 +86,46 @@ final class UnwrapTests: XCTestCase {
         public final class DefaultMyServiceDependenciesMockScope: ConcreteMockScope, NetworkingServiceFakeConstructing { }
         """
         testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130, emptyBracesSpacing: .spaced))
+    }
+
+    func testPreserveMultipleWrappedConformancesInTypeSignature() {
+        let input = """
+        public struct AIAOpenCsatSurveyContextSheetAction:
+            MessagingActionPluginInput,
+            Codable,
+            Equatable,
+            Hashable,
+            Sendable
+        {
+            let id: Int
+        }
+
+        private final class ExploreExperimentDependencies:
+            ExperimentFeatureServiceProviding,
+            ExperimentsServiceProviding
+        {
+            func register() {
+                setup()
+            }
+        }
+        """
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 160))
+    }
+
+    func testUnwrapSingleWrappedConformanceAfterInlineConformances() {
+        let input = """
+        struct Record: Codable, Equatable,
+            Identifiable
+        {
+            let id: Int
+        }
+        """
+        let output = """
+        struct Record: Codable, Equatable, Identifiable {
+            let id: Int
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap)
     }
 
     func testJoinEmptyFunctionBodyToFunctionSignature() {
@@ -151,6 +189,22 @@ final class UnwrapTests: XCTestCase {
         }
         """
         testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testUnwrapSingleWhereRequirementInProtocol() {
+        let input = """
+        public protocol MutationApplyingStateStoreProtocol: ObservableStateStoreProtocol where
+            State: MutationApplyingState
+        {
+            func apply()
+        }
+        """
+        let output = """
+        public protocol MutationApplyingStateStoreProtocol: ObservableStateStoreProtocol where State: MutationApplyingState {
+            func apply()
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
     }
 
     func testPreserveMultipleWhereRequirementsInExtension() {
@@ -435,17 +489,26 @@ final class UnwrapTests: XCTestCase {
         testFormatting(for: input, output, rule: .unwrap)
     }
 
-    func testUnwrapExpectationWithComparisonToImplicitMember() {
+    func testPreserveWrappedComparisonToImplicitMemberInExpectation() {
         let input = """
         #expect(
             SolarSystem.planet(named: "Earth", includeDwarfPlanets: false)
-                == .earth
+                == .earth,
+        )
+        """
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 130, swiftVersion: "6.2"))
+    }
+
+    func testUnwrapCallAroundSingleLineOperatorExpression() {
+        let input = """
+        #expect(
+            planet == .earth
         )
         """
         let output = """
-        #expect(SolarSystem.planet(named: "Earth", includeDwarfPlanets: false) == .earth)
+        #expect(planet == .earth)
         """
-        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130, swiftVersion: "6.2"))
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(trailingCommas: .never, swiftVersion: "6.2"))
     }
 
     func testPreserveWrappedArrayThatFitsOnOneLine() {
@@ -488,14 +551,108 @@ final class UnwrapTests: XCTestCase {
             message: result
         )
         append(
-            [
-                item
-            ]
+            [item]
         )
         """
         let output = """
         send(message: result)
         append([item])
+        """
+        testFormatting(for: input, output, rule: .unwrap)
+    }
+
+    func testUnwrapSimpleViewArgumentInOverlay() {
+        let input = """
+        view.overlay(
+            Text("Hello world")
+        )
+        """
+        let output = """
+        view.overlay(Text("Hello world"))
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testPreserveUnlabeledChainedViewArgumentInBackground() {
+        let input = """
+        view
+            .background(
+                Capsule()
+                    .fill(SwiftUICore.LinearGradient.tagBackgroundGradient)
+            )
+        """
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testPreserveSingleChainedMethodCallInOverlayArgument() {
+        let input = """
+        view
+            .overlay(
+                RoundedRectangle(cornerRadius: DesignTokens.Radius.sm)
+                    .stroke(Color.borderSubtle, lineWidth: 1)
+            )
+        """
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testUnwrapLabeledArgumentContainingInlineMethodCall() {
+        let input = """
+        send(
+            message: draft.render()
+        )
+        """
+        let output = """
+        send(message: draft.render())
+        """
+        testFormatting(for: input, output, rule: .unwrap)
+    }
+
+    func testPreserveExpectationWithWrappedMethodChain() {
+        let input = """
+        #expect(
+            WindowFrameClampProbe.ProbeView.windowScopedClampTriggers
+                .contains(NSWindow.didChangeScreenNotification)
+        )
+        """
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testUnwrapExpectationWithInlineMethodCallInComparison() {
+        let input = """
+        #expect(
+            WorktreeScanner.mergeScanRefreshTriggers(.settingsToggleIncludeParked, nil) == .settingsToggleIncludeParked
+        )
+        """
+        let output = """
+        #expect(WorktreeScanner.mergeScanRefreshTriggers(.settingsToggleIncludeParked, nil) == .settingsToggleIncludeParked)
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testPreserveNestedCallWithSingleChainedArgument() {
+        let input = """
+        let result =
+            wrap(send(
+                draft
+                    .render()
+            ))
+        """
+        testFormatting(for: input, rule: .unwrap)
+    }
+
+    func testUnwrapChainedArgumentInMultiArgumentCall() {
+        let input = """
+        send(
+            message: draft
+                .render(),
+            urgent: true
+        )
+        """
+        let output = """
+        send(
+            message: draft.render(),
+            urgent: true
+        )
         """
         testFormatting(for: input, output, rule: .unwrap)
     }
@@ -534,6 +691,100 @@ final class UnwrapTests: XCTestCase {
         testFormatting(for: input, output, rule: .unwrap)
     }
 
+    func testPreserveNestedCallsWithChainedArgumentInMultilineArgumentList() {
+        let input = """
+        configure(
+            style: .default
+                .set.transitionLayout(
+                    .always(
+                        .default
+                            .set.defaultAnimation(.DLSCurrent.standardSpring)
+                    )
+                )
+                .set.interactiveDismissalStyle(.pullDown),
+            animated: true
+        )
+        """
+        let allRulesOutput = """
+        configure(
+            style: .default
+                .set
+                .transitionLayout(
+                    .always(
+                        .default
+                            .set
+                            .defaultAnimation(.DLSCurrent.standardSpring)
+                    )
+                )
+                .set
+                .interactiveDismissalStyle(.pullDown),
+            animated: true
+        )
+        """
+        testFormatting(for: input, [input, allRulesOutput], rules: [.unwrap], options: FormatOptions(maxWidth: 130))
+    }
+
+    func testUnwrapSimpleNestedCallWithinMultilineArgumentList() {
+        let input = """
+        configure(
+            style: Layout(
+                .always(
+                    .standard
+                )
+            ),
+            animated: true
+        )
+        """
+        let output = """
+        configure(
+            style: Layout(.always(.standard)),
+            animated: true
+        )
+        """
+        testFormatting(for: input, output, rule: .unwrap)
+    }
+
+    func testUnwrapNestedImplicitInitializersInArgument() {
+        let input = """
+        update(
+            listing: listing,
+            qualityHostStandardsResult: .value(
+                .init(
+                    stateDetail: .init(
+                        state: .removed
+                    )
+                )
+            )
+        )
+        """
+        let output = """
+        update(
+            listing: listing,
+            qualityHostStandardsResult: .value(.init(stateDetail: .init(state: .removed)))
+        )
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testUnwrapQualifiedParameterTypeWhenSignatureExceedsMaximumWidth() {
+        let input = """
+        public func getHostRecommendedActionsTransitionData(
+            direction: AnimatedTransition
+                .Direction
+        ) -> HostRecommendedActionsTransitionData {
+            makeTransitionData(direction: direction)
+        }
+        """
+        let output = """
+        public func getHostRecommendedActionsTransitionData(
+            direction: AnimatedTransition.Direction
+        ) -> HostRecommendedActionsTransitionData {
+            makeTransitionData(direction: direction)
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
     func testPreserveWrappedTernaryInFunctionArgument() {
         let input = """
         configure(
@@ -568,19 +819,14 @@ final class UnwrapTests: XCTestCase {
         testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
     }
 
-    func testUnwrapArgumentWithOneMethodCallWhenEntireCallIsTooLong() {
+    func testPreserveArgumentWithOneMethodCallWhenEntireCallIsTooLong() {
         let input = """
         let final = try XCTUnwrap(
             layout
                 .finalLayoutAttributesForDisappearingItem(at: indicatorIndexPath) as? MessageThreadLayoutAttributes
         )
         """
-        let output = """
-        let final = try XCTUnwrap(
-            layout.finalLayoutAttributesForDisappearingItem(at: indicatorIndexPath) as? MessageThreadLayoutAttributes
-        )
-        """
-        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 130))
     }
 
     func testUnwrapDefaultValueWhenSignatureIsTooLong() {
@@ -626,6 +872,39 @@ final class UnwrapTests: XCTestCase {
         testFormatting(for: input, rule: .unwrap)
     }
 
+    func testPreserveAssignmentValueWithTwoWrappedMemberAccesses() {
+        let input = """
+        let result =
+            ListingPropertyRoomPhotoReorderScreen_Definition(dependencyProvider: ())
+                .accessibilityTestRunner
+                .run(on: .all)
+        """
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 160))
+    }
+
+    func testPreserveTwoWrappedPropertyAccesses() {
+        let input = """
+        consume(
+            source
+                .configuration
+                .path
+        )
+        """
+        testFormatting(for: input, rule: .unwrap)
+    }
+
+    func testUnwrapQualifiedTypeWithTwoWrappedComponents() {
+        let input = """
+        let result: Module
+            .Namespace
+            .Record
+        """
+        let output = """
+        let result: Module.Namespace.Record
+        """
+        testFormatting(for: input, output, rule: .unwrap)
+    }
+
     func testPreserveClosureLineBreaks() {
         let input = """
         consume(
@@ -641,20 +920,16 @@ final class UnwrapTests: XCTestCase {
         testFormatting(for: input, rule: .unwrap)
     }
 
-    func testMoveOperatorToStartOfContinuationLine() {
+    func testPreserveOperatorsInMultilineAssignmentValue() {
         let input = """
         let result =
             first ==
             second
         """
-        let output = """
-        let result = first
-            == second
-        """
-        testFormatting(for: input, output, rule: .unwrap)
+        testFormatting(for: input, rule: .unwrap)
     }
 
-    func testUnwrapRightOperandWhenLeftOperandStaysMultiline() {
+    func testPreserveWrappedRightOperandWhenLeftOperandIsMultiline() {
         let input = """
         #assert(
             try normalizedWishlistSummary(
@@ -665,16 +940,7 @@ final class UnwrapTests: XCTestCase {
             "Reopened wishlist should preserve the saved date range and guest count without pets"
         )
         """
-        let output = """
-        #assert(
-            try normalizedWishlistSummary(
-                wishlistDetailScreen
-                    .datesGuestsFilterSummaryLabel(guestCount: selectedAdults + selectedChildren)
-            ) == normalizedWishlistSummary(persistedWishlistSummary),
-            "Reopened wishlist should preserve the saved date range and guest count without pets"
-        )
-        """
-        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 100))
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 100))
     }
 
     func testUnwrapHonorsMaximumWidth() {
@@ -686,16 +952,82 @@ final class UnwrapTests: XCTestCase {
         testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 25))
     }
 
-    func testUnwrapMultilineRightOperand() {
+    func testPreserveMultilineRightOperand() {
         let input = """
         let total = base +
             adjustment
-                .value
+            .value
+        """
+        testFormatting(for: input, rule: .unwrap)
+    }
+
+    func testPreserveLineBreakInsideOperandInFunctionArgument() {
+        let input = """
+        consume(
+            rect.height - scrollView.contentSize
+                .height
+        )
+        """
+        testFormatting(for: input, rule: .unwrap)
+    }
+
+    func testPreserveWrappedOperatorsInCondition() {
+        let input = """
+        if (
+            wishlistItem.wishlistItemID != nil &&
+                existingWishlistItem.wishlistItemID == wishlistItem.wishlistItemID
+        ) || needsRefresh {
+            refresh()
+        }
+        """
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testUnwrapAssignmentToSingleLineOperatorExpression() {
+        let input = """
+        let total =
+            first + second
         """
         let output = """
-        let total = base + adjustment.value
+        let total = first + second
         """
         testFormatting(for: input, output, rule: .unwrap)
+    }
+
+    func testUnwrapAssignmentTargetAndValue() {
+        let input = """
+        insightCopy
+            .bodyText =
+            "You have popular dates blocked on your calendar"
+        """
+        let output = """
+        insightCopy.bodyText = "You have popular dates blocked on your calendar"
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testUnwrapAssignmentTargetWithInlineValue() {
+        let input = """
+        insightCopy
+            .bodyText = message
+        """
+        let output = """
+        insightCopy.bodyText = message
+        """
+        testFormatting(for: input, output, rule: .unwrap)
+    }
+
+    func testUnwrapAssignmentTargetWhenEntireAssignmentExceedsMaximumWidth() {
+        let input = """
+        insightCopy
+            .bodyText =
+            "You have popular dates blocked on your calendar"
+        """
+        let output = """
+        insightCopy.bodyText =
+            "You have popular dates blocked on your calendar"
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 65))
     }
 
     func testUnwrapOptionalBindingInIfExpression() {
@@ -752,15 +1084,12 @@ final class UnwrapTests: XCTestCase {
         testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 130))
     }
 
-    func testUnwrapInfixChainWithOnlyOneBreak() {
+    func testPreserveInfixChainWithOnlyOneBreak() {
         let input = """
         let sum = first +
             second + third
         """
-        let output = """
-        let sum = first + second + third
-        """
-        testFormatting(for: input, output, rule: .unwrap)
+        testFormatting(for: input, rule: .unwrap)
     }
 
     func testUnwrapProtocolRequirementWithTypedThrows() {
@@ -863,6 +1192,19 @@ final class UnwrapTests: XCTestCase {
         testFormatting(for: input, output, rule: .unwrap)
     }
 
+    func testUnwrapMacroCallWithOptionalCastArgument() {
+        let input = """
+        try #require(
+            subject.viewControllers.first
+                as? UniHostingViewController<CategoryUserConsentIntroScreen>
+        )
+        """
+        let output = """
+        try #require(subject.viewControllers.first as? UniHostingViewController<CategoryUserConsentIntroScreen>)
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
     func testPreserveLowercaseTypeName() {
         let input = """
         let item:
@@ -939,17 +1281,14 @@ final class UnwrapTests: XCTestCase {
         testFormatting(for: input, output, rule: .unwrap)
     }
 
-    func testUnwrapSingleOptionalChainCall() {
+    func testPreserveSingleOptionalChainCallInArgument() {
         let input = """
         add(
             source?
                 .load()
         )
         """
-        let output = """
-        add(source?.load())
-        """
-        testFormatting(for: input, output, rule: .unwrap)
+        testFormatting(for: input, rule: .unwrap)
     }
 
     func testPreserveOptionalChainWithInlineAndWrappedCalls() {
@@ -962,20 +1301,46 @@ final class UnwrapTests: XCTestCase {
         testFormatting(for: input, rule: .unwrap)
     }
 
-    func testUnwrapArgumentBeforeTrailingClosure() {
+    func testUnwrapCallBeforeTrailingClosure() {
+        let input = """
+        view.onChange(
+            of: isOn
+        ) { _, newValue in
+            service.update(isEnabled: newValue)
+        }
+        """
+        let output = """
+        view.onChange(of: isOn) { _, newValue in
+            service.update(isEnabled: newValue)
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap)
+    }
+
+    func testUnwrapCallBeforeMultipleTrailingClosures() {
         let input = """
         observe(
             value:
                 current
         ) {
-            refresh()
+            refresh(
+                value: current
+            )
+        } onError: { error in
+            report(
+                error: error
+            )
         }
         """
         let output = """
-        observe(
-            value: current
-        ) {
-            refresh()
+        observe(value: current) {
+            refresh(
+                value: current
+            )
+        } onError: { error in
+            report(
+                error: error
+            )
         }
         """
         testFormatting(for: input, output, rule: .unwrap)
@@ -1017,25 +1382,41 @@ final class UnwrapTests: XCTestCase {
         testFormatting(for: input, rule: .unwrap, options: FormatOptions(trailingCommas: .never, maxWidth: 130))
     }
 
-    func testUnwrapDictionaryWhenEntireCallFitsBeforeTrailingClosure() {
+    func testUnwrapArrayTypeInInitializer() {
+        let input = """
+        struct Referral {
+            private var resolvers = [
+                Potential<CohostReferralAcceptance, CohostReferralAcceptanceError>.Resolver
+            ]()
+
+            mutating func reset() {
+                resolvers.removeAll()
+            }
+        }
+        """
+        let output = """
+        struct Referral {
+            private var resolvers = [Potential<CohostReferralAcceptance, CohostReferralAcceptanceError>.Resolver]()
+
+            mutating func reset() {
+                resolvers.removeAll()
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testPreserveDictionaryBeforeTrailingClosure() {
         let input = """
         override func invokeTest() {
             withMacroTesting(macros: [
-                "OnrActionKeys": OnrActionKeysMacro.self
+                "ComponentAnimationDefinition": ComponentAnimationDefinitionMacro.self
             ]) {
                 super.invokeTest()
             }
         }
         """
-        let output = """
-        override func invokeTest() {
-            withMacroTesting(macros: ["OnrActionKeys": OnrActionKeysMacro.self]) {
-                super.invokeTest()
-            }
-        }
-        """
-        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
-        testFormatting(for: input, rule: .unwrap, options: FormatOptions(trailingCommas: .never, maxWidth: 73))
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(trailingCommas: .never, maxWidth: 130))
     }
 
     func testPreserveDictionaryInMultiArgumentCall() {
@@ -1050,15 +1431,15 @@ final class UnwrapTests: XCTestCase {
         testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 130))
     }
 
-    func testPreserveArrayWhenEntireCallExceedsMaximumWidth() {
+    func testPreserveArrayWhenEntireCallFits() {
         let input = """
         handleEventsWithAdditionalContext(
             events: [
-                eventWithLongName,
+                eventWithLongName
             ]
         )
         """
-        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 50))
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(trailingCommas: .never, maxWidth: 130))
     }
 
     func testUnwrapSubscriptInMultiArgumentCall() {
@@ -1079,7 +1460,7 @@ final class UnwrapTests: XCTestCase {
         testFormatting(for: input, output, rule: .unwrap)
     }
 
-    func testUnwrapDefaultArrayOnlyWhenEntireDeclarationFits() {
+    func testPreserveDefaultArrayWhenEntireDeclarationFits() {
         let input = """
         func configure(
             items: [String] = [
@@ -1089,13 +1470,7 @@ final class UnwrapTests: XCTestCase {
             store(items)
         }
         """
-        let output = """
-        func configure(items: [String] = ["default item"]) {
-            store(items)
-        }
-        """
-        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(trailingCommas: .never, maxWidth: 60))
-        testFormatting(for: input, rule: .unwrap, options: FormatOptions(trailingCommas: .never, maxWidth: 45))
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(trailingCommas: .never, maxWidth: 60))
     }
 
     func testPreserveDefaultArrayWhenWhereClausePreventsUnwrapping() {
@@ -1111,6 +1486,46 @@ final class UnwrapTests: XCTestCase {
         }
         """
         testFormatting(for: input, rule: .unwrap, options: FormatOptions(wrapWhereClause: .ifMultiline, maxWidth: 85))
+    }
+
+    func testPreserveParenthesizedExpressionWithOptionalChaining() {
+        let input = """
+        private func getStripeApiError(from error: NSError) -> [String: Any?]? {
+            (
+                (error.userInfo["NSUnderlyingError"] as? NSError)?
+                    .userInfo["NSUnderlyingError"] as? NSError
+            )?
+                .userInfo
+        }
+        """
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testPreserveParenthesizedExpressionInCall() {
+        let input = """
+        let result = consume(
+            value: (
+                value as? Value
+            )?.property
+        )
+        """
+        testFormatting(for: input, rule: .unwrap)
+    }
+
+    func testUnwrapNestedCallWithinParenthesizedExpression() {
+        let input = """
+        let result = (
+            build(
+                value: value
+            ) as? Value
+        )?.property
+        """
+        let output = """
+        let result = (
+            build(value: value) as? Value
+        )?.property
+        """
+        testFormatting(for: input, output, rule: .unwrap)
     }
 
     func testPreserveUnlabeledTupleArgument() {

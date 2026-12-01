@@ -4914,7 +4914,7 @@ Remove unused private and fileprivate declarations.
 
 ## unwrap
 
-Avoid wrapping within simple expressions and declaration signatures that fit within a single line.
+Avoid wrapping simple expressions and declaration signatures that fit on a single line.
 
 <details>
 <summary>Examples</summary>
@@ -4939,6 +4939,24 @@ Avoid wrapping within simple expressions and declaration signatures that fit wit
           first == last
       }
   }
+```
+
+Wrapping is also permitted in cases like these.
+
+```swift
+let solarSystem = SolarSystem(
+    star: sun,
+    planets: innerPlanets,
+)
+
+Text("Spaceship")
+    .font(.title)
+    .foregroundStyle(.secondary)
+
+#expect(
+    SolarSystem.planet(named: "Earth", includeDwarfPlanets: false)
+        == .earth
+)
 ```
 
 </details>

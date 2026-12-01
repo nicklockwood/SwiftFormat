@@ -4570,7 +4570,8 @@ extension Formatter {
     }
 
     /// Parses the arguments of a function call starting at the given `(` or `{`
-    /// start-of-scope index.
+    /// start-of-scope index. Pass `includeTrailingClosures: false` to parse
+    /// only parenthesized arguments.
     ///
     /// - When `startOfScope` is a `{`, the entire brace scope is returned as a
     ///   single unlabeled argument (a trailing closure with no parentheses),
@@ -4578,11 +4579,13 @@ extension Formatter {
     /// - When `startOfScope` is a `(`, the parenthesized arguments are parsed
     ///   and any trailing closures that immediately follow the `)` are appended
     ///   as additional arguments.
-    func parseFunctionCallArguments(startOfScope: Int, preserveWhitespace: Bool = false) -> [FunctionCallArgument] {
+    func parseFunctionCallArguments(startOfScope: Int, preserveWhitespace: Bool = false,
+                                    includeTrailingClosures: Bool = true) -> [FunctionCallArgument]
+    {
         // Handle calls that are solely a trailing closure with no parentheses,
         // e.g. `filter { $0.isActive }` or `animate { } completion: { }`.
         if tokens[startOfScope] == .startOfScope("{") {
-            guard let endOfClosure = endOfScope(at: startOfScope) else { return [] }
+            guard includeTrailingClosures, let endOfClosure = endOfScope(at: startOfScope) else { return [] }
             let valueRange = startOfScope ... endOfClosure
             var arguments = [FunctionCallArgument(
                 label: nil,
@@ -4679,7 +4682,8 @@ extension Formatter {
 
         // Append any trailing closures that immediately follow the closing paren.
         // A `{` followed by `willSet` or `didSet` is a property observer block, not a closure.
-        if let openBraceIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: endOfScope),
+        if includeTrailingClosures,
+           let openBraceIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: endOfScope),
            tokens[openBraceIndex] == .startOfScope("{"),
            !isPropertyObserverBlock(at: openBraceIndex),
            let endOfClosure = self.endOfScope(at: openBraceIndex)

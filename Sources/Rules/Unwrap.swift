@@ -10,15 +10,15 @@ import Foundation
 
 public extension FormatRule {
     static let unwrap = FormatRule(
-        help: "Avoid wrapping within simple expressions and declaration signatures that fit within a single line.",
+        help: "Avoid wrapping simple expressions and declaration signatures that fit on a single line.",
         disabledByDefault: true,
         orderAfter: [.wrapArguments, .trailingCommas],
-        sharedOptions: ["max-width", "indent", "tab-width", "asset-literals", "linebreaks", "type-delimiter", "allman"]
+        sharedOptions: ["max-width", "indent", "tab-width", "asset-literals", "type-delimiter", "allman"]
     ) { formatter in
         var attributeEnd = -1
-        var protectedWhereClause: AutoUpdatingRange?
+        var protectedSignatureRange: AutoUpdatingRange?
         formatter.forEachToken(onlyWhereEnabled: false) { i, token in
-            guard i > attributeEnd, protectedWhereClause?.range.contains(i) != true else { return }
+            guard i > attributeEnd, protectedSignatureRange?.range.contains(i) != true else { return }
             if token.isAttribute {
                 attributeEnd = formatter.endOfAttribute(at: i) ?? i
                 return
@@ -27,14 +27,14 @@ public extension FormatRule {
 
             switch token {
             case .keyword where token.isFunctionDeclarationKeyword:
-                protectedWhereClause = formatter.unwrapFunctionDeclaration(at: i) ?? protectedWhereClause
+                protectedSignatureRange = formatter.unwrapFunctionDeclaration(at: i) ?? protectedSignatureRange
             case .keyword where Token.swiftTypeKeywords.contains(token.string):
-                protectedWhereClause = formatter.unwrapTypeDeclaration(at: i) ?? protectedWhereClause
+                protectedSignatureRange = formatter.unwrapTypeDeclaration(at: i) ?? protectedSignatureRange
             case .startOfScope("("), .startOfScope("["):
-                formatter.unwrapList(at: i)
+                formatter.unwrapCall(at: i)
                 formatter.unwrapType(at: i)
-            case .operator(_, .infix):
-                formatter.unwrapInfixOperator(at: i)
+            case .operator("=", .infix):
+                formatter.unwrapAssignment(at: i)
             case .identifier, .keyword:
                 formatter.unwrapType(at: i)
             default:
@@ -64,6 +64,24 @@ public extension FormatRule {
               }
           }
         ```
+
+        Wrapping is also permitted in cases like these.
+
+        ```swift
+        let solarSystem = SolarSystem(
+            star: sun,
+            planets: innerPlanets,
+        )
+
+        Text("Spaceship")
+            .font(.title)
+            .foregroundStyle(.secondary)
+
+        #expect(
+            SolarSystem.planet(named: "Earth", includeDwarfPlanets: false)
+                == .earth
+        )
+        ```
         """
     }
 }
@@ -81,6 +99,15 @@ extension Formatter {
 
         let startOfSignature = startOfModifiers(at: keyword, includingAttributes: false)
         let signature = startOfSignature ... endOfSignature
+        let conformances = parseConformancesOfType(atKeywordIndex: keyword)
+        // Preserve the list when the wrap involves more than its final conformance.
+        if let first = conformances.first?.index,
+           let penultimate = conformances.dropLast().last?.conformance.range.upperBound,
+           let colon = index(of: .nonSpaceOrCommentOrLinebreak, before: first),
+           !onSameLine(colon, penultimate)
+        {
+            return (first ... endOfSignature).autoUpdating(in: self)
+        }
         if let whereClause = wrappedMultiRequirementWhereClause(in: signature) {
             return whereClause
         }
@@ -100,8 +127,7 @@ extension Formatter {
         let whereClause = function.whereClauseRange.flatMap { wrappedMultiRequirementWhereClause(in: $0) }
         let elements = commaSeparatedElementsInScope(startOfScope: arguments.lowerBound)
         if elements.count <= 1, whereClause == nil,
-           unwrapDeclarationSignature(in: keyword ... endOfSignature, body: function.bodyRange?.lowerBound,
-                                      unwrappingArgumentsAt: arguments.lowerBound)
+           unwrapDeclarationSignature(in: keyword ... endOfSignature, body: function.bodyRange?.lowerBound)
         {
             return nil
         }
@@ -119,13 +145,13 @@ extension Formatter {
     }
 
     @discardableResult
-    func unwrapDeclarationSignature(in range: ClosedRange<Int>, body: Int?, unwrappingArgumentsAt arguments: Int? = nil) -> Bool {
+    func unwrapDeclarationSignature(in range: ClosedRange<Int>, body: Int?) -> Bool {
         if !options.allmanBraces, let body, !onSameLine(range.upperBound, body),
-           unwrapLines(in: range.lowerBound ... body, unwrappingArgumentsAt: arguments)
+           unwrapLines(in: range.lowerBound ... body)
         {
             return true
         }
-        return unwrapLines(in: range, unwrappingArgumentsAt: arguments)
+        return unwrapLines(in: range)
     }
 
     func wrappedMultiRequirementWhereClause(in range: ClosedRange<Int>) -> AutoUpdatingRange? {
@@ -138,39 +164,30 @@ extension Formatter {
         return (keyword ... range.upperBound).autoUpdating(in: self)
     }
 
-    func unwrapList(at open: Int) {
+    func unwrapCall(at open: Int) {
         guard let close = endOfScope(at: open), !onSameLine(open, close),
-              !isInClosure(at: open)
+              !isInClosure(at: open), isSubscriptOrFunctionCall(at: open)
         else { return }
 
         var arguments = [FunctionCallArgument]()
         if tokens[open] == .startOfScope("(") {
             guard !isBlankLineParameterScope(open), !isStartOfClosureType(at: open) else { return }
-            if isSubscriptOrFunctionCall(at: open) {
-                arguments = parseFunctionCallArguments(startOfScope: open)
-            }
+            arguments = parseFunctionCallArguments(startOfScope: open, includeTrailingClosures: false)
         }
+        guard !hasSingleArgumentWithWrappedMethodChain(arguments) else { return }
 
-        // A trailing closure can keep its own layout when the parenthesized
-        // argument fits on one line with a previously wrapped collection.
-        let wrappedCollection = arguments.isEmpty ? nil : index(of: .startOfScope("["), in: open + 1 ..< close)
-        let hasWrappedCollection = wrappedCollection.map { collection in
-            isCollectionLiteral(at: collection) &&
-                !onSameLine(collection, endOfScope(at: collection) ?? collection)
-        } ?? false
-        if arguments.count <= 1 || hasWrappedCollection,
+        if arguments.count <= 1,
            index(of: .nonSpaceOrCommentOrLinebreak, in: open + 1 ..< close) != nil,
-           hasWrappedCollection || index(of: .linebreak, in: open + 1 ..< close) != nil,
            commaSeparatedElementsInScope(startOfScope: open).count <= 1,
            !tokens[open ..< close].contains(.startOfScope("{")),
-           !isInMultipleElementList(at: open),
-           unwrapLines(in: open ... close, unwrappingArgumentsAt: arguments.isEmpty ? nil : open)
+           !isInMultipleElementList(at: open, includingArguments: arguments.isEmpty),
+           unwrapLines(in: open ... close)
         {
             return
         }
 
         guard !isInMultipleElementList(at: open, includingArguments: false) else { return }
-        for argument in arguments.reversed() where argument.valueRange.upperBound < close {
+        for argument in arguments.reversed() {
             let range = (argument.labelIndex ?? argument.valueRange.lowerBound) ... argument.valueRange.upperBound
             guard !tokens[range].contains(.startOfScope("{")) else { continue }
             unwrapLines(in: range)
@@ -210,93 +227,87 @@ extension Formatter {
               !isInMultipleElementList(at: start)
         else { return }
 
-        unwrapLines(in: rangeStart ... type.range.upperBound)
+        unwrapLines(in: rangeStart ... type.range.upperBound, unwrappingType: true)
     }
 
-    func unwrapInfixOperator(at operation: Int) {
-        guard ![".", "::", "->", "?", ":"].contains(tokens[operation].string),
-              !(tokens[operation].string == "=" && lastSignificantKeyword(at: operation) == "typealias"),
-              let left = index(of: .nonSpaceOrCommentOrLinebreak, before: operation),
-              let right = index(of: .nonSpaceOrCommentOrLinebreak, after: operation),
-              !onSameLine(operation, right) ||
-              (options.maxWidth > 0 && lineLength(at: operation) > options.maxWidth),
-              !isInClosure(at: operation),
-              !isInMultipleElementList(at: operation, includingArguments: false),
-              let rhs = parseExpressionRange(startingAt: right, allowConditionalExpressions: true),
-              !isInCollectionLiteral(at: operation),
-              !isInWrappedInfixChain(at: operation, left: left, right: rhs)
+    func unwrapAssignment(at equals: Int) {
+        guard lastSignificantKeyword(at: equals) != "typealias",
+              let target = index(of: .nonSpaceOrCommentOrLinebreak, before: equals),
+              let value = index(of: .nonSpaceOrCommentOrLinebreak, after: equals),
+              !isInClosure(at: equals),
+              !isInMultipleElementList(at: equals, includingArguments: false),
+              !isInCollectionLiteral(at: equals)
         else { return }
 
-        let lineStart = startOfLine(at: operation, excludingIndent: true)
-        // Move the left operand up when its line already continues an expression.
-        if onSameLine(right, rhs.upperBound), lineStart <= left, onSameLine(lineStart, left),
-           let previous = index(of: .nonSpaceOrLinebreak, before: lineStart),
-           tokens[previous].isOperator(ofType: .infix),
-           ![".", "::", "?", ":"].contains(tokens[previous].string),
-           startOfScope(at: lineStart) == startOfScope(at: operation),
-           endOfLine(at: previous) + 1 == startOfLine(at: operation),
-           tokens[previous + 1 ..< lineStart].allSatisfy(\.isSpaceOrLinebreak),
-           tokens[left + 1 ..< operation].allSatisfy(\.isSpace),
-           tokens[operation + 1 ..< right].allSatisfy(\.isSpaceOrLinebreak),
-           isEnabled(at: previous), isEnabled(at: rhs.upperBound)
-        {
-            let leftWidth = lineLength(upTo: previous + 1) + 1 + lineLength(from: lineStart, upTo: left + 1)
-            let indent = currentIndentForLine(at: operation)
-            let rightWidth = tokenLength(.space(indent)) + tokenLength(tokens[operation]) + 1 +
-                lineLength(from: right, upTo: endOfLine(at: rhs.upperBound))
-            if options.maxWidth == 0 || max(leftWidth, rightWidth) <= options.maxWidth {
-                replaceTokens(in: operation + 1 ..< right, with: .space(" "))
-                let linebreak = linebreakToken(for: left + 1)
-                let leadingWhitespace = indent.isEmpty ? [linebreak] : [linebreak, .space(indent)]
-                replaceTokens(in: left + 1 ..< operation, with: leadingWhitespace)
-                replaceTokens(in: previous + 1 ..< lineStart, with: .space(" "))
+        let targetStart = parseExpressionRange(endingAt: target)?.lowerBound ?? target
+        let wrappedValue = onSameLine(equals, value) ? nil :
+            parseExpressionRange(startingAt: value, allowConditionalExpressions: true)
+        if !onSameLine(targetStart, equals) {
+            if let wrappedValue, unwrapLines(in: targetStart ... wrappedValue.upperBound) {
+                return
+            }
+            if unwrapLines(in: targetStart ... equals) {
                 return
             }
         }
-
-        // Let nested infix expressions handle their own breaks first.
-        if onSameLine(right, rhs.upperBound) || index(in: right ..< rhs.upperBound, where: {
-            $0.isOperator(ofType: .infix) && !$0.isOperator(".")
-        }) == nil {
-            unwrapLines(in: operation ... rhs.upperBound)
+        if let wrappedValue {
+            unwrapLines(in: equals ... wrappedValue.upperBound)
         }
     }
 
-    func isInWrappedInfixChain(at operation: Int, left: Int, right: ClosedRange<Int>) -> Bool {
-        guard !onSameLine(left, right.lowerBound) else { return false }
+    func containsWrappedOperatorExpression(in range: ClosedRange<Int>, unwrappingType: Bool) -> Bool {
+        zip(range, tokens[range]).contains { operation, token in
+            guard case let .operator(name, .infix) = token,
+                  !["=", ".", "::", "->"].contains(name),
+                  name != "&" || !unwrappingType,
+                  let left = index(of: .nonSpaceOrCommentOrLinebreak, before: operation),
+                  let right = index(of: .nonSpaceOrCommentOrLinebreak, after: operation)
+            else { return false }
 
-        if tokens[operation] == .operator("&", .infix),
-           let keyword = indexOfLastSignificantKeyword(at: operation),
-           tokens[keyword] == .keyword("typealias"),
-           parseProtocolCompositionTypealias(at: keyword)?.andTokenIndices.contains(operation) == true
-        {
-            return true
+            let start = parseExpressionRange(endingAt: left)?.lowerBound ?? left
+            let end = parseExpressionRange(startingAt: right)?.upperBound ?? right
+            return !onSameLine(max(start, range.lowerBound), min(end, range.upperBound))
         }
+    }
 
-        // Preserve chains with multiple breaks around the same operator.
-        var start = parseExpressionRange(endingAt: left)?.lowerBound ?? left
-        while let other = index(of: tokens[operation], in: start ..< right.upperBound) {
-            if other != operation,
-               let previous = index(of: .nonSpaceOrCommentOrLinebreak, before: other),
-               let next = index(of: .nonSpaceOrCommentOrLinebreak, after: other),
-               !onSameLine(previous, next)
-            {
-                return true
-            }
-            start = other + 1
+    func hasSingleArgumentWithWrappedMethodChain(_ arguments: [FunctionCallArgument]) -> Bool {
+        guard arguments.count == 1, let range = arguments.first?.valueRange else { return false }
+
+        return zip(range, tokens[range]).contains { dot, token in
+            guard token == .operator(".", .infix),
+                  let left = index(of: .nonSpaceOrCommentOrLinebreak, before: dot),
+                  let right = index(of: .nonSpaceOrCommentOrLinebreak, after: dot),
+                  range.contains(left), range.contains(right), !onSameLine(left, right)
+            else { return false }
+
+            return shouldPreserveChain(at: dot, in: range, minimumMethodCount: 1)
         }
-        return false
+    }
+
+    /// Preserve the call's layout even when unwrapping an enclosing expression.
+    func containsCallWithWrappedArgumentChain(in range: ClosedRange<Int>) -> Bool {
+        zip(range, tokens[range]).contains { open, token in
+            guard token == .startOfScope("("), let close = endOfScope(at: open),
+                  close <= range.upperBound, !onSameLine(open, close),
+                  isSubscriptOrFunctionCall(at: open), !isBlankLineParameterScope(open)
+            else { return false }
+
+            let arguments = parseFunctionCallArguments(startOfScope: open, includeTrailingClosures: false)
+            return hasSingleArgumentWithWrappedMethodChain(arguments)
+        }
     }
 
     /// Joins a range of code only when its complete line fits and every break can be removed safely.
     @discardableResult
-    func unwrapLines(in range: ClosedRange<Int>, unwrappingArgumentsAt arguments: Int? = nil) -> Bool {
+    func unwrapLines(in range: ClosedRange<Int>, unwrappingType: Bool = false) -> Bool {
         guard !onSameLine(range.lowerBound, range.upperBound),
               isEnabled(at: range.lowerBound), isEnabled(at: range.upperBound),
               !tokens[range].contains(where: {
                   $0.isComment || $0.isMultilineStringDelimiter ||
                       ["#if", "#elseif", "#else", "#endif"].contains($0.string)
-              })
+              }),
+              !containsWrappedOperatorExpression(in: range, unwrappingType: unwrappingType),
+              !containsCallWithWrappedArgumentChain(in: range)
         else { return false }
 
         let lines = tokens[range].lineRanges.compactMap { line -> ClosedRange<Int>? in
@@ -323,9 +334,10 @@ extension Formatter {
                   !ternaryOperators.contains(tokens[left]), !ternaryOperators.contains(tokens[right]),
                   !isInClosure(at: right), !isInMultipleElementList(at: right, startingAt: range.lowerBound),
                   !isInsideBlock(at: right, startingAt: range.lowerBound),
-                  !isInCollectionLiteral(at: right, outsideArgumentsAt: arguments),
-                  !isWrappedProtocolComposition(between: left, and: right),
-                  !isWrappedMethodChain(between: left, and: right)
+                  !isInCollectionLiteral(at: left + 1),
+                  unwrappingType || !isInParenthesizedExpression(at: left + 1, startingAt: range.lowerBound),
+                  !unwrappingType || !isWrappedProtocolComposition(between: left, and: right),
+                  !isWrappedChain(between: left, and: right, unwrappingType: unwrappingType)
             else { return false }
 
             let space = spaceWhenUnwrapping(between: left, and: right)
@@ -344,22 +356,28 @@ extension Formatter {
         return true
     }
 
-    func isInCollectionLiteral(at index: Int, outsideArgumentsAt arguments: Int? = nil) -> Bool {
-        var scope = tokens[index] == .startOfScope("[") ? index : startOfScope(at: index)
-        var isInCollection = false
-        while let current = scope {
-            if current == arguments {
-                return false
+    func isInParenthesizedExpression(at index: Int, startingAt lowerBound: Int) -> Bool {
+        var scope = startOfScope(at: index)
+        while let open = scope, open >= lowerBound {
+            if tokens[open] == .startOfScope("("), !isSubscriptOrFunctionCall(at: open),
+               !isBlankLineParameterScope(open), !isStartOfClosureType(at: open), scopeType(at: open) == .tuple
+            {
+                return true
             }
+            scope = startOfScope(at: open)
+        }
+        return false
+    }
+
+    func isInCollectionLiteral(at index: Int) -> Bool {
+        var scope = startOfScope(at: index)
+        while let current = scope {
             if tokens[current] == .startOfScope("["), isCollectionLiteral(at: current) {
-                isInCollection = true
-                if arguments == nil {
-                    return true
-                }
+                return true
             }
             scope = startOfScope(at: current)
         }
-        return isInCollection
+        return false
     }
 
     func isCollectionLiteral(at index: Int) -> Bool {
@@ -379,31 +397,52 @@ extension Formatter {
               let operandAfter = index(of: .nonSpaceOrCommentOrLinebreak, after: operation),
               let expression = parseExpressionRange(startingAt: operandAfter)
         else { return false }
-        return isInWrappedInfixChain(at: operation, left: operandBefore, right: expression)
+
+        if let keyword = indexOfLastSignificantKeyword(at: operation),
+           tokens[keyword] == .keyword("typealias"),
+           parseProtocolCompositionTypealias(at: keyword)?.andTokenIndices.contains(operation) == true
+        {
+            return true
+        }
+
+        var start = parseExpressionRange(endingAt: operandBefore)?.lowerBound ?? operandBefore
+        while let other = index(of: ampersand, in: start ..< expression.upperBound) {
+            if other != operation,
+               let previous = index(of: .nonSpaceOrCommentOrLinebreak, before: other),
+               let next = index(of: .nonSpaceOrCommentOrLinebreak, after: other),
+               !onSameLine(previous, next)
+            {
+                return true
+            }
+            start = other + 1
+        }
+        return false
     }
 
-    func isWrappedMethodChain(between left: Int, and right: Int) -> Bool {
-        var firstDot: Int
-        if tokens[left].isOperator(".", .infix) {
-            firstDot = left
-        } else if tokens[right].isOperator(".", .infix) {
-            firstDot = right
-        } else {
-            return false
-        }
+    func isWrappedChain(between left: Int, and right: Int, unwrappingType: Bool) -> Bool {
+        let dot = tokens[left].isOperator(".", .infix) ? left : right
+        return tokens[dot].isOperator(".", .infix) &&
+            shouldPreserveChain(at: dot, in: 0 ... tokens.count - 1, minimumMethodCount: 2,
+                                countWrappedAccesses: !unwrappingType)
+    }
+
+    func shouldPreserveChain(at dot: Int, in range: ClosedRange<Int>, minimumMethodCount: Int,
+                             countWrappedAccesses: Bool = false) -> Bool
+    {
+        var firstDot = dot
 
         // Find the first member access, skipping call arguments, subscripts, and generics.
         var cursor = firstDot
-        while let previous = index(of: .nonSpaceOrCommentOrLinebreak, before: cursor) {
+        while let previous = index(of: .nonSpaceOrCommentOrLinebreak, before: cursor), range.contains(previous) {
             if tokens[previous].isUnwrapOperator {
                 cursor = previous
             } else if tokens[previous].isEndOfScope, let open = startOfScope(at: previous),
-                      ["(", "[", "<", "{"].contains(tokens[open].string)
+                      range.contains(open), ["(", "[", "<", "{"].contains(tokens[open].string)
             {
                 cursor = open
             } else if tokens[previous].isIdentifier,
                       let dot = index(of: .nonSpaceOrCommentOrLinebreak, before: previous),
-                      tokens[dot].isOperator(".")
+                      range.contains(dot), tokens[dot].isOperator(".")
             {
                 cursor = dot
                 firstDot = dot
@@ -413,40 +452,55 @@ extension Formatter {
         }
 
         var methodCount = 0
+        var wrappedAccessCount = 0
         var dot = firstDot
         while let member = index(of: .nonSpaceOrCommentOrLinebreak, after: dot),
-              tokens[member].isIdentifier
+              range.contains(member), tokens[member].isIdentifier
         {
-            var end = member
-            var isMethodCall = false
-            while let suffix = index(of: .nonSpaceOrCommentOrLinebreak, after: end) {
-                let token = tokens[suffix]
-                if token.isUnwrapOperator {
-                    end = suffix
-                    continue
+            if countWrappedAccesses, tokens[dot].isOperator(".", .infix),
+               let base = index(of: .nonSpaceOrCommentOrLinebreak, before: dot),
+               range.contains(base), !onSameLine(base, member)
+            {
+                wrappedAccessCount += 1
+                if wrappedAccessCount == 2 {
+                    return true
                 }
-
-                let isClosure = token == .startOfScope("{") && isStartOfClosure(at: suffix)
-                guard isClosure || ([.startOfScope("("), .startOfScope("["), .startOfScope("<")].contains(token) &&
-                    onSameLine(end, suffix)),
-                    let close = endOfScope(at: suffix)
-                else { break }
-                isMethodCall = isMethodCall || isClosure || token == .startOfScope("(")
-                end = close
             }
-
+            let (end, isMethodCall) = parseMemberSuffix(after: member)
+            guard range.contains(end) else { return false }
             if isMethodCall {
                 methodCount += 1
-                if methodCount == 2 {
+                if methodCount == minimumMethodCount {
                     return true
                 }
             }
             guard let nextDot = index(of: .nonSpaceOrCommentOrLinebreak, after: end),
-                  tokens[nextDot].isOperator(".", .infix)
+                  range.contains(nextDot), tokens[nextDot].isOperator(".", .infix)
             else { break }
             dot = nextDot
         }
         return false
+    }
+
+    func parseMemberSuffix(after member: Int) -> (end: Int, isMethodCall: Bool) {
+        var end = member
+        var isMethodCall = false
+        while let suffix = index(of: .nonSpaceOrCommentOrLinebreak, after: end) {
+            let token = tokens[suffix]
+            if token.isUnwrapOperator {
+                end = suffix
+                continue
+            }
+
+            let isClosure = token == .startOfScope("{") && isStartOfClosure(at: suffix)
+            guard isClosure || ([.startOfScope("("), .startOfScope("["), .startOfScope("<")].contains(token) &&
+                onSameLine(end, suffix)),
+                let close = endOfScope(at: suffix)
+            else { break }
+            isMethodCall = isMethodCall || isClosure || token == .startOfScope("(")
+            end = close
+        }
+        return (end, isMethodCall)
     }
 
     func isInsideBlock(at index: Int, startingAt lowerBound: Int) -> Bool {

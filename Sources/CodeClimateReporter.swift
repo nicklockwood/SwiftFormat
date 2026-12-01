@@ -39,10 +39,7 @@ final class CodeClimateReporter: Reporter {
     private var changes: [Formatter.Change] = []
 
     init(environment: [String: String]) {
-        repositoryRoot = URL(
-            fileURLWithPath: environment["PWD"] ?? FileManager.default.currentDirectoryPath,
-            isDirectory: true
-        ).standardizedFileURL
+        repositoryRoot = workingDirectory(from: environment)
     }
 
     func report(_ changes: [Formatter.Change]) {
@@ -59,22 +56,15 @@ final class CodeClimateReporter: Reporter {
         if #available(macOS 10.15, iOS 13.0, watchOS 6.0, tvOS 13.0, *) {
             encoder.outputFormatting.insert(.withoutEscapingSlashes)
         }
-        var data = try encoder.encode(changes.map { CodeClimateIssue($0, path: relativePath(for: $0.filePath)) })
+        var data = try encoder.encode(changes.map { change in
+            CodeClimateIssue(change, path: change.filePath.map { relativePath($0, to: repositoryRoot) } ?? "")
+        })
         if #unavailable(macOS 10.15, iOS 13.0, watchOS 6.0, tvOS 13.0),
            let string = String(data: data, encoding: .utf8)
         {
             data = Data(string.replacingOccurrences(of: "\\/", with: "/").utf8)
         }
         return data
-    }
-
-    private func relativePath(for filePath: String?) -> String {
-        guard let filePath else { return "" }
-        let path = URL(fileURLWithPath: filePath, relativeTo: repositoryRoot).standardizedFileURL.path
-        let rootPath = repositoryRoot.path
-        let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
-        guard path.hasPrefix(prefix) else { return path }
-        return String(path.dropFirst(prefix.count))
     }
 }
 

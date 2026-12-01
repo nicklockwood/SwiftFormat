@@ -164,6 +164,7 @@
 * [sortSwitchCases](#sortSwitchCases)
 * [testSuiteAccessControl](#testSuiteAccessControl)
 * [unusedDeclarations](#unusedDeclarations)
+* [unwrap](#unwrap)
 * [urlMacro](#urlMacro)
 * [validateTestCases](#validateTestCases)
 * [wrapCaseBodies](#wrapCaseBodies)
@@ -4910,6 +4911,38 @@ Option | Description
 Remove unused private and fileprivate declarations.
 
 *Note: unusedPrivateDeclarations rule is deprecated. Renamed to `unusedDeclarations`.*
+
+## unwrap
+
+Avoid wrapping within simple expressions and declaration signatures that fit within a single line.
+
+<details>
+<summary>Examples</summary>
+
+```diff
+- func greet(
+-     name: String
+- ) -> String {
+-     greeting(
+-         for: name
+-     )
++ func greet(name: String) -> String {
++     greeting(for: name)
+  }
+```
+
+```diff
+- extension Array
+-     where Element: Equatable {
++ extension Array where Element: Equatable {
+      var hasEqualEndpoints: Bool {
+          first == last
+      }
+  }
+```
+
+</details>
+<br/>
 
 ## urlMacro
 

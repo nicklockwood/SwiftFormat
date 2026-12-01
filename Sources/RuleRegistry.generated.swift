@@ -169,6 +169,7 @@ let ruleRegistry: [String: FormatRule] = [
     "unusedArguments": .unusedArguments,
     "unusedDeclarations": .unusedDeclarations,
     "unusedPrivateDeclarations": .unusedPrivateDeclarations,
+    "unwrap": .unwrap,
     "urlMacro": .urlMacro,
     "validateTestCases": .validateTestCases,
     "void": .void,

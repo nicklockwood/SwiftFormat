@@ -488,6 +488,81 @@ extension Formatter {
         return false
     }
 
+    /// Whether the single element in the given argument list or collection spans multiple lines
+    /// and needs to be wrapped onto its own line for the closing paren or bracket to be balanced.
+    /// Elements are left as-is if the last scope opened on the first line closes on the same line
+    /// as the closing paren, like `foo(bar(` / `))` or `foo({` / `})`.
+    func shouldWrapSingleMultilineElement(startOfScope i: Int, endOfScope: Int) -> Bool {
+        switch tokens[i] {
+        case .startOfScope("("):
+            // Don't wrap bare parens like `(a && b)` or closure arguments, only calls and parameter lists
+            guard let prevToken = last(.nonSpaceOrCommentOrLinebreak, before: i),
+                  prevToken.isIdentifier || prevToken == .keyword("init") || prevToken.isEndOfScope
+                  || prevToken == .operator("?", .postfix) || prevToken == .operator("!", .postfix),
+                  !isInClosureArguments(at: i)
+            else { return false }
+            let mode = isParameterList(at: i) && options.wrapParameters != .default
+                ? options.wrapParameters : options.wrapArguments
+            let closingParenPosition = isFunctionCall(at: i) && options.callSiteClosingParenPosition != .default
+                ? options.callSiteClosingParenPosition : options.closingParenPosition
+            guard mode == .beforeFirst, closingParenPosition == .balanced else { return false }
+        case .startOfScope("["):
+            guard options.wrapCollections == .beforeFirst else { return false }
+        default:
+            return false
+        }
+
+        guard !onSameLine(i, endOfScope),
+              index(of: .delimiter(","), in: i + 1 ..< endOfScope) == nil
+        else { return false }
+
+        // Find the last scope opened on the first line
+        guard let lastTokenOnLine = index(of: .nonSpaceOrComment, before: endOfLine(at: i)),
+              var lastScopeOnLine = lastIndex(of: .startOfScope, in: i + 1 ..< lastTokenOnLine + 1),
+              var endOfLastScopeOnLine = self.endOfScope(at: lastScopeOnLine) else { return true }
+
+        // Follow lines that start by closing the previous scope and end by opening a new one,
+        // like `foo(bar(` / `).map {` / `})`
+        while !onSameLine(endOfLastScopeOnLine, endOfScope),
+              tokens[endOfLastScopeOnLine + 1 ..< endOfScope].contains(where: {
+                  !$0.isSpaceOrLinebreak && !$0.isEndOfScope
+              })
+        {
+            guard startOfLine(at: endOfLastScopeOnLine, excludingIndent: true) == endOfLastScopeOnLine,
+                  let lastTokenOnLine = index(of: .nonSpaceOrComment, before: endOfLine(at: endOfLastScopeOnLine)),
+                  let nextScope = lastIndex(of: .startOfScope, in: endOfLastScopeOnLine + 1 ..< lastTokenOnLine + 1),
+                  let endOfNextScope = self.endOfScope(at: nextScope) else { return true }
+            lastScopeOnLine = nextScope
+            endOfLastScopeOnLine = endOfNextScope
+        }
+
+        guard let nextIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: endOfScope),
+              tokens[nextIndex] == .operator(".", .infix)
+        else { return false }
+
+        // An indented multiline string doesn't balance the closing paren, so wrap it
+        // if the call is followed by a chained call
+        if tokens[lastScopeOnLine] == .startOfScope("\"\"\""), options.indentStrings {
+            return true
+        }
+
+        // If the last scope on the first line will itself be wrapped, its closing paren
+        // will begin the closing line, like `foo(bar(baaz` / `.quux))` becoming `foo(bar(` / `))`
+        let startOfClosingLine: Int
+        if shouldWrapSingleMultilineElement(startOfScope: lastScopeOnLine, endOfScope: endOfLastScopeOnLine) {
+            startOfClosingLine = endOfLastScopeOnLine
+        } else {
+            startOfClosingLine = startOfLine(at: endOfScope)
+        }
+
+        // A chained call on the line after the closing paren is only kept at the same indent as
+        // the call if the closing line consists solely of closing scopes, like `}))` but not `}.bar())`
+        return !onSameLine(endOfScope, nextIndex)
+            && tokens[startOfClosingLine ..< endOfScope].contains(where: {
+                !$0.isSpaceOrComment && !$0.isEndOfScope
+            })
+    }
+
     /// Shared wrap implementation
     func wrapCollectionsAndArguments(completePartialWrapping: Bool, wrapSingleArguments: Bool) {
         let maxWidth = options.maxWidth
@@ -542,6 +617,27 @@ extension Formatter {
                         endOfScope += linebreakAndIndent.count
                     }
                 }
+            }
+        }
+
+        func keepArgumentLabelsOnSameLineAsValue(startOfScope i: Int, endOfScope: inout Int) {
+            guard tokens[i] == .startOfScope("(") else { return }
+            var endIndex = endOfScope
+            while let colonIndex = self.lastIndex(of: .delimiter(":"), in: i + 1 ..< endIndex) {
+                endIndex = colonIndex
+                guard startOfScope(at: colonIndex) == i,
+                      let labelIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: colonIndex),
+                      tokens[labelIndex].isIdentifierOrKeyword, onSameLine(labelIndex, colonIndex),
+                      let prevIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: labelIndex),
+                      prevIndex == i || tokens[prevIndex] == .delimiter(","),
+                      let linebreakIndex = index(of: .nonSpace, after: colonIndex),
+                      tokens[linebreakIndex].isLinebreak,
+                      let valueIndex = index(of: .nonSpaceOrLinebreak, after: linebreakIndex),
+                      !tokens[valueIndex].isComment, !tokens[valueIndex].isEndOfScope
+                else { continue }
+                let range = colonIndex + 1 ..< valueIndex
+                replaceTokens(in: range, with: .space(" "))
+                endOfScope -= range.count - 1
             }
         }
 
@@ -613,6 +709,8 @@ extension Formatter {
 
             keepParameterLabelsOnSameLine(startOfScope: i,
                                           endOfScope: &endOfScope)
+            keepArgumentLabelsOnSameLineAsValue(startOfScope: i,
+                                                endOfScope: &endOfScope)
 
             let closingParenOnSameLine: Bool
             if isFunctionCall(at: i) {
@@ -664,6 +762,7 @@ extension Formatter {
             // issues with an open paren being wrapped unnecessarily and sitting on its own line in
             // cases like long closure types in parens.
             let insertLinebreakAfterOpeningParen = self.index(of: .delimiter(","), after: i) != nil
+                || shouldWrapSingleMultilineElement(startOfScope: i, endOfScope: endOfScope)
                 || (maxWidth > 0 && lineLength(at: endOfLine(at: i)) > maxWidth)
                 || listWrapThreshold.map { lineLength(at: endOfLine(at: i)) > $0 } ?? false
 
@@ -934,7 +1033,11 @@ extension Formatter {
             }
 
             if completePartialWrapping,
-               let firstLinebreakIndex = index(of: .linebreak, in: i + 1 ..< endOfScope)
+               shouldWrapSingleMultilineElement(startOfScope: i, endOfScope: endOfScope)
+            {
+                wrapArgumentsBeforeFirst(startOfScope: i, endOfScope: endOfScope, allowGrouping: false)
+            } else if completePartialWrapping,
+                      let firstLinebreakIndex = index(of: .linebreak, in: i + 1 ..< endOfScope)
             {
                 switch mode {
                 case .beforeFirst:

@@ -905,6 +905,9 @@ public enum DocCommentMode: String, CaseIterable {
     case beforeDeclarations = "before-declarations"
     /// Use doc comments before non-local declarations only
     case beforeNonLocalDeclarations = "before-non-local-declarations"
+    /// Use doc comments before all declarations and all local functions,
+    /// including local functions that follow executable code
+    case beforeDeclarationsAndLocalFunctions = "before-declarations-and-local-functions"
 }
 
 /// Configuration options for formatting. These aren't actually used by the

@@ -861,6 +861,93 @@ final class DocCommentsTests: XCTestCase {
         testFormatting(for: input, output, rule: .docComments)
     }
 
+    func testBeforeDeclarationsAndLocalFunctionsPreservesLocalFunctionDocCommentAfterExecutableCode() {
+        let input = """
+        func outer() {
+            let value = foo()
+            /// Doc comment on a local function after executable code.
+            func inner() {
+                bar(value)
+            }
+        }
+        """
+
+        let options = FormatOptions(docComments: .beforeDeclarationsAndLocalFunctions)
+        testFormatting(for: input, rule: .docComments, options: options)
+    }
+
+    func testBeforeDeclarationsAndLocalFunctionsConvertsLocalFunctionCommentAfterExecutableCodeToDocComment() {
+        let input = """
+        func outer() {
+            let value = foo()
+            // Comment on a local function after executable code.
+            func inner() {
+                bar(value)
+            }
+        }
+        """
+
+        let output = """
+        func outer() {
+            let value = foo()
+            /// Comment on a local function after executable code.
+            func inner() {
+                bar(value)
+            }
+        }
+        """
+
+        let options = FormatOptions(docComments: .beforeDeclarationsAndLocalFunctions)
+        testFormatting(for: input, output, rule: .docComments, options: options)
+    }
+
+    func testBeforeDeclarationsAndLocalFunctionsPreservesDocCommentsInAccessorsAndClosures() {
+        let input = """
+        struct Foo {
+            var bar: Int {
+                let value = baz()
+                /// Doc comment on a local function in a getter.
+                func helper() -> Int {
+                    value
+                }
+                return helper()
+            }
+
+            let handler = {
+                let value = baz()
+                /// Doc comment on a local function in a closure.
+                func helper() {
+                    print(value)
+                }
+            }
+        }
+        """
+
+        let options = FormatOptions(docComments: .beforeDeclarationsAndLocalFunctions)
+        testFormatting(for: input, rule: .docComments, options: options)
+    }
+
+    func testBeforeDeclarationsAndLocalFunctionsUsesRegularCommentsForOtherLocalDeclarations() {
+        let input = """
+        func outer() {
+            let value = foo()
+            /// A local constant.
+            let other = value + 1
+        }
+        """
+
+        let output = """
+        func outer() {
+            let value = foo()
+            // A local constant.
+            let other = value + 1
+        }
+        """
+
+        let options = FormatOptions(docComments: .beforeDeclarationsAndLocalFunctions)
+        testFormatting(for: input, output, rule: .docComments, options: options)
+    }
+
     func testBeforeNonLocalDeclarationsConvertsDocCommentOnNestedFunctionToRegularComment() {
         let input = """
         func parentFunction() {

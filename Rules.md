@@ -7,6 +7,7 @@
 * [anyObjectProtocol](#anyObjectProtocol)
 * [applicationMain](#applicationMain)
 * [assertionFailures](#assertionFailures)
+* [availabilityConditions](#availabilityConditions)
 * [blankLineAfterImports](#blankLineAfterImports)
 * [blankLinesAroundMark](#blankLinesAroundMark)
 * [blankLinesAtEndOfScope](#blankLinesAtEndOfScope)
@@ -126,7 +127,6 @@
 
 * [acronyms](#acronyms)
 * [alignAssignments](#alignAssignments)
-* [availabilityConditions](#availabilityConditions)
 * [blankLineAfterSwitchCase](#blankLineAfterSwitchCase)
 * [blankLinesAfterGuardStatements](#blankLinesAfterGuardStatements)
 * [blankLinesAroundMultilineStatements](#blankLinesAroundMultilineStatements)

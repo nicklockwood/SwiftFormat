@@ -11,8 +11,7 @@ import Foundation
 public extension FormatRule {
     /// Omit redundant zero minor versions in platform availability checks.
     static let availabilityConditions = FormatRule(
-        help: "Omit redundant zero minor versions in platform availability checks and attributes.",
-        disabledByDefault: true
+        help: "Omit redundant zero minor versions in platform availability checks and attributes."
     ) { formatter in
         formatter.removeRedundantAvailabilityMinorVersions()
     } examples: {

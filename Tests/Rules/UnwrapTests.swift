@@ -1682,6 +1682,594 @@ final class UnwrapTests: XCTestCase {
         testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 21))
     }
 
+    func testUnwrapForcedInitializerOnRightHandSideOfAssignment() {
+        let input = """
+        let image =
+            URL(
+                string: .cabin
+            )!
+        """
+        let output = """
+        let image = URL(string: .cabin)!
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(propertyTypes: .inferred))
+    }
+
+    func testUnwrapMacroOnRightHandSideOfAssignment() {
+        let input = """
+        redirectURL =
+            #URL(
+                "https://example.com/redirect"
+            )
+        """
+        let output = """
+        redirectURL = #URL("https://example.com/redirect")
+        """
+        testFormatting(for: input, output, rule: .unwrap)
+    }
+
+    func testUnwrapAssignmentValueAfterMultilineTupleArrayType() {
+        let input = """
+        let invocations: [(
+            ApplicationServiceDelegate,
+            Range<ContinuousClock.Instant>?,
+        )] =
+            mockLifecycleService.mocks.application().invocations
+        """
+        let output = """
+        let invocations: [(
+            ApplicationServiceDelegate,
+            Range<ContinuousClock.Instant>?,
+        )] = mockLifecycleService.mocks.application().invocations
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(swiftVersion: "6.2"))
+    }
+
+    func testUnwrapAssignmentBeforeInlineTernary() {
+        let input = """
+        let percentage: CGFloat =
+            progress.total == 0 ? 0 : (CGFloat(progress.value) / CGFloat(progress.total) * 100).rounded()
+        """
+        let output = """
+        let percentage: CGFloat = progress.total == 0 ? 0 : (CGFloat(progress.value) / CGFloat(progress.total) * 100).rounded()
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testUnwrapOptionalBindingInGuard() {
+        let input = """
+        func isInteractive(_ controller: ViewController) -> Bool {
+            guard
+                let hosting =
+                controller as? TransitionHosting
+            else {
+                return false
+            }
+
+            return hosting.isInteractive
+        }
+        """
+        let output = """
+        func isInteractive(_ controller: ViewController) -> Bool {
+            guard
+                let hosting = controller as? TransitionHosting
+            else {
+                return false
+            }
+
+            return hosting.isInteractive
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap)
+    }
+
+    func testUnwrapQualifiedGenericArgumentBeforeStaticMember() {
+        let input = """
+        var data = RequestState<
+            LastMinuteCancellationGetCashRefundQuery
+                .Data
+        >.initial
+        """
+        let output = """
+        var data = RequestState<LastMinuteCancellationGetCashRefundQuery.Data>.initial
+        """
+        testFormatting(for: input, output, rule: .unwrap)
+    }
+
+    func testUnwrapNestedGenericTypeBeforeConstructorCall() {
+        let input = """
+        let subject = GenericViewController<
+            ModifiedContent<TestScreen, EmptyModifier>
+        >()
+        """
+        let output = """
+        let subject = GenericViewController<ModifiedContent<TestScreen, EmptyModifier>>()
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(propertyTypes: .inferred))
+    }
+
+    func testUnwrapOptionalGenericArgumentInComputedPropertyType() {
+        let input = """
+        extension EpoxyModelProperty {
+            fileprivate static var adaptiveInset: EpoxyModelProperty<
+                AdaptiveEdgeInsets?
+            > {
+                .init(inset: .zero)
+            }
+        }
+        """
+        let output = """
+        extension EpoxyModelProperty {
+            fileprivate static var adaptiveInset: EpoxyModelProperty<AdaptiveEdgeInsets?> {
+                .init(inset: .zero)
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap)
+    }
+
+    func testUnwrapGenericPropertyTypeBeforeAssignment() {
+        let input = """
+        private lazy var requestHandler: ParameterizedRequestHandler<
+            UpdateHostCalendarPromotionsMutation
+        > =
+            store.updatePromotionMutationState
+                .parameterizedRequestHandler { [self] mutation in
+                    send(mutation)
+                }
+        """
+        let output = """
+        private lazy var requestHandler: ParameterizedRequestHandler<UpdateHostCalendarPromotionsMutation> =
+            store.updatePromotionMutationState
+                .parameterizedRequestHandler { [self] mutation in
+                    send(mutation)
+                }
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testUnwrapFunctionTypeInsideOptionalParentheses() {
+        let input = """
+        var buildStore: (
+            (Model, Configuration, Int?)
+                -> Flow<Int?>
+        )?
+        """
+        let output = """
+        var buildStore: (
+            (Model, Configuration, Int?) -> Flow<Int?>
+        )?
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 55))
+    }
+
+    func testUnwrapQualifiedConformanceAndOpeningBrace() {
+        let input = """
+        final class StubDependencies: BannerBuilderScopeBlueprint
+            .Scope
+        {
+            let id: Int
+        }
+        """
+        let output = """
+        final class StubDependencies: BannerBuilderScopeBlueprint.Scope {
+            let id: Int
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap)
+    }
+
+    func testUnwrapGenericConformanceAfterAttribute() {
+        let input = """
+        @Injectable
+        public protocol ListingTasksBuilder: DestinationBuilder<
+            ListingTasksRoute
+        > { }
+        """
+        let output = """
+        @Injectable
+        public protocol ListingTasksBuilder: DestinationBuilder<ListingTasksRoute> { }
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(emptyBracesSpacing: .spaced))
+    }
+
+    func testUnwrapSingleEqualityRequirementInExtension() {
+        let input = """
+        extension KeyedPluginExecutingRegistry
+            where
+            Lookup == MainActorPluginLookup<Key, Executor>
+        {
+            func register() {
+                setup()
+            }
+        }
+        """
+        let output = """
+        extension KeyedPluginExecutingRegistry where Lookup == MainActorPluginLookup<Key, Executor> {
+            func register() {
+                setup()
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testUnwrapGenericRequiredInitializerWithWhereClause() {
+        let input = """
+        class CalendarController {
+            required init<Store: ObservableStateStoreProtocol>(store: Store) where
+                Store.State == CalendarContent
+            {
+                renderer = .init(store: store)
+            }
+        }
+        """
+        let output = """
+        class CalendarController {
+            required init<Store: ObservableStateStoreProtocol>(store: Store) where Store.State == CalendarContent {
+                renderer = .init(store: store)
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap)
+    }
+
+    func testUnwrapGenericSubscriptWithWhereClause() {
+        let input = """
+        extension KeyedHandler {
+            public subscript<Key, SubAction>(key: Key) -> Handler<SubAction> where
+                Action == KeyedAction<Key, SubAction>
+            {
+                handler(for: { .init(key: key, action: $0) })
+            }
+        }
+        """
+        let output = """
+        extension KeyedHandler {
+            public subscript<Key, SubAction>(key: Key) -> Handler<SubAction> where Action == KeyedAction<Key, SubAction> {
+                handler(for: { .init(key: key, action: $0) })
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testUnwrapDynamicMemberSubscriptDeclaration() {
+        let input = """
+        @dynamicMemberLookup
+        public struct Bindings<Value> {
+            public subscript<Subject>(
+                dynamicMember keyPath: WritableKeyPath<Value, Subject>
+            ) -> Binding<Subject> {
+                get { binding(for: keyPath) }
+                set { store(newValue, for: keyPath) }
+            }
+        }
+        """
+        let output = """
+        @dynamicMemberLookup
+        public struct Bindings<Value> {
+            public subscript<Subject>(dynamicMember keyPath: WritableKeyPath<Value, Subject>) -> Binding<Subject> {
+                get { binding(for: keyPath) }
+                set { store(newValue, for: keyPath) }
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testUnwrapBacktickedAsyncThrowingTestSignature() {
+        let input = """
+        @Test(arguments: [true, false])
+        func `fetch forwards whether unified search asked for the suggestions`(
+            unifiedSearch: Bool
+        )
+            async throws
+        {
+            try await fetch(unifiedSearch: unifiedSearch)
+        }
+        """
+        let output = """
+        @Test(arguments: [true, false])
+        func `fetch forwards whether unified search asked for the suggestions`(unifiedSearch: Bool) async throws {
+            try await fetch(unifiedSearch: unifiedSearch)
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testUnwrapProtocolRequirementWithEscapingFunctionParameter() {
+        let input = """
+        protocol SettingsProviding {
+            func getSettings(
+                callback: @escaping (Result<Settings?, SettingsError>) -> Void
+            )
+        }
+        """
+        let output = """
+        protocol SettingsProviding {
+            func getSettings(callback: @escaping (Result<Settings?, SettingsError>) -> Void)
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap)
+    }
+
+    func testUnwrapFunctionReturningNamedTuple() {
+        let input = """
+        private func initialAnimatedIcon(
+            for messageType: MessageType?
+        ) -> (url: URL, primaryRange: CGRect)? {
+            icon(for: messageType)
+        }
+        """
+        let output = """
+        private func initialAnimatedIcon(for messageType: MessageType?) -> (url: URL, primaryRange: CGRect)? {
+            icon(for: messageType)
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap)
+    }
+
+    func testUnwrapDefaultValueAfterGenericTypeWithInlineArguments() {
+        let input = """
+        init(
+            trips: [TripPrivacyChipView.Trip] = .mock,
+            tripsRequest: CachedPagedRequestState<[TripPrivacyQuery.Trip.Edge.Node], TripPrivacyQuery.PageInfo> =
+                .initial,
+            alertType: PassportOnboardingAlertType? = nil
+        ) {
+            update(trips: trips, request: tripsRequest, alert: alertType)
+        }
+        """
+        let output = """
+        init(
+            trips: [TripPrivacyChipView.Trip] = .mock,
+            tripsRequest: CachedPagedRequestState<[TripPrivacyQuery.Trip.Edge.Node], TripPrivacyQuery.PageInfo> = .initial,
+            alertType: PassportOnboardingAlertType? = nil
+        ) {
+            update(trips: trips, request: tripsRequest, alert: alertType)
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testUnwrapCallBeforeWrappedNilCoalescingOperator() {
+        let input = #"""
+        func resourceURL(country: String) -> URL {
+            makeURL(
+                string: "https://example.com/resources?country=\(country)"
+            ) ??
+                fallbackURL
+        }
+        """#
+        let output = #"""
+        func resourceURL(country: String) -> URL {
+            makeURL(string: "https://example.com/resources?country=\(country)") ??
+                fallbackURL
+        }
+        """#
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testUnwrapNestedCallInInlineExpectationComparison() {
+        let input = """
+        #expect(dependencies.fakeKeyValueStore.bool(
+            forKey: preferenceKey
+        ) == isOn)
+        """
+        let output = """
+        #expect(dependencies.fakeKeyValueStore.bool(forKey: preferenceKey) == isOn)
+        """
+        testFormatting(for: input, output, rule: .unwrap)
+    }
+
+    func testUnwrapConstructorArgumentsWhilePreservingFollowingMemberChain() {
+        let input = """
+        let result = ScreenDefinition(
+            dependencyProvider: DependencyProviderMockScope()
+        )
+        .accessibilityTestRunner
+        .run(on: .all)
+        """
+        let output = """
+        let result = ScreenDefinition(dependencyProvider: DependencyProviderMockScope())
+            .accessibilityTestRunner
+            .run(on: .all)
+        """
+        testFormatting(for: input, [output], rules: [.unwrap, .indent])
+    }
+
+    func testUnwrapRawStringPropertyAccessInCall() {
+        let input = ##"""
+        let payload = Data(
+            #"{"kind":"example","id":"A"}"#
+                .utf8
+        )
+        """##
+        let output = ##"""
+        let payload = Data(#"{"kind":"example","id":"A"}"#.utf8)
+        """##
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(propertyTypes: .inferred))
+    }
+
+    func testUnwrapGenericDictionaryInitializerBeforeTrailingClosure() {
+        let input = """
+        let indexed = declarations.reduce(
+            into: [QualifiedName: DeclarationWithMetadata<ScannedTypeDeclaration>]()
+        ) { dictionary, declaration in
+            dictionary[declaration.name] = declaration
+        }
+        """
+        let output = """
+        let indexed = declarations.reduce(into: [QualifiedName: DeclarationWithMetadata<ScannedTypeDeclaration>]()) { dictionary, declaration in
+            dictionary[declaration.name] = declaration
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 150))
+    }
+
+    func testUnwrapTypeCheckInsideMacroCall() {
+        let input = """
+        #expect(
+            categoryNavigationController.viewControllers.first
+                is UniHostingViewController<CategoryUserConsentIntroScreen>
+        )
+        """
+        let output = """
+        #expect(categoryNavigationController.viewControllers.first is UniHostingViewController<CategoryUserConsentIntroScreen>)
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testUnwrapFunctionTypeCastInsideMacroCall() {
+        let input = """
+        try #require(
+            dependencies.router.handleOutcome
+                as? (ListingUnlinkRoomRoute.Outcome) -> Void
+        )
+        """
+        let output = """
+        try #require(dependencies.router.handleOutcome as? (ListingUnlinkRoomRoute.Outcome) -> Void)
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testUnwrapAssignmentSubscriptWithInterpolatedKey() {
+        let input = #"""
+        environment[
+            "SIMCTL_CHILD_\(PreviewHost.environmentKey)"
+        ] = "1"
+        """#
+        let output = #"""
+        environment["SIMCTL_CHILD_\(PreviewHost.environmentKey)"] = "1"
+        """#
+        testFormatting(for: input, output, rule: .unwrap)
+    }
+
+    func testUnwrapSubscriptWithInlineRangeExpression() {
+        let input = """
+        let lookahead = labels[
+            labels.index(after: startIndex) ..< min(startIndex + 1 + lookaheadCount, labels.count)
+        ]
+        """
+        let output = """
+        let lookahead = labels[labels.index(after: startIndex) ..< min(startIndex + 1 + lookaheadCount, labels.count)]
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testUnwrapSubscriptBeforeNilCoalescingOperator() {
+        let input = """
+        let values = materializedMetasByWorktree[
+            worktreeKey(repoIndex: repoIndex, worktreeIndex: worktreeIndex)
+        ] ?? []
+        """
+        let output = """
+        let values = materializedMetasByWorktree[worktreeKey(repoIndex: repoIndex, worktreeIndex: worktreeIndex)] ?? []
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testUnwrapDictionaryReceiverFollowingOptionalTryInArgument() {
+        let input = """
+        log(
+            event: name,
+            eventData: try? [
+                "category": type?.loggingTarget ?? "blank"
+            ].toJSONString()
+        )
+        """
+        let output = """
+        log(
+            event: name,
+            eventData: try? ["category": type?.loggingTarget ?? "blank"].toJSONString()
+        )
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(trailingCommas: .never))
+    }
+
+    func testUnwrapQualifiedConformanceWhenBraceDoesNotFit() {
+        let input = """
+        private final class MockCheckoutDependencies: DefaultCheckoutBuilderScopeBlueprint
+            .Scope
+        {
+            func register() {
+                setup()
+            }
+        }
+        """
+        let output = """
+        private final class MockCheckoutDependencies: DefaultCheckoutBuilderScopeBlueprint.Scope
+        {
+            func register() {
+                setup()
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 88))
+    }
+
+    func testUnwrapQualifiedOptionalReturnTypeAfterMultilineParameters() {
+        let input = """
+        func makeSubtitle(
+            fragments: [MessageFragment]?,
+            weight: FontWeight? = nil,
+        ) -> LegacyStaysMapCardContent
+            .Subtitle?
+        {
+            render(fragments: fragments, weight: weight)
+        }
+        """
+        let output = """
+        func makeSubtitle(
+            fragments: [MessageFragment]?,
+            weight: FontWeight? = nil,
+        ) -> LegacyStaysMapCardContent.Subtitle? {
+            render(fragments: fragments, weight: weight)
+        }
+        """
+        testFormatting(for: input, [output], rules: [.unwrap, .braces], options: FormatOptions(swiftVersion: "6.2"))
+    }
+
+    func testUnwrapInitializerWithOptionalClosureDefault() {
+        let input = """
+        init(
+            didTapLink: ((BulletRow, ExpandableLabel.Link) -> Void)? = nil
+        ) {
+            self.didTapLink = didTapLink
+        }
+        """
+        let output = """
+        init(didTapLink: ((BulletRow, ExpandableLabel.Link) -> Void)? = nil) {
+            self.didTapLink = didTapLink
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap)
+    }
+
+    func testUnwrapTypealiasValueAfterEquals() {
+        let input = """
+        typealias LearnMoreViewController =
+            UniHostingViewController<LearnMoreScreen>
+        """
+        let output = """
+        typealias LearnMoreViewController = UniHostingViewController<LearnMoreScreen>
+        """
+        testFormatting(for: input, output, rule: .unwrap)
+    }
+
+    func testUnwrapCallBetweenInlineMembers() {
+        let input = """
+        let screen = makeScreen().handleActions(
+            .showAllAmenities
+        ).stub
+        """
+        let output = """
+        let screen = makeScreen().handleActions(.showAllAmenities).stub
+        """
+        testFormatting(for: input, output, rule: .unwrap)
+    }
+
     func testPreserveCommentsAndDisabledLines() {
         let input = """
         send(

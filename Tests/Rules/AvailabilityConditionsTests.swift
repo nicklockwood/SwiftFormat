@@ -1,5 +1,5 @@
 //
-//  RedundantAvailabilityMinorVersionTests.swift
+//  AvailabilityConditionsTests.swift
 //  SwiftFormatTests
 //
 //  Created by Heidi Proske on 12/01/2026.
@@ -9,7 +9,7 @@
 import XCTest
 @testable import SwiftFormat
 
-final class RedundantAvailabilityMinorVersionTests: XCTestCase {
+final class AvailabilityConditionsTests: XCTestCase {
     func testShortFormAvailability() {
         let input = """
         @available(iOSApplicationExtension 17.0, macOS 14.0, *)
@@ -25,7 +25,7 @@ final class RedundantAvailabilityMinorVersionTests: XCTestCase {
             if #unavailable(iOS 18) {}
         }
         """
-        testFormatting(for: input, output, rule: .redundantAvailabilityMinorVersion)
+        testFormatting(for: input, output, rule: .availabilityConditions)
     }
 
     func testShortensOnlySelectedVersionLine() throws {
@@ -43,7 +43,7 @@ final class RedundantAvailabilityMinorVersionTests: XCTestCase {
             *
         ) {}
         """
-        XCTAssertEqual(try format(input, rules: [.redundantAvailabilityMinorVersion], lineRange: 2 ... 2).output, output)
+        XCTAssertEqual(try format(input, rules: [.availabilityConditions], lineRange: 2 ... 2).output, output)
     }
 
     func testLongFormAvailability() {
@@ -55,7 +55,7 @@ final class RedundantAvailabilityMinorVersionTests: XCTestCase {
         @available(iOS, introduced: 18, deprecated: 26, obsoleted: 27, message: "Use the iOS 27.0 API")
         func foo() {}
         """
-        testFormatting(for: input, output, rule: .redundantAvailabilityMinorVersion)
+        testFormatting(for: input, output, rule: .availabilityConditions)
     }
 
     func testPreservesNonzeroMinorVersions() {
@@ -69,7 +69,7 @@ final class RedundantAvailabilityMinorVersionTests: XCTestCase {
             if #unavailable(iOS 26.2) {}
         }
         """
-        testFormatting(for: input, rule: .redundantAvailabilityMinorVersion)
+        testFormatting(for: input, rule: .availabilityConditions)
     }
 
     func testPatchVersions() {
@@ -80,7 +80,7 @@ final class RedundantAvailabilityMinorVersionTests: XCTestCase {
             if #unavailable(iOS 26.0.1) {}
         }
         """
-        testFormatting(for: input, rule: .redundantAvailabilityMinorVersion)
+        testFormatting(for: input, rule: .availabilityConditions)
     }
 
     func testBareRegexAndOtherNonAvailabilityText() {
@@ -98,7 +98,7 @@ final class RedundantAvailabilityMinorVersionTests: XCTestCase {
         // if #available(iOS 26.0, *) {}
         if #available(iOS 26, *) {}
         """
-        testFormatting(for: input, output, rule: .redundantAvailabilityMinorVersion)
+        testFormatting(for: input, output, rule: .availabilityConditions)
     }
 
     func testLanguageVersionsAndAvailabilityMacros() {
@@ -108,7 +108,7 @@ final class RedundantAvailabilityMinorVersionTests: XCTestCase {
         @available(MyAvailabilityMacro 1.0, *)
         func foo() {}
         """
-        testFormatting(for: input, rule: .redundantAvailabilityMinorVersion)
+        testFormatting(for: input, rule: .availabilityConditions)
     }
 
     func testCommentsInAvailabilityVersions() {
@@ -118,6 +118,6 @@ final class RedundantAvailabilityMinorVersionTests: XCTestCase {
         let output = """
         if #available(iOS /* minimum */ 26 /* release */, *) {}
         """
-        testFormatting(for: input, output, rule: .redundantAvailabilityMinorVersion)
+        testFormatting(for: input, output, rule: .availabilityConditions)
     }
 }

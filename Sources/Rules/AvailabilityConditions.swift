@@ -1,5 +1,5 @@
 //
-//  RedundantAvailabilityMinorVersion.swift
+//  AvailabilityConditions.swift
 //  SwiftFormat
 //
 //  Created by Heidi Proske on 12/01/2026.
@@ -10,7 +10,7 @@ import Foundation
 
 public extension FormatRule {
     /// Omit redundant zero minor versions in platform availability checks.
-    static let redundantAvailabilityMinorVersion = FormatRule(
+    static let availabilityConditions = FormatRule(
         help: "Omit redundant zero minor versions in platform availability checks and attributes.",
         disabledByDefault: true
     ) { formatter in

@@ -126,6 +126,7 @@
 
 * [acronyms](#acronyms)
 * [alignAssignments](#alignAssignments)
+* [availabilityConditions](#availabilityConditions)
 * [blankLineAfterSwitchCase](#blankLineAfterSwitchCase)
 * [blankLinesAfterGuardStatements](#blankLinesAfterGuardStatements)
 * [blankLinesAroundMultilineStatements](#blankLinesAroundMultilineStatements)
@@ -155,7 +156,6 @@
 * [preferSwiftTesting](#preferSwiftTesting)
 * [privateSwiftUIDynamicProperties](#privateSwiftUIDynamicProperties)
 * [propertyTypes](#propertyTypes)
-* [redundantAvailabilityMinorVersion](#redundantAvailabilityMinorVersion)
 * [redundantExtendedLifetime](#redundantExtendedLifetime)
 * [redundantSendable](#redundantSendable)
 * [redundantSwiftUIViewMainActor](#redundantSwiftUIViewMainActor)
@@ -342,6 +342,26 @@ and `precondition(false, ...)` to `preconditionFailure(...)`.
 ```diff
 - precondition(false, "message")
 + preconditionFailure("message")
+```
+
+</details>
+<br/>
+
+## availabilityConditions
+
+Omit redundant zero minor versions in platform availability checks and attributes.
+
+<details>
+<summary>Examples</summary>
+
+```diff
+- if #available(iOS 26.0, macOS 26.1, *) {
++ if #available(iOS 26, macOS 26.1, *) {
+```
+
+```diff
+- @available(iOS, introduced: 18.0, deprecated: 26.0.1)
++ @available(iOS, introduced: 18, deprecated: 26.0.1)
 ```
 
 </details>
@@ -2990,26 +3010,6 @@ This will cause warnings anywhere the updated method is called with `await`, sin
   // Possibly elsewhere in codebase:
   let value = await myNonAsyncMethod()
 +             `- warning: no 'async' operations occur within 'await' expression
-```
-
-</details>
-<br/>
-
-## redundantAvailabilityMinorVersion
-
-Omit redundant zero minor versions in platform availability checks and attributes.
-
-<details>
-<summary>Examples</summary>
-
-```diff
-- if #available(iOS 26.0, macOS 26.1, *) {
-+ if #available(iOS 26, macOS 26.1, *) {
-```
-
-```diff
-- @available(iOS, introduced: 18.0, deprecated: 26.0.1)
-+ @available(iOS, introduced: 18, deprecated: 26.0.1)
 ```
 
 </details>

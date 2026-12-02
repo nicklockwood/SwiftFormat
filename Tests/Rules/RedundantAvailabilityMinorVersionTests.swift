@@ -40,6 +40,20 @@ final class RedundantAvailabilityMinorVersionTests: XCTestCase {
         testFormatting(for: input, output, rule: .redundantAvailabilityMinorVersion)
     }
 
+    func testPreservesNonzeroMinorVersions() {
+        let input = """
+        @available(iOS 26.2, *)
+        func shortForm() {}
+
+        @available(iOS, introduced: 26.2, deprecated: 27.1, obsoleted: 28.3)
+        func longForm() {
+            if #available(iOS 26.2, *) {}
+            if #unavailable(iOS 26.2) {}
+        }
+        """
+        testFormatting(for: input, rule: .redundantAvailabilityMinorVersion)
+    }
+
     func testPatchVersions() {
         let input = """
         @available(iOS, introduced: 26.0.1, deprecated: 26.2.0, obsoleted: 27.0.0)

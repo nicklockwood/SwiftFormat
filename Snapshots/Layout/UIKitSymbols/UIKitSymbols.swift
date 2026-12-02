@@ -203,7 +203,7 @@ final class UIKitSymbols: XCTestCase {
     }
 
     func testBuildLayoutToolSymbols() throws {
-        if #available(iOS 11.0, *) {} else {
+        if #available(iOS 11, *) {} else {
             XCTFail("Must be run with latest iOS SDK to ensure all symbols are supported")
             return
         }
@@ -258,7 +258,7 @@ final class UIKitSymbols: XCTestCase {
     }
 
     func testBuildSublimeCompletions() throws {
-        if #available(iOS 11.0, *) {} else {
+        if #available(iOS 11, *) {} else {
             XCTFail("Must be run with latest iOS SDK to ensure all symbols are supported")
             return
         }

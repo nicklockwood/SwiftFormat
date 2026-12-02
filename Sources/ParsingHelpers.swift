@@ -18,8 +18,9 @@ public extension Formatter {
         .keyword("#available"), .keyword("#unavailable"),
     ]) -> [ClosedRange<Int>] {
         var ranges = [ClosedRange<Int>]()
-        forEach(.startOfScope("(")) { i, _ in
-            guard let prevIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: i),
+        forEachToken(onlyWhereEnabled: false) { i, token in
+            guard token == .startOfScope("("),
+                  let prevIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: i),
                   availabilityKeywords.contains(tokens[prevIndex]),
                   let endOfScope = endOfScope(at: i)
             else { return }

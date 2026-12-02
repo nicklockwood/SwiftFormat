@@ -28,6 +28,24 @@ final class RedundantAvailabilityMinorVersionTests: XCTestCase {
         testFormatting(for: input, output, rule: .redundantAvailabilityMinorVersion)
     }
 
+    func testShortensOnlySelectedVersionLine() throws {
+        let input = """
+        if #available(
+            iOS 26.0,
+            macOS 26.0,
+            *
+        ) {}
+        """
+        let output = """
+        if #available(
+            iOS 26,
+            macOS 26.0,
+            *
+        ) {}
+        """
+        XCTAssertEqual(try format(input, rules: [.redundantAvailabilityMinorVersion], lineRange: 2 ... 2).output, output)
+    }
+
     func testLongFormAvailability() {
         let input = """
         @available(iOS, introduced: 18.0, deprecated: 26.0, obsoleted: 27.0, message: "Use the iOS 27.0 API")

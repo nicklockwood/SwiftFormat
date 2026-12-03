@@ -13,6 +13,7 @@ public extension FormatRule {
     static let blankLinesAroundMultilineStatements = FormatRule(
         help: "Insert blank lines before and after multiline statements.",
         disabledByDefault: true,
+        orderAfter: [.unwrap],
         sharedOptions: ["linebreaks"]
     ) { formatter in
         formatter.forEachToken(where: { !$0.isSpaceOrCommentOrLinebreak }) { i, _ in

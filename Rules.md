@@ -165,6 +165,7 @@
 * [sortSwitchCases](#sortSwitchCases)
 * [testSuiteAccessControl](#testSuiteAccessControl)
 * [unusedDeclarations](#unusedDeclarations)
+* [unwrap](#unwrap)
 * [urlMacro](#urlMacro)
 * [validateTestCases](#validateTestCases)
 * [wrapCaseBodies](#wrapCaseBodies)
@@ -4932,6 +4933,88 @@ Option | Description
 Remove unused private and fileprivate declarations.
 
 *Note: unusedPrivateDeclarations rule is deprecated. Renamed to `unusedDeclarations`.*
+
+## unwrap
+
+Avoid wrapping simple expressions and declaration signatures that fit on a single line.
+
+<details>
+<summary>Examples</summary>
+
+```diff
+- func greet(
+-     name: String
+- ) -> String {
+-     greeting(
+-         for: name
+-     )
++ func greet(name: String) -> String {
++     greeting(for: name)
+  }
+```
+
+```diff
+- extension Array
+-     where Element: Equatable {
++ extension Array where Element: Equatable {
+      var hasEqualEndpoints: Bool {
+          first == last
+      }
+  }
+```
+
+```diff
+- func distance(
+-     to planet: Planet
+- ) -> Planet {
++ func distance(to planet: Planet) -> Planet {
+      ...
+  }
+```
+
+```diff
+- func distance(to planet: AstronomyFoundation.Planet) -> AstronomyFoundation.
+-     Distance
+- {
++ func distance(to planet: AstronomyFoundation.Planet) -> AstronomyFoundation.Distance {
+      ...
+  }
+```
+
+```diff
+- func explore(
+-     planet: Planet =
+-         .earth
+- ) {
++ func explore(planet: Planet = .earth) {
+      ...
+  }
+```
+
+```diff
+- struct SpaceshipView<
+-     Content: View
+- >: View {
++ struct SpaceshipView<Content: View>: View {
+      ...
+  }
+```
+
+```diff
+- solarSystem =
+-     SolarSystem(star: sun)
++ solarSystem = SolarSystem(star: sun)
+```
+
+```diff
+- let distance = planet.distance(
+-     to: sun
+- )
++ let distance = planet.distance(to: sun)
+```
+
+</details>
+<br/>
 
 ## urlMacro
 

@@ -98,6 +98,7 @@ extension XCTestCase {
             .wrapGuardStatementBodies,
             .wrapIfExpressionBodies,
             .wrapSingleLineStrings,
+            .unwrap,
             .blankLinesAroundMultilineStatements,
             .blankLinesBeforeComments,
         ]

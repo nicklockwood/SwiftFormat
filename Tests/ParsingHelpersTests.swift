@@ -3328,6 +3328,18 @@ final class ParsingHelpersTests: XCTestCase {
         """))
     }
 
+    func testParseArrayLiteralAfterSeparateExpressionFromEnd() {
+        let input = """
+        prepare()
+        [value].count
+        """
+        let formatter = Formatter(tokenize(input))
+        let range = formatter.parseExpressionRange(endingAt: formatter.tokens.count - 1)
+        XCTAssertEqual(range.map { formatter.tokens[$0].string }, """
+        [value].count
+        """)
+    }
+
     func testParseExpressionEndingAtAssignmentOperator() {
         let formatter = Formatter(tokenize("""
         let value =

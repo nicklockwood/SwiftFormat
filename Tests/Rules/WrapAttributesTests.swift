@@ -27,10 +27,10 @@ final class WrapAttributesTests: XCTestCase {
 
     func testWrapFuncAttribute() {
         let input = """
-        @available(iOS 14.0, *) func foo() {}
+        @available(iOS 14, *) func foo() {}
         """
         let output = """
-        @available(iOS 14.0, *)
+        @available(iOS 14, *)
         func foo() {}
         """
         let options = FormatOptions(funcAttributes: .prevLine)
@@ -39,10 +39,10 @@ final class WrapAttributesTests: XCTestCase {
 
     func testWrapInitAttribute() {
         let input = """
-        @available(iOS 14.0, *) init() {}
+        @available(iOS 14, *) init() {}
         """
         let output = """
-        @available(iOS 14.0, *)
+        @available(iOS 14, *)
         init() {}
         """
         let options = FormatOptions(funcAttributes: .prevLine)
@@ -64,7 +64,7 @@ final class WrapAttributesTests: XCTestCase {
 
     func testFuncAttributeStaysWrapped() {
         let input = """
-        @available(iOS 14.0, *)
+        @available(iOS 14, *)
         func foo() {}
         """
         let options = FormatOptions(funcAttributes: .prevLine)
@@ -73,11 +73,11 @@ final class WrapAttributesTests: XCTestCase {
 
     func testUnwrapFuncAttribute() {
         let input = """
-        @available(iOS 14.0, *)
+        @available(iOS 14, *)
         func foo() {}
         """
         let output = """
-        @available(iOS 14.0, *) func foo() {}
+        @available(iOS 14, *) func foo() {}
         """
         let options = FormatOptions(funcAttributes: .sameLine)
         testFormatting(for: input, output, rule: .wrapAttributes, options: options)
@@ -115,7 +115,7 @@ final class WrapAttributesTests: XCTestCase {
         let input = """
         @IBOutlet var foo: UIView?
 
-        @available(iOS 14.0, *)
+        @available(iOS 14, *)
         func foo() {}
         """
         let options = FormatOptions(funcAttributes: .prevLine)
@@ -124,10 +124,10 @@ final class WrapAttributesTests: XCTestCase {
 
     func testWrapTypeAttribute() {
         let input = """
-        @available(iOS 14.0, *) class Foo {}
+        @available(iOS 14, *) class Foo {}
         """
         let output = """
-        @available(iOS 14.0, *)
+        @available(iOS 14, *)
         class Foo {}
         """
         let options = FormatOptions(typeAttributes: .prevLine)
@@ -141,10 +141,10 @@ final class WrapAttributesTests: XCTestCase {
 
     func testWrapExtensionAttribute() {
         let input = """
-        @available(iOS 14.0, *) extension Foo {}
+        @available(iOS 14, *) extension Foo {}
         """
         let output = """
-        @available(iOS 14.0, *)
+        @available(iOS 14, *)
         extension Foo {}
         """
         let options = FormatOptions(typeAttributes: .prevLine)
@@ -158,7 +158,7 @@ final class WrapAttributesTests: XCTestCase {
 
     func testTypeAttributeStaysWrapped() {
         let input = """
-        @available(iOS 14.0, *)
+        @available(iOS 14, *)
         struct Foo {}
         """
         let options = FormatOptions(typeAttributes: .prevLine)
@@ -167,11 +167,11 @@ final class WrapAttributesTests: XCTestCase {
 
     func testUnwrapTypeAttribute() {
         let input = """
-        @available(iOS 14.0, *)
+        @available(iOS 14, *)
         enum Foo {}
         """
         let output = """
-        @available(iOS 14.0, *) enum Foo {}
+        @available(iOS 14, *) enum Foo {}
         """
         let options = FormatOptions(typeAttributes: .sameLine)
         testFormatting(for: input, output, rule: .wrapAttributes, options: options)
@@ -189,7 +189,7 @@ final class WrapAttributesTests: XCTestCase {
         let input = """
         @testable import Framework
 
-        @available(iOS 14.0, *)
+        @available(iOS 14, *)
         class Foo {}
         """
         let options = FormatOptions(typeAttributes: .prevLine)

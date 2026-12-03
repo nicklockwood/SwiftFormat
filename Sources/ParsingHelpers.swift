@@ -11,6 +11,24 @@ import Foundation
 // MARK: - shared helper methods
 
 public extension Formatter {
+    /// The ranges of the arguments of availability attributes and conditions, like `@available(...)`
+    internal func availabilityArgumentRanges(for availabilityKeywords: [Token] = [
+        .keyword("@available"), .keyword("@backDeployed"), .keyword("@_backDeploy"),
+        .keyword("@_originallyDefinedIn"), .keyword("@_spi_available"), .keyword("@_specialize"),
+        .keyword("#available"), .keyword("#unavailable"),
+    ]) -> [ClosedRange<Int>] {
+        var ranges = [ClosedRange<Int>]()
+        forEachToken(onlyWhereEnabled: false) { i, token in
+            guard token == .startOfScope("("),
+                  let prevIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: i),
+                  availabilityKeywords.contains(tokens[prevIndex]),
+                  let endOfScope = endOfScope(at: i)
+            else { return }
+            ranges.append(i ... endOfScope)
+        }
+        return ranges
+    }
+
     /// Returns the index of the first token of the line containing the specified index
     func startOfLine(at index: Int, excludingIndent: Bool = false) -> Int {
         var index = min(index, tokens.count)
@@ -3988,15 +4006,6 @@ extension Formatter {
             if tokens[currentIndex] == .endOfScope("}") {
                 unpairedEndScopeCount += 1
             } else if tokens[currentIndex] == .startOfScope("{") {
-                // If we find a closure or conditional statement that contains the index we're checking,
-                // we know the inner code is local.
-                if let endOfScope = endOfScope(at: currentIndex),
-                   (currentIndex ... endOfScope).contains(i),
-                   isStartOfClosureOrFunctionBody(at: currentIndex) || isConditionalStatement(at: currentIndex)
-                {
-                    return (nil, .local)
-                }
-
                 if unpairedEndScopeCount == 0 {
                     startOfScope = currentIndex
                 } else {

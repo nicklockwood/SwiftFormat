@@ -48,7 +48,7 @@ public extension RuntimeType {
     ] as [String: CAEdgeAntialiasingMask])
 
     @objc static let caCornerMask: RuntimeType = {
-        if #available(iOS 11.0, *) {
+        if #available(iOS 11, *) {
             return RuntimeType([
                 "layerMinXMinYCorner": .layerMinXMinYCorner,
                 "layerMaxXMinYCorner": .layerMaxXMinYCorner,
@@ -152,7 +152,7 @@ public extension RuntimeType {
             "airDrop": .airDrop,
             "openInIBooks": .openInIBooks,
         ]
-        if #available(iOS 11.0, *) {
+        if #available(iOS 11, *) {
             values["markupAsPDF"] = .markupAsPDF
         }
         return RuntimeType(values)
@@ -167,7 +167,7 @@ public extension RuntimeType {
     // MARK: Accessibility
 
     @objc static let uiAccessibilityContainerType: RuntimeType = {
-        if #available(iOS 11.0, *) {
+        if #available(iOS 11, *) {
             return RuntimeType([
                 "none": .none,
                 "dataTable": .dataTable,
@@ -274,7 +274,7 @@ public extension RuntimeType {
             "lookupSuggestion": [],
             "all": .all,
         ] as [String: UIDataDetectorTypes]
-        if #available(iOS 11.0, *) {
+        if #available(iOS 11, *) {
             var types = types
             types["shipmentTrackingNumber"] = .shipmentTrackingNumber
             types["flightNumber"] = .flightNumber
@@ -353,7 +353,7 @@ public extension RuntimeType {
             "twitter": .twitter,
             "webSearch": .webSearch,
         ]
-        if #available(iOS 10.0, *) {
+        if #available(iOS 10, *) {
             keyboardTypes["asciiCapableNumberPad"] = .asciiCapableNumberPad
         }
         return RuntimeType(keyboardTypes)
@@ -385,7 +385,7 @@ public extension RuntimeType {
         "yes": .yes,
     ] as [String: UITextAutocorrectionType])
     @objc static let uiTextContentType: RuntimeType = {
-        if #available(iOS 10.0, *) {
+        if #available(iOS 10, *) {
             var contentTypes = [
                 "name": .name,
                 "namePrefix": .namePrefix,
@@ -416,12 +416,12 @@ public extension RuntimeType {
                 "newPassword": .name,
                 "oneTimeCode": .name,
             ] as [String: UITextContentType]
-            if #available(iOS 11.0, *) {
+            if #available(iOS 11, *) {
                 contentTypes["username"] = .username
                 contentTypes["password"] = .password
             }
             #if swift(>=4.1.5) || (!swift(>=4) && swift(>=3.4))
-                if #available(iOS 12.0, *) {
+                if #available(iOS 12, *) {
                     contentTypes["newPassword"] = .newPassword
                     contentTypes["oneTimeCode"] = .oneTimeCode
                 }
@@ -461,7 +461,7 @@ public extension RuntimeType {
 
     @objc static let uiTextInputPasswordRules: RuntimeType = {
         #if swift(>=4.1.5) || (!swift(>=4) && swift(>=3.4))
-            if #available(iOS 12.0, *) {
+            if #available(iOS 12, *) {
                 // TODO: allow configuration with descriptor String?
                 return RuntimeType(UITextInputPasswordRules.self)
             }
@@ -470,7 +470,7 @@ public extension RuntimeType {
     }()
 
     @objc static let uiTextSmartQuotesType: RuntimeType = {
-        if #available(iOS 11.0, *) {
+        if #available(iOS 11, *) {
             return RuntimeType([
                 "default": .default,
                 "no": .no,
@@ -485,7 +485,7 @@ public extension RuntimeType {
     }()
 
     @objc static let uiTextSmartDashesType: RuntimeType = {
-        if #available(iOS 11.0, *) {
+        if #available(iOS 11, *) {
             return RuntimeType([
                 "default": .default,
                 "no": .no,
@@ -500,7 +500,7 @@ public extension RuntimeType {
     }()
 
     @objc static let uiTextSmartInsertDeleteType: RuntimeType = {
-        if #available(iOS 11.0, *) {
+        if #available(iOS 11, *) {
             return RuntimeType([
                 "default": .default,
                 "no": .no,
@@ -643,21 +643,21 @@ public extension RuntimeType {
     // MARK: Drag and drop
 
     @objc static let uiTextDragDelegate: RuntimeType = {
-        if #available(iOS 11.0, *) {
+        if #available(iOS 11, *) {
             return RuntimeType(UITextDragDelegate.self)
         }
         return .anyObject
     }()
 
     @objc static let uiTextDropDelegate: RuntimeType = {
-        if #available(iOS 11.0, *) {
+        if #available(iOS 11, *) {
             return RuntimeType(UITextDropDelegate.self)
         }
         return .anyObject
     }()
 
     @objc static let uiTextDragOptions: RuntimeType = {
-        if #available(iOS 11.0, *) {
+        if #available(iOS 11, *) {
             return RuntimeType([
                 "stripTextColorFromPreviews": .stripTextColorFromPreviews,
             ] as [String: UITextDragOptions])
@@ -819,7 +819,7 @@ public extension RuntimeType {
     // MARK: UIScrollView
 
     @objc static let uiScrollView_ContentInsetAdjustmentBehavior: RuntimeType = {
-        if #available(iOS 11.0, *) {
+        if #available(iOS 11, *) {
             #if swift(>=4.2)
                 typealias ContentInsetAdjustmentBehavior = UIScrollView.ContentInsetAdjustmentBehavior
             #else
@@ -884,7 +884,7 @@ public extension RuntimeType {
         "vertical": .vertical,
     ] as [String: UICollectionView.ScrollDirection])
     @objc static let uiCollectionView_ReorderingCadence: RuntimeType = {
-        if #available(iOS 11.0, *) {
+        if #available(iOS 11, *) {
             #if swift(>=4.2)
                 typealias ReorderingCadence = UICollectionView.ReorderingCadence
             #else
@@ -904,7 +904,7 @@ public extension RuntimeType {
     }()
 
     @objc static let uiCollectionViewFlowLayout_SectionInsetReference: RuntimeType = {
-        if #available(iOS 11.0, *) {
+        if #available(iOS 11, *) {
             #if swift(>=4.2)
                 typealias SectionInsetReference = UICollectionViewFlowLayout.SectionInsetReference
             #else
@@ -1043,7 +1043,7 @@ public extension RuntimeType {
         "grouped": .grouped,
     ] as [String: UITableView.Style])
     @objc static let uiTableView_SeparatorInsetReference: RuntimeType = {
-        if #available(iOS 11.0, *) {
+        if #available(iOS 11, *) {
             #if swift(>=4.2)
                 typealias SeparatorInsetReference = UITableView.SeparatorInsetReference
             #else
@@ -1182,7 +1182,7 @@ public extension RuntimeType {
     // MARK: UICloudSharingViewController
 
     @objc static let uiCloudSharingController_PermissionOptions: RuntimeType = {
-        if #available(iOS 10.0, *) {
+        if #available(iOS 10, *) {
             #if swift(>=4.2)
                 typealias PermissionOptions = UICloudSharingController.PermissionOptions
             #else
@@ -1225,7 +1225,7 @@ public extension RuntimeType {
         "on": .on,
     ] as [String: UIImagePickerController.CameraFlashMode])
     @objc static let uiImagePickerController_ImageURLExportPreset: RuntimeType = {
-        if #available(iOS 11.0, *) {
+        if #available(iOS 11, *) {
             #if swift(>=4.2)
                 typealias ImageURLExportPreset = UIImagePickerController.ImageURLExportPreset
             #else
@@ -1291,7 +1291,7 @@ public extension RuntimeType {
         "primaryOverlay": .primaryOverlay,
     ] as [String: UISplitViewController.DisplayMode])
     @objc static let uiSplitViewController_PrimaryEdge: RuntimeType = {
-        if #available(iOS 11.0, *) {
+        if #available(iOS 11, *) {
             #if swift(>=4.2)
                 typealias PrimaryEdge = UISplitViewController.PrimaryEdge
             #else
@@ -1324,7 +1324,7 @@ public extension RuntimeType {
         let extraDark: UIBlurEffect.Style
         let regular: UIBlurEffect.Style
         let prominent: UIBlurEffect.Style
-        if #available(iOS 10.0, *) {
+        if #available(iOS 10, *) {
             #if os(tvOS)
                 extraDark = .extraDark
             #else

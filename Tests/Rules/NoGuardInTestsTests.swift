@@ -1466,7 +1466,7 @@ final class NoGuardInTestsTests: XCTestCase {
 
         class TestCase: XCTestCase {
             func test_something() {
-                guard #available(iOS 26.0, *) else {
+                guard #available(iOS 26, *) else {
                     XCTFail()
                     return
                 }
@@ -1483,7 +1483,7 @@ final class NoGuardInTestsTests: XCTestCase {
         struct SomeTests {
             @Test
             func something() {
-                guard #available(iOS 26.0, *) else {
+                guard #available(iOS 26, *) else {
                     return
                 }
             }
@@ -1498,7 +1498,7 @@ final class NoGuardInTestsTests: XCTestCase {
 
         class TestCase: XCTestCase {
             func test_something() {
-                guard #unavailable(iOS 26.0) else {
+                guard #unavailable(iOS 26) else {
                     XCTFail()
                     return
                 }
@@ -1514,7 +1514,7 @@ final class NoGuardInTestsTests: XCTestCase {
 
         class TestCase: XCTestCase {
             func test_something() {
-                guard #available(iOS 26.0, *),
+                guard #available(iOS 26, *),
                       let value = optionalValue else {
                     XCTFail()
                     return

@@ -15,6 +15,7 @@ let ruleRegistry: [String: FormatRule] = [
     "anyObjectProtocol": .anyObjectProtocol,
     "applicationMain": .applicationMain,
     "assertionFailures": .assertionFailures,
+    "availabilityConditions": .availabilityConditions,
     "blankLineAfterImports": .blankLineAfterImports,
     "blankLineAfterSwitchCase": .blankLineAfterSwitchCase,
     "blankLinesAfterGuardStatements": .blankLinesAfterGuardStatements,

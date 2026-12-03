@@ -26,7 +26,7 @@ extension UIView: LayoutManaged {
         types["contentScaleFactor"] = .cgFloat
         types["contentMode"] = .uiViewContentMode
         types["tintAdjustmentMode"] = .uiViewTintAdjustmentMode
-        if #available(iOS 11.0, *) {} else {
+        if #available(iOS 11, *) {} else {
             types["directionalLayoutMargins"] = .uiEdgeInsets
         }
         for key in ["top", "leading", "bottom", "trailing"] {
@@ -198,7 +198,7 @@ extension UIView: LayoutManaged {
     }
 
     var _safeAreaInsets: UIEdgeInsets {
-        if #available(iOS 11.0, *) {
+        if #available(iOS 11, *) {
             if let viewController = viewController {
                 // This is the root view of a controller, so we can use the inset value directly, as per
                 // https://developer.apple.com/documentation/uikit/uiview/2891103-safeareainsets
@@ -216,7 +216,7 @@ extension UIView: LayoutManaged {
     }
 
     var _effectiveUserInterfaceLayoutDirection: UIUserInterfaceLayoutDirection {
-        if #available(iOS 10.0, *) {
+        if #available(iOS 10, *) {
             return effectiveUserInterfaceLayoutDirection
         } else {
             return UIView.userInterfaceLayoutDirection(for: semanticContentAttribute)
@@ -225,7 +225,7 @@ extension UIView: LayoutManaged {
 
     /// Set expression value
     @objc open func setValue(_ value: Any, forExpression name: String) throws {
-        if #available(iOS 11.0, *) {} else {
+        if #available(iOS 11, *) {} else {
             let ltr = (_effectiveUserInterfaceLayoutDirection == .leftToRight)
             switch name {
             case "directionalLayoutMargins":
@@ -309,7 +309,7 @@ extension UIView: LayoutManaged {
         default:
             break
         }
-        if #available(iOS 11.0, *) {} else {
+        if #available(iOS 11, *) {} else {
             let ltr = (_effectiveUserInterfaceLayoutDirection == .leftToRight)
             switch name {
             case "directionalLayoutMargins":
@@ -656,7 +656,7 @@ extension UILabel {
     }
 
     open override func setValue(_ value: Any, forExpression name: String) throws {
-        if #available(iOS 12.0, *) {} else {
+        if #available(iOS 12, *) {} else {
             switch name {
             case "enablesMarqueeWhenAncestorFocused":
                 return // does nothing
@@ -752,35 +752,35 @@ extension UITextField {
         case "passwordRules":
             #if swift(>=4.1.5) || (!swift(>=4) && swift(>=3.4))
                 // TODO: warn about unavailability
-                if #available(iOS 12.0, *) {
+                if #available(iOS 12, *) {
                     passwordRules = value as? UITextInputPasswordRules
                 }
             #endif
         case "textContentType":
             // TODO: warn about unavailability
-            if #available(iOS 10.0, *) {
+            if #available(iOS 10, *) {
                 textContentType = value as? UITextContentType
             }
         case "smartQuotesType":
             // TODO: warn about unavailability
-            if #available(iOS 11.0, *) {
+            if #available(iOS 11, *) {
                 smartQuotesType = value as! UITextSmartQuotesType
             }
         case "smartDashesType":
             // TODO: warn about unavailability
-            if #available(iOS 11.0, *) {
+            if #available(iOS 11, *) {
                 smartDashesType = value as! UITextSmartDashesType
             }
         case "smartInsertDeleteType":
             // TODO: warn about unavailability
-            if #available(iOS 11.0, *) {
+            if #available(iOS 11, *) {
                 smartInsertDeleteType = value as! UITextSmartInsertDeleteType
             }
         case "textDragDelegate",
              "textDropDelegate",
              "textDragOptions":
             // Does nothing on iOS 10 and earlier
-            if #available(iOS 11.0, *) {
+            if #available(iOS 11, *) {
                 fallthrough
             }
         default:
@@ -837,24 +837,24 @@ extension UITextView {
         case "isSecureTextEntry": isSecureTextEntry = value as! Bool
         case "smartQuotesType":
             // TODO: warn about unavailability
-            if #available(iOS 11.0, *) {
+            if #available(iOS 11, *) {
                 smartQuotesType = value as! UITextSmartQuotesType
             }
         case "smartDashesType":
             // TODO: warn about unavailability
-            if #available(iOS 11.0, *) {
+            if #available(iOS 11, *) {
                 smartDashesType = value as! UITextSmartDashesType
             }
         case "smartInsertDeleteType":
             // TODO: warn about unavailability
-            if #available(iOS 11.0, *) {
+            if #available(iOS 11, *) {
                 smartInsertDeleteType = value as! UITextSmartInsertDeleteType
             }
         case "textDragDelegate",
              "textDropDelegate",
              "textDragOptions":
             // Does nothing on iOS 10 and earlier
-            if #available(iOS 11.0, *) {
+            if #available(iOS 11, *) {
                 fallthrough
             }
         default:
@@ -909,17 +909,17 @@ extension UISearchBar {
         case "isSecureTextEntry": isSecureTextEntry = value as! Bool
         case "smartQuotesType":
             // TODO: warn about unavailability
-            if #available(iOS 11.0, *) {
+            if #available(iOS 11, *) {
                 smartQuotesType = value as! UITextSmartQuotesType
             }
         case "smartDashesType":
             // TODO: warn about unavailability
-            if #available(iOS 11.0, *) {
+            if #available(iOS 11, *) {
                 smartDashesType = value as! UITextSmartDashesType
             }
         case "smartInsertDeleteType":
             // TODO: warn about unavailability
-            if #available(iOS 11.0, *) {
+            if #available(iOS 11, *) {
                 smartInsertDeleteType = value as! UITextSmartInsertDeleteType
             }
         default:

@@ -49,7 +49,8 @@ extension Formatter {
     func multilineStatementRange(at index: Int) -> ClosedRange<Int>? {
         guard let token = token(at: index),
               isStartOfStatement(at: index),
-              currentScope(at: index).map({ ["{", ":", "#if"].contains($0.string) }) ?? true,
+              case let scope = self.index(of: .startOfScope, before: index),
+              scope.map({ ["{", ":", "#if"].contains(tokens[$0].string) }) ?? true,
               token != .startOfScope("{") || isStartOfClosure(at: index)
         else { return nil }
 
@@ -60,7 +61,7 @@ extension Formatter {
             return nil
         }
 
-        if let scope = startOfScope(at: index), tokens[scope] == .startOfScope("{"),
+        if let scope, tokens[scope] == .startOfScope("{"),
            isStartOfClosure(at: scope),
            let arguments = parseClosureArguments(at: scope), index <= arguments.inKeywordIndex
         {

@@ -115,7 +115,7 @@ final class ColorExpressionTests: XCTestCase {
         let node = LayoutNode()
         let expression = LayoutExpression(colorExpression: "com.LayoutTests:MyColor", for: node)
         XCTAssertThrowsError(try expression?.evaluate() as? UIColor) { error in
-            if #available(iOS 11.0, *) {
+            if #available(iOS 11, *) {
                 XCTAssert("\(error)".contains("in bundle"))
             } else {
                 XCTAssert("\(error)".contains("iOS 11"))
@@ -127,7 +127,7 @@ final class ColorExpressionTests: XCTestCase {
         let node = LayoutNode()
         let expression = LayoutExpression(colorExpression: "MyColor{1}", for: node)
         XCTAssertThrowsError(try expression?.evaluate() as? UIColor) { error in
-            if #available(iOS 11.0, *) {
+            if #available(iOS 11, *) {
                 XCTAssert("\(error)".contains("Invalid color name"))
             } else {
                 XCTAssert("\(error)".contains("iOS 11"))

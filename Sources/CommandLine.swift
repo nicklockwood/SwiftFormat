@@ -1444,9 +1444,13 @@ func processInput(_ inputURLs: [URL],
         snapshotURLs = [snapshotURL.standardizedFileURL]
     case let .discover(defaultURL):
         var discoveredSnapshotURLs = Set<URL>()
+        // Inputs in the same directory encounter the same snapshots, so each directory is only searched once.
+        var encounteredURLsByDirectory = [URL: [URL]]()
         for file in inputFiles {
             let inputURL = file.input.standardizedFileURL
-            let encounteredURLs = encounteredSnapshotURLs(for: inputURL)
+            let directory = inputURL.deletingLastPathComponent()
+            let encounteredURLs = encounteredURLsByDirectory[directory] ?? encounteredSnapshotURLs(for: inputURL)
+            encounteredURLsByDirectory[directory] = encounteredURLs
             discoveredSnapshotURLs.formUnion(encounteredURLs)
             if let snapshotURL = encounteredURLs.first ?? defaultURL?.standardizedFileURL {
                 snapshotURLByInputURL[inputURL] = snapshotURL
@@ -1517,9 +1521,7 @@ func processInput(_ inputURLs: [URL],
     // Swift version
     var shownWarnings = Set<String>()
     var showedConfigurationWarnings = false
-    func showConfigurationWarnings(_ options: Options) {
-        let arguments = argumentsFor(options, excludingDefaults: true)
-        let warnings = warningsForArguments(arguments, ignoreUnusedOptions: true)
+    func showConfigurationWarnings(_ warnings: [String], options: Options) {
         for warning in warnings where !shownWarnings.contains(warning) {
             shownWarnings.insert(warning)
             print("warning: \(warning)", as: .warning)
@@ -1721,6 +1723,10 @@ func processInput(_ inputURLs: [URL],
             options = try applyOverrides(to: options, for: inputURL)
             try options.addFilterArguments(path: inputURL.path, source: input, logger: logger)
         }
+        // Not computed in the completion handlers below, which all run serially on one thread
+        let configurationWarnings = warningsForArguments(
+            argumentsFor(options, excludingDefaults: true), ignoreUnusedOptions: true
+        )
         let formatOptions = options.formatOptions ?? .default
         let range = lineRange.map { "\($0.lowerBound),\($0.upperBound);" } ?? ""
         // Check cache
@@ -1909,7 +1915,7 @@ func processInput(_ inputURLs: [URL],
                         outputFlags.filesChecked += 1
                         outputFlags.filesFailed += 1
                         outputFlags.filesWritten += 1
-                        showConfigurationWarnings(options)
+                        showConfigurationWarnings(configurationWarnings, options: options)
                     }
                 }
             } else if outputURL != inputURL, (try? String(contentsOf: outputURL)) != output {
@@ -1941,14 +1947,14 @@ func processInput(_ inputURLs: [URL],
                             )
                         }
                     }
-                    showConfigurationWarnings(options)
+                    showConfigurationWarnings(configurationWarnings, options: options)
                 }
             }
             if dryrun {
                 return {
                     outputFlags.filesChecked += 1
                     outputFlags.filesFailed += 1
-                    showConfigurationWarnings(options)
+                    showConfigurationWarnings(configurationWarnings, options: options)
                 }
             } else {
                 if verbose {
@@ -1974,7 +1980,7 @@ func processInput(_ inputURLs: [URL],
                             )
                         }
                     }
-                    showConfigurationWarnings(options)
+                    showConfigurationWarnings(configurationWarnings, options: options)
                 }
             }
         } catch {
@@ -1987,7 +1993,7 @@ func processInput(_ inputURLs: [URL],
             }
             return {
                 outputFlags.filesChecked += 1
-                showConfigurationWarnings(options)
+                showConfigurationWarnings(configurationWarnings, options: options)
                 switch error {
                 case let FormatError.parsing(message):
                     if let range = message.range(of: ". Valid options") ?? message.range(of: ". Did you mean") {

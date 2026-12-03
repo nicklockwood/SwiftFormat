@@ -3988,15 +3988,6 @@ extension Formatter {
             if tokens[currentIndex] == .endOfScope("}") {
                 unpairedEndScopeCount += 1
             } else if tokens[currentIndex] == .startOfScope("{") {
-                // If we find a closure or conditional statement that contains the index we're checking,
-                // we know the inner code is local.
-                if let endOfScope = endOfScope(at: currentIndex),
-                   (currentIndex ... endOfScope).contains(i),
-                   isStartOfClosureOrFunctionBody(at: currentIndex) || isConditionalStatement(at: currentIndex)
-                {
-                    return (nil, .local)
-                }
-
                 if unpairedEndScopeCount == 0 {
                     startOfScope = currentIndex
                 } else {

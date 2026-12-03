@@ -981,7 +981,8 @@ extension Formatter {
                 // Don't wrap color/image literals due to Xcode bug
                 guard let prevToken = self.token(at: i - 1),
                       prevToken != .keyword("#colorLiteral"),
-                      prevToken != .keyword("#imageLiteral")
+                      prevToken != .keyword("#imageLiteral"),
+                      !isInConditionalCompilationDirective(at: i)
                 else {
                     return
                 }
@@ -1292,7 +1293,7 @@ extension Formatter {
         var lastBreakPointPriority = Int.min
 
         let maxWidth = options.maxWidth
-        guard maxWidth > 0 else { return nil }
+        guard maxWidth > 0, !isInConditionalCompilationDirective(at: index) else { return nil }
 
         let endIndex = endOfLine(at: index)
         var remainingWidth = maxWidth - lineLength

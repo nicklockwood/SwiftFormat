@@ -38,6 +38,16 @@ public extension Formatter {
         return index
     }
 
+    /// Whether or not the index is on an `#if` or `#elseif` line, whose condition can't be wrapped
+    func isInConditionalCompilationDirective(at index: Int) -> Bool {
+        switch token(at: startOfLine(at: index, excludingIndent: true)) {
+        case .startOfScope("#if")?, .keyword("#elseif")?:
+            return true
+        default:
+            return false
+        }
+    }
+
     /// Whether or not the two indices represent tokens on the same line
     func onSameLine(_ lhs: Int, _ rhs: Int) -> Bool {
         startOfLine(at: lhs) == startOfLine(at: rhs)

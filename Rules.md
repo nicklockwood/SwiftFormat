@@ -2855,6 +2855,7 @@ Remove redundant `withExtendedLifetime` calls and `_ = value` statements in test
       @Test
       func myFeature() {
           let observer = Observer()
+-         defer { withExtendedLifetime(observer) {} }
           observer.start()
           #expect(observer.isRunning)
 -         withExtendedLifetime(observer) {}

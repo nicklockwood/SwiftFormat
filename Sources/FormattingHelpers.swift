@@ -60,8 +60,8 @@ extension Formatter {
         // Local declarations aren't included in the declaration tree, but are safe to rename.
         forEachToken { index, token in
             guard case .keyword = token,
-                  declarationScope(at: index) == .local,
-                  let names = namesInDeclaration(at: index)
+                  let names = namesInDeclaration(at: index),
+                  declarationScope(at: index) == .local
             else { return }
             declaredNames.formUnion(names)
             eligibleNames.formUnion(names)

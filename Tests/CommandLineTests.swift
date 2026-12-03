@@ -377,28 +377,6 @@ final class CommandLineTests: XCTestCase {
         }
     }
 
-    func testFileInputWithStdoutOutputPrintsFormattedSource() throws {
-        let input = "func foo() {\n print(1)\n}\n"
-        try withTmpDirectory(["foo.swift": input]) { directory in
-            var rawOutput = [String]()
-            var warnings = [String]()
-            CLI.print = { message, type in
-                switch type {
-                case .raw: rawOutput.append(message)
-                case .warning: warnings.append(message)
-                default: break
-                }
-            }
-            XCTAssertEqual(
-                CLI.run(in: directory.path, with: "foo.swift --output stdout --rules indent --cache ignore"),
-                .ok
-            )
-            XCTAssertEqual(rawOutput, ["func foo() {\n    print(1)\n}\n"])
-            XCTAssert(warnings.contains { $0.contains("No Swift version was specified") })
-            XCTAssertEqual(try String(contentsOf: directory.appendingPathComponent("foo.swift")), input)
-        }
-    }
-
     // MARK: help
 
     func testOptionsHelpText() {
@@ -1449,6 +1427,28 @@ final class CommandLineTests: XCTestCase {
             let sourceIndexes = try readSourceIndexes(at: cacheURL)
             XCTAssertEqual(sourceIndexes.count, 1)
             XCTAssertTrue(try XCTUnwrap(readSourceIndexes(at: cacheURL).values.first).includesFunctionReferences)
+        }
+    }
+
+    func testFileInputWithStdoutOutputPrintsFormattedSource() throws {
+        let input = "func foo() {\n print(1)\n}\n"
+        try withTmpDirectory(["foo.swift": input]) { directory in
+            var rawOutput = [String]()
+            var warnings = [String]()
+            CLI.print = { message, type in
+                switch type {
+                case .raw: rawOutput.append(message)
+                case .warning: warnings.append(message)
+                default: break
+                }
+            }
+            XCTAssertEqual(
+                CLI.run(in: directory.path, with: "foo.swift --output stdout --rules indent --cache ignore"),
+                .ok
+            )
+            XCTAssertEqual(rawOutput, ["func foo() {\n    print(1)\n}\n"])
+            XCTAssert(warnings.contains { $0.contains("No Swift version was specified") })
+            XCTAssertEqual(try String(contentsOf: directory.appendingPathComponent("foo.swift")), input)
         }
     }
 

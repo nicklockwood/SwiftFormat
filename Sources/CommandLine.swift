@@ -1457,9 +1457,13 @@ func processInput(_ inputURLs: [URL],
         snapshotURLs = [snapshotURL.standardizedFileURL]
     case let .discover(defaultURL):
         var discoveredSnapshotURLs = Set<URL>()
+        // Inputs in the same directory encounter the same snapshots, so each directory is only searched once.
+        var encounteredURLsByDirectory = [URL: [URL]]()
         for file in inputFiles {
             let inputURL = file.input.standardizedFileURL
-            let encounteredURLs = encounteredSnapshotURLs(for: inputURL)
+            let directory = inputURL.deletingLastPathComponent()
+            let encounteredURLs = encounteredURLsByDirectory[directory] ?? encounteredSnapshotURLs(for: inputURL)
+            encounteredURLsByDirectory[directory] = encounteredURLs
             discoveredSnapshotURLs.formUnion(encounteredURLs)
             if let snapshotURL = encounteredURLs.first ?? defaultURL?.standardizedFileURL {
                 snapshotURLByInputURL[inputURL] = snapshotURL

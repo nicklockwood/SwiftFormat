@@ -52,6 +52,39 @@ final class WrapTests: XCTestCase {
         XCTAssertEqual(formatter.indexWhereLineShouldWrap(from: 0), 4)
     }
 
+    func testNoWrapConditionalCompilationDirective() {
+        let input = """
+        #if os(Linux) || os(Android) || os(Windows)
+            foo()
+        #elseif canImport(Foundation, _version: 1) && !DEBUG
+            bar()
+        #endif
+        """
+        testFormatting(for: input, rule: .wrap, options: FormatOptions(maxWidth: 20))
+        testFormatting(for: input, rule: .wrap, options: FormatOptions(wrapArguments: .afterFirst, maxWidth: 20))
+    }
+
+    func testWrapInsideConditionalCompilationBlock() {
+        let input = """
+        #if os(Linux) || os(Android)
+            foo(bar: bar, baaz: baaz)
+            let value = first + second
+        #endif
+        """
+        let output = """
+        #if os(Linux) || os(Android)
+            foo(
+                bar: bar,
+                baaz: baaz
+            )
+            let value = first +
+                second
+        #endif
+        """
+        testFormatting(for: input, output, rule: .wrap,
+                       options: FormatOptions(wrapArguments: .beforeFirst, maxWidth: 24))
+    }
+
     func testWrapBeforeClosingBraceWhenItExceedsMaximumWidth() {
         let input = """
         let foo = bar { baz }

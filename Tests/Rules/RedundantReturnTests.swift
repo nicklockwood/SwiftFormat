@@ -1838,7 +1838,7 @@ final class RedundantReturnTests: XCTestCase {
         let input = """
         extension View {
             func foo() -> some View {
-                if #available(iOS 16.0, *) {
+                if #available(iOS 16, *) {
                     return self.scrollIndicators(.hidden)
                 } else {
                     return self
@@ -1846,7 +1846,7 @@ final class RedundantReturnTests: XCTestCase {
             }
 
             func bar() -> (some View) {
-                if #available(iOS 16.0, *) {
+                if #available(iOS 16, *) {
                     return self.scrollIndicators(.hidden)
                 } else {
                     return self

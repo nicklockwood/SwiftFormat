@@ -4014,7 +4014,7 @@ final class TrailingCommasTests: XCTestCase {
     func testNoTrailingCommaAddedToAvailableCheck() {
         let input = """
         if #available(
-            iOS 16.0,
+            iOS 16,
             *
         ) {}
         """
@@ -4025,7 +4025,7 @@ final class TrailingCommasTests: XCTestCase {
     func testNoTrailingCommaAddedToUnavailableCheck() {
         let input = """
         if #unavailable(
-            iOS 16.0,
+            iOS 16,
             *
         ) {}
         """
@@ -4073,8 +4073,8 @@ final class TrailingCommasTests: XCTestCase {
     func testNoTrailingCommaAddedToAvailableCheckWithMultiplePlatforms() {
         let input = """
         if #available(
-            iOS 16.0,
-            macOS 13.0,
+            iOS 16,
+            macOS 13,
             *
         ) {}
         """

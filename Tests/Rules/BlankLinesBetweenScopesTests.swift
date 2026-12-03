@@ -83,7 +83,7 @@ final class BlankLinesBetweenScopesTests: XCTestCase {
         let input = """
         protocol Foo {
         }
-        @available(iOS 8.0, OSX 10.10, *)
+        @available(iOS 8, OSX 10.10, *)
         class Bar {
         }
         """
@@ -91,7 +91,7 @@ final class BlankLinesBetweenScopesTests: XCTestCase {
         protocol Foo {
         }
 
-        @available(iOS 8.0, OSX 10.10, *)
+        @available(iOS 8, OSX 10.10, *)
         class Bar {
         }
         """

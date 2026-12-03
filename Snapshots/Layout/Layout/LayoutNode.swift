@@ -2494,7 +2494,7 @@ public final class LayoutNode: NSObject {
         if hasExpression("contentInset.right"), !_evaluating.contains("contentInset.right") {
             contentInset.right = try cgFloatValue(forSymbol: "contentInset.right")
         }
-        if #available(iOS 11.0, *) {
+        if #available(iOS 11, *) {
             #if swift(>=4.2)
                 typealias ContentInsetAdjustmentBehavior = UIScrollView.ContentInsetAdjustmentBehavior
             #else

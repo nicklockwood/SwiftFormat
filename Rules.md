@@ -7,6 +7,7 @@
 * [anyObjectProtocol](#anyObjectProtocol)
 * [applicationMain](#applicationMain)
 * [assertionFailures](#assertionFailures)
+* [availabilityConditions](#availabilityConditions)
 * [blankLineAfterImports](#blankLineAfterImports)
 * [blankLinesAroundMark](#blankLinesAroundMark)
 * [blankLinesAtEndOfScope](#blankLinesAtEndOfScope)
@@ -341,6 +342,26 @@ and `precondition(false, ...)` to `preconditionFailure(...)`.
 ```diff
 - precondition(false, "message")
 + preconditionFailure("message")
+```
+
+</details>
+<br/>
+
+## availabilityConditions
+
+Omit redundant zero minor versions in platform availability checks and attributes.
+
+<details>
+<summary>Examples</summary>
+
+```diff
+- if #available(iOS 26.0, macOS 26.1, *) {
++ if #available(iOS 26, macOS 26.1, *) {
+```
+
+```diff
+- @available(iOS, introduced: 18.0, deprecated: 26.0.1)
++ @available(iOS, introduced: 18, deprecated: 26.0.1)
 ```
 
 </details>

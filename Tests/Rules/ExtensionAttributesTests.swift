@@ -53,16 +53,16 @@ final class ExtensionAttributesTests: XCTestCase {
     func testHoistsAvailableAttribute() {
         let input = """
         extension Foo {
-            @available(iOS 17.0, *)
+            @available(iOS 17, *)
             func bar() {}
 
-            @available(iOS 17.0, *)
+            @available(iOS 17, *)
             var baz: Int { 0 }
         }
         """
 
         let output = """
-        @available(iOS 17.0, *)
+        @available(iOS 17, *)
         extension Foo {
             func bar() {}
 
@@ -76,16 +76,16 @@ final class ExtensionAttributesTests: XCTestCase {
     func testHoistsAvailableAttributeFromNestedTypes() {
         let input = """
         extension Foo {
-            @available(iOS 17.0, *)
+            @available(iOS 17, *)
             struct Bar {}
 
-            @available(iOS 17.0, *)
+            @available(iOS 17, *)
             enum Baz {}
         }
         """
 
         let output = """
-        @available(iOS 17.0, *)
+        @available(iOS 17, *)
         extension Foo {
             struct Bar {}
 
@@ -168,8 +168,8 @@ final class ExtensionAttributesTests: XCTestCase {
     func testDoesntHoistDifferentAvailableAttributes() {
         let input = """
         extension Foo {
-            @available(iOS 17.0, *) func bar() {}
-            @available(iOS 18.0, *) func baz() {}
+            @available(iOS 17, *) func bar() {}
+            @available(iOS 18, *) func baz() {}
         }
         """
 

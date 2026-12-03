@@ -20,7 +20,7 @@ private extension UICollectionViewLayout {
         {
             flowLayout.estimatedItemSize = flowLayout.itemSize
         }
-        if #available(iOS 10.0, *) {
+        if #available(iOS 10, *) {
             flowLayout.itemSize = UICollectionViewFlowLayout.automaticSize
         } else {
             flowLayout.itemSize = CGSize(width: UIView.noIntrinsicMetric, height: UIView.noIntrinsicMetric)
@@ -139,7 +139,7 @@ extension UICollectionView: LayoutBacked {
         case "reorderingCadence",
              "collectionViewLayout.sectionInsetReference":
             // Does nothing on iOS 10 and earlier
-            if #available(iOS 11.0, *) {
+            if #available(iOS 11, *) {
                 fallthrough
             }
         default:

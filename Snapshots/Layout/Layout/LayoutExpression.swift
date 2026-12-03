@@ -182,7 +182,7 @@ func stringToColorAsset(_ string: String) throws -> UIColor? {
         return color
     }
     let (name, bundle, traits) = try stringToAsset(string)
-    if #available(iOS 11.0, *) {
+    if #available(iOS 11, *) {
         if let color = UIColor(named: name, in: bundle, compatibleWith: traits) {
             _colorAssetCache[string] = color
             return color
@@ -1025,7 +1025,7 @@ struct LayoutExpression {
                     symbols: expression.symbols,
                     isConstant: expression.isConstant
                 )
-            } else if #available(iOS 11.0, *) {
+            } else if #available(iOS 11, *) {
                 guard let expression = LayoutExpression(stringExpression: colorExpression, for: node) else {
                     return nil
                 }

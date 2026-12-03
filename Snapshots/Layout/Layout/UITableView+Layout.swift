@@ -129,7 +129,7 @@ extension UITableView: LayoutBacked {
         switch name {
         case "separatorInsetReference":
             // Does nothing on iOS 10 and earlier
-            if #available(iOS 11.0, *) {
+            if #available(iOS 11, *) {
                 fallthrough
             }
         default:

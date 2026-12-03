@@ -132,11 +132,11 @@ final class SinglePropertyPerLineTests: XCTestCase {
 
     func testPreserveMultipleAttributes() {
         let input = """
-        @available(iOS 13.0, *) @objc private var a = 1, b = 2
+        @available(iOS 13, *) @objc private var a = 1, b = 2
         """
         let output = """
-        @available(iOS 13.0, *) @objc private var a = 1
-        @available(iOS 13.0, *) @objc private var b = 2
+        @available(iOS 13, *) @objc private var a = 1
+        @available(iOS 13, *) @objc private var b = 2
         """
         testFormatting(for: input, output, rule: .singlePropertyPerLine)
     }

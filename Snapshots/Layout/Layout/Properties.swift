@@ -278,7 +278,7 @@ extension NSObject {
             return false
         }
         guard responds(to: Selector(setter)) else {
-            if #available(iOS 11.0, *) {} else {
+            if #available(iOS 11, *) {} else {
                 switch key {
                 case "accessibilityAttributedLabel":
                     accessibilityLabel = (value as? NSAttributedString)?.string
@@ -477,7 +477,7 @@ extension NSObject {
                 break
             }
         case let nsValue as NSValue where String(cString: nsValue.objCType).hasPrefix("{NSDirectionalEdgeInsets="):
-            if #available(iOS 11.0, *) {
+            if #available(iOS 11, *) {
                 var insets = nsValue.directionalEdgeInsetsValue
                 switch key {
                 case "top":
@@ -607,7 +607,7 @@ extension NSObject {
                 throw SymbolError("Unknown property \(key) of UIOffset", for: key)
             }
         default:
-            if #available(iOS 11.0, *) {} else {
+            if #available(iOS 11, *) {} else {
                 switch key {
                 case "accessibilityAttributedLabel":
                     return accessibilityLabel.map(NSAttributedString.init(string:))
@@ -702,7 +702,7 @@ extension NSObject {
                     break
                 }
             case let nsValue as NSValue where String(cString: nsValue.objCType).hasPrefix("{NSDirectionalEdgeInsets="):
-                if #available(iOS 11.0, *) {
+                if #available(iOS 11, *) {
                     switch key {
                     case "top":
                         return nsValue.directionalEdgeInsetsValue.top

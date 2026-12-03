@@ -609,7 +609,7 @@ final class NoForceUnwrapInTestsTests: XCTestCase {
 
         struct TestCase {
             @Test
-            @available(iOS 14.0, *)
+            @available(iOS 14, *)
             func multipleAttributes() {
                 let result = myOptional!
             }
@@ -620,7 +620,7 @@ final class NoForceUnwrapInTestsTests: XCTestCase {
 
         struct TestCase {
             @Test
-            @available(iOS 14.0, *)
+            @available(iOS 14, *)
             func multipleAttributes() throws {
                 let result = try #require(myOptional)
             }

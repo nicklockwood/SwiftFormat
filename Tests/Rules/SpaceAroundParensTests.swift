@@ -190,10 +190,10 @@ final class SpaceAroundParensTests: XCTestCase {
 
     func testNoSpaceBetweenHashAvailableAndBrace() {
         let input = """
-        #available (iOS 9.0, *)
+        #available (iOS 9, *)
         """
         let output = """
-        #available(iOS 9.0, *)
+        #available(iOS 9, *)
         """
         testFormatting(for: input, output, rule: .spaceAroundParens)
     }

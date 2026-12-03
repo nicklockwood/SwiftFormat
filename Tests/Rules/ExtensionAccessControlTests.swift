@@ -136,11 +136,11 @@ final class ExtensionAccessControlTests: XCTestCase {
 
             /// Doc comment
             @discardableResult
-            @available(iOS 10.0, *)
+            @available(iOS 10, *)
             func baz() -> Int { 10 }
 
             @objc func quux() {}
-            @available(iOS 10.0, *) func quixotic() {}
+            @available(iOS 10, *) func quixotic() {}
         }
         """
 
@@ -151,11 +151,11 @@ final class ExtensionAccessControlTests: XCTestCase {
 
             /// Doc comment
             @discardableResult
-            @available(iOS 10.0, *)
+            @available(iOS 10, *)
             public func baz() -> Int { 10 }
 
             @objc public func quux() {}
-            @available(iOS 10.0, *) public func quixotic() {}
+            @available(iOS 10, *) public func quixotic() {}
         }
         """
 

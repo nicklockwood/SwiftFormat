@@ -122,22 +122,4 @@ extension Formatter {
         } while index != number.startIndex
         number = String(output)
     }
-
-    /// The ranges of the arguments of availability attributes and conditions, like `@available(...)`
-    func availabilityArgumentRanges() -> [ClosedRange<Int>] {
-        let availabilityKeywords: [Token] = [
-            .keyword("@available"), .keyword("@backDeployed"), .keyword("@_backDeploy"),
-            .keyword("@_originallyDefinedIn"), .keyword("@_spi_available"), .keyword("@_specialize"),
-            .keyword("#available"), .keyword("#unavailable"),
-        ]
-        var ranges = [ClosedRange<Int>]()
-        forEach(.startOfScope("(")) { i, _ in
-            guard let prevIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: i),
-                  availabilityKeywords.contains(tokens[prevIndex]),
-                  let endOfScope = endOfScope(at: i)
-            else { return }
-            ranges.append(i ... endOfScope)
-        }
-        return ranges
-    }
 }

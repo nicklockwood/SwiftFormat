@@ -32,7 +32,7 @@ public extension Path {
 public extension CGPath {
     private func enumerateElements(_ block: @convention(block) (CGPathElement) -> Void) {
         #if os(iOS)
-        if #available(iOS 11.0, *) {
+        if #available(iOS 11, *) {
             applyWithBlock { block($0.pointee) }
             return
         }

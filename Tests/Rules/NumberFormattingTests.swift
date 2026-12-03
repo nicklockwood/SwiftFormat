@@ -323,6 +323,16 @@ final class NumberFormattingTests: XCTestCase {
         testFormatting(for: input, rule: .numberFormatting)
     }
 
+    func testNoGroupingOnSelectedAvailabilityVersionLine() throws {
+        let input = """
+        if #available(
+            iOS 100000,
+            *
+        ) {}
+        """
+        XCTAssertEqual(try format(input, rules: [.numberFormatting], lineRange: 2 ... 2).output, input)
+    }
+
     func testGroupingInPropertyWrapperArguments() {
         let input = """
         @Clamped(0 ... 1000000) var value = 1

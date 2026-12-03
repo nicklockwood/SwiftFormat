@@ -1027,16 +1027,75 @@ final class CommandLineTests: XCTestCase {
     }
 
     func testWarnIfOptionsSpecifiedForDisabledRule() {
-        CLI.readLine = { nil }
+        var readCount = 0
+        CLI.readLine = {
+            readCount += 1
+            return readCount == 1 ? "let foo = bar\n" : nil
+        }
+        var warnings = [String]()
         CLI.print = { message, type in
             if type == .warning {
-                XCTAssertEqual(
-                    message,
-                    "warning: --header option has no effect when fileHeader rule is disabled"
-                )
+                warnings.append(message)
             }
         }
         XCTAssertEqual(CLI.run(in: projectDirectory.path, with: "stdin --lint --rules indent --header foo"), .ok)
+        XCTAssertEqual(warnings, ["warning: --header option has no effect when fileHeader rule is disabled"])
+    }
+
+    func testNoWarnIfOptionsSpecifiedForRuleEnabledInConfigFile() throws {
+        try withTmpFiles([
+            ".swiftformat": "--enable wrapClosureBodies",
+            "test.swift": "let foo = bar\n",
+        ]) { url in
+            var warnings = [String]()
+            CLI.print = { message, type in
+                if type == .warning {
+                    warnings.append(message)
+                }
+            }
+            let testDir = url.deletingLastPathComponent().path
+            XCTAssertEqual(CLI.run(in: testDir, with: "test.swift --lint --wrap-closure-bodies always --cache ignore"), .ok)
+            XCTAssertFalse(warnings.contains(where: { $0.contains("has no effect") }), "\(warnings)")
+        }
+    }
+
+    func testNoWarnIfOptionsSpecifiedForRuleEnabledInConfigFileWithStdinPath() throws {
+        try withTmpFiles([
+            ".swiftformat": "--enable wrapClosureBodies",
+            "test.swift": "let foo = bar\n",
+        ]) { url in
+            var readCount = 0
+            CLI.readLine = {
+                readCount += 1
+                return readCount == 1 ? "let foo = bar\n" : nil
+            }
+            var warnings = [String]()
+            CLI.print = { message, type in
+                if type == .warning {
+                    warnings.append(message)
+                }
+            }
+            let testDir = url.deletingLastPathComponent().path
+            XCTAssertEqual(CLI.run(in: testDir, with: "stdin --stdin-path \(url.path) --lint --wrap-closure-bodies always"), .ok)
+            XCTAssertFalse(warnings.contains(where: { $0.contains("has no effect") }), "\(warnings)")
+        }
+    }
+
+    func testWarnIfOptionsSpecifiedForRuleEnabledInConfigFileButDisabledOnCommandLine() throws {
+        try withTmpFiles([
+            ".swiftformat": "--enable wrapClosureBodies",
+            "test.swift": "let foo = bar\n",
+        ]) { url in
+            var warnings = [String]()
+            CLI.print = { message, type in
+                if type == .warning {
+                    warnings.append(message)
+                }
+            }
+            let testDir = url.deletingLastPathComponent().path
+            XCTAssertEqual(CLI.run(in: testDir, with: "test.swift --lint --disable wrapClosureBodies --wrap-closure-bodies always --cache ignore"), .ok)
+            XCTAssert(warnings.contains("warning: --wrap-closure-bodies option has no effect when wrapClosureBodies rule is disabled"), "\(warnings)")
+        }
     }
 
     func testWarnIfEnableUsedForDefaultRule() {

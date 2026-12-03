@@ -1128,18 +1128,30 @@ func warningsForArguments(_ args: [String: String], ignoreUnusedOptions: Bool = 
     if hasRedundantEnableOrDisable {
         warnings.append("You can use --rules rule1,rule2,etc to specify the exact list of enabled rules")
     }
-    if !ignoreUnusedOptions, let rules = try? rulesFor(args, lint: true) {
-        for arg in args.keys where formattingArguments.contains(arg) {
-            if !rules.contains(where: {
-                guard let rule = FormatRules.byName[$0] else {
-                    return false
-                }
-                return rule.options.contains(arg) || rule.sharedOptions.contains(arg)
-            }), let expected = FormatRules.all.first(where: {
-                $0.options.contains(arg)
-            })?.name {
-                warnings.append("--\(arg) option has no effect when \(expected) rule is disabled")
+    if !ignoreUnusedOptions {
+        warnings += unusedOptionWarnings(for: args)
+    }
+    return warnings
+}
+
+/// Get warnings for options that have no effect because the rules that use them are disabled.
+/// A rule counts as enabled if `args` enables it (including `--lint-only` rules) or if it is in
+/// `enabledRules`, so rules enabled by a config file can be passed in.
+func unusedOptionWarnings(for args: [String: String], enabledRules: Set<String> = []) -> [String] {
+    guard let rules = try? rulesFor(args, lint: true).union(enabledRules) else {
+        return []
+    }
+    var warnings = [String]()
+    for arg in args.keys where formattingArguments.contains(arg) {
+        if !rules.contains(where: {
+            guard let rule = FormatRules.byName[$0] else {
+                return false
             }
+            return rule.options.contains(arg) || rule.sharedOptions.contains(arg)
+        }), let expected = FormatRules.all.first(where: {
+            $0.options.contains(arg)
+        })?.name {
+            warnings.append("--\(arg) option has no effect when \(expected) rule is disabled")
         }
     }
     return warnings

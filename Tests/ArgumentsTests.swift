@@ -1309,6 +1309,23 @@ final class ArgumentsTests: XCTestCase {
         XCTAssertEqual(warningsForArguments(arguments, ignoreUnusedOptions: true), [])
     }
 
+    func testUnknownEnabledRuleDoesntSuppressUnusedOptionWarning() {
+        let warnings = unusedOptionWarnings(for: [
+            "disable": "sortImports",
+            "import-grouping": "testable-bottom",
+        ], enabledRules: ["notARule"])
+        XCTAssertEqual(warnings.count, 1)
+        XCTAssert((warnings.first ?? "").contains("option has no effect"))
+    }
+
+    func testNoUnusedOptionWarningsForInvalidRules() {
+        let warnings = unusedOptionWarnings(for: [
+            "rules": "notARule",
+            "import-grouping": "testable-bottom",
+        ])
+        XCTAssertEqual(warnings, [])
+    }
+
     // MARK: header creation date filters
 
     private func date(_ isoDate: String) -> Date {

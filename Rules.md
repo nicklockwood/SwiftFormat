@@ -2269,46 +2269,11 @@ Option | Description
 
 ## onChangeParameters
 
-Prefer the SwiftUI `onChange(of:)` closure with no parameters when the old value is unused.
-The new value is only replaced with the observed value when that value is an immutable
-`let` property of the enclosing type, declared in the same file.
+Prefer the SwiftUI `onChange(of:)` closure with no parameters
+when neither the old value nor the new value is used.
 
 <details>
 <summary>Examples</summary>
-
-```diff
-  struct StatusView: View {
-    let isOnline: Bool
-
-    var body: some View {
-      StatusBadge(isOnline: isOnline)
--       .onChange(of: isOnline) { _, newValue in
--         service.update(isOnline: newValue)
-+       .onChange(of: isOnline) {
-+         service.update(isOnline: isOnline)
-        }
-    }
-  }
-```
-
-The closure is preserved when the observed value is mutable state, like a `@State`
-property. The new value is a snapshot, but the property is read again when the closure
-runs, and may have been modified since SwiftUI observed the change:
-
-```swift
-struct SettingsView: View {
-  @State private var isOn = false
-
-  var body: some View {
-    Toggle("Notifications", isOn: $isOn)
-      .onAppear { isOn = true }
-      // With `initial: true`, `newValue` is `false` in the first call but `isOn` is `true`
-      .onChange(of: isOn, initial: true) { _, newValue in
-        service.update(isEnabled: newValue)
-      }
-  }
-}
-```
 
 ```diff
   ScrollView { content }
@@ -2316,6 +2281,15 @@ struct SettingsView: View {
 +   .onChange(of: store.items) {
       scrollToBottom()
     }
+```
+
+The closure is preserved when it uses the old value or the new value:
+
+```swift
+Toggle("Notifications", isOn: $isOn)
+  .onChange(of: isOn) { _, newValue in
+    service.update(isEnabled: newValue)
+  }
 ```
 
 </details>

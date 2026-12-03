@@ -493,9 +493,13 @@ func processArguments(_ args: [String], environment: [String: String] = [:], in 
         let printTokens = args["output-tokens"] != nil
 
         // Warnings
-        for warning in warningsForArguments(args) {
+        for warning in warningsForArguments(args, ignoreUnusedOptions: true) {
             print("warning: \(warning)", as: .warning)
         }
+
+        // A config file may enable rules, so options that have no effect are only
+        // reported once the config for each file has been applied
+        let commandLineOptions = args
 
         // add args to environment
         let environment = environment.merging(args) { lhs, _ in lhs }
@@ -884,6 +888,12 @@ func processArguments(_ args: [String], environment: [String: String] = [:], in 
                         options.formatOptions?.fileInfo = fileInfo
                         try options.addFilterArguments(path: stdinURL.path, source: input, logger: logger)
                     }
+                    for warning in unusedOptionWarnings(
+                        for: commandLineOptions,
+                        enabledRules: options.rules ?? defaultRules
+                    ) {
+                        print("warning: \(warning)", as: .warning)
+                    }
                     let outputTokens = try applyRules(
                         input, options: options, lineRange: lineRange,
                         verbose: verbose, lint: lint, reporter: reporter, logger: logger
@@ -973,6 +983,7 @@ func processArguments(_ args: [String], environment: [String: String] = [:], in 
                                                   andWriteToOutput: outputURL,
                                                   options: options,
                                                   overrides: overrides,
+                                                  commandLineOptions: commandLineOptions,
                                                   lineRange: lineRange,
                                                   verbose: verbose,
                                                   maxConcurrentFiles: maxConcurrentFiles,
@@ -1377,6 +1388,7 @@ func processInput(_ inputURLs: [URL],
                   andWriteToOutput outputURL: URL?,
                   options: Options,
                   overrides: [String: String],
+                  commandLineOptions: [String: String] = [:],
                   lineRange: ClosedRange<Int>?,
                   verbose: Bool,
                   maxConcurrentFiles: Int? = nil,
@@ -1519,7 +1531,8 @@ func processInput(_ inputURLs: [URL],
     var showedConfigurationWarnings = false
     func showConfigurationWarnings(_ options: Options) {
         let arguments = argumentsFor(options, excludingDefaults: true)
-        let warnings = warningsForArguments(arguments, ignoreUnusedOptions: true)
+        let warnings = warningsForArguments(arguments, ignoreUnusedOptions: true) +
+            unusedOptionWarnings(for: commandLineOptions, enabledRules: options.rules ?? defaultRules)
         for warning in warnings where !shownWarnings.contains(warning) {
             shownWarnings.insert(warning)
             print("warning: \(warning)", as: .warning)

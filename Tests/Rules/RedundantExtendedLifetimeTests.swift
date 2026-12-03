@@ -10,6 +10,296 @@ import XCTest
 @testable import SwiftFormat
 
 final class RedundantExtendedLifetimeTests: XCTestCase {
+    func testRemovesInlineDeferredLifetimeAtStartOfTest() {
+        let input = """
+        import Testing
+
+        struct MyFeatureTests {
+            @Test
+            func initialLoad() async {
+                let store = makeStore()
+                defer { withExtendedLifetime(store) {} }
+
+                #expect(store.state.isReady)
+                await waitForInitialRequests()
+            }
+        }
+        """
+        let output = """
+        import Testing
+
+        struct MyFeatureTests {
+            @Test
+            func initialLoad() async {
+                let store = makeStore()
+
+                #expect(store.state.isReady)
+                await waitForInitialRequests()
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .redundantExtendedLifetime)
+    }
+
+    func testRemovesMultilineDeferredLifetimeInNestedScope() {
+        let input = """
+        import XCTest
+
+        final class MyFeatureTests: XCTestCase {
+            func testFeature() {
+                if condition {
+                    let observer = Observer()
+                    defer {
+                        withExtendedLifetime(observer) {}
+                    }
+                    observer.start()
+                }
+            }
+        }
+        """
+        let output = """
+        import XCTest
+
+        final class MyFeatureTests: XCTestCase {
+            func testFeature() {
+                if condition {
+                    let observer = Observer()
+                    observer.start()
+                }
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .redundantExtendedLifetime)
+    }
+
+    func testKeepsDeferredClosureBodyDeferred() {
+        let input = """
+        import Testing
+
+        struct MyFeatureTests {
+            @Test
+            func feature() {
+                let observer = Observer()
+                defer {
+                    withExtendedLifetime(observer) { subject in
+                        subject.stop()
+                    }
+                }
+                observer.start()
+            }
+        }
+        """
+        let output = """
+        import Testing
+
+        struct MyFeatureTests {
+            @Test
+            func feature() {
+                let observer = Observer()
+                defer {
+                    observer.stop()
+                }
+                observer.start()
+            }
+        }
+        """
+        testFormatting(for: input, [output], rules: [.redundantExtendedLifetime, .indent])
+    }
+
+    func testKeepsInlineDeferredClosureBodyDeferred() {
+        let input = """
+        import Testing
+
+        struct MyFeatureTests {
+            @Test
+            func feature() {
+                let observer = Observer()
+                defer { withExtendedLifetime(observer) { $0.stop() } }
+                observer.start()
+            }
+        }
+        """
+        let output = """
+        import Testing
+
+        struct MyFeatureTests {
+            @Test
+            func feature() {
+                let observer = Observer()
+                defer { observer.stop() }
+                observer.start()
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .redundantExtendedLifetime)
+    }
+
+    func testRemovesDeferredDiscardWithoutRemovingOtherStatements() {
+        let input = """
+        import Testing
+
+        struct MyFeatureTests {
+            @Test
+            func feature() {
+                let observer = Observer()
+                defer {
+                    _ = observer
+                    cleanup()
+                }
+                observer.start()
+            }
+        }
+        """
+        let output = """
+        import Testing
+
+        struct MyFeatureTests {
+            @Test
+            func feature() {
+                let observer = Observer()
+                defer {
+                    cleanup()
+                }
+                observer.start()
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .redundantExtendedLifetime)
+    }
+
+    func testPreservesDeferredLifetimeForOuterScopeVariable() {
+        let input = """
+        import Testing
+
+        struct MyFeatureTests {
+            @Test
+            func feature() {
+                let observer = Observer()
+                observer.start()
+                if condition {
+                    defer { withExtendedLifetime(observer) {} }
+                }
+            }
+        }
+        """
+        testFormatting(for: input, rule: .redundantExtendedLifetime)
+    }
+
+    func testPreservesDeferredLifetimeWhenOtherwiseUnused() {
+        let input = """
+        import Testing
+
+        struct MyFeatureTests {
+            @Test
+            func feature() {
+                let observer = Observer()
+                defer { withExtendedLifetime(observer) {} }
+            }
+        }
+        """
+        testFormatting(for: input, rule: .redundantExtendedLifetime)
+    }
+
+    func testPreservesInlineDeferredLifetimeWithOtherStatements() {
+        let input = """
+        import Testing
+
+        struct MyFeatureTests {
+            @Test
+            func feature() {
+                let observer = Observer()
+                defer { withExtendedLifetime(observer) {}; cleanup() }
+                observer.start()
+            }
+        }
+        """
+        testFormatting(for: input, rule: .redundantExtendedLifetime)
+    }
+
+    func testPreservesCommentInInlineDefer() {
+        let input = """
+        import Testing
+
+        struct MyFeatureTests {
+            @Test
+            func feature() {
+                let observer = Observer()
+                defer { /* cleanup */ withExtendedLifetime(observer) {} }
+                observer.start()
+            }
+        }
+        """
+        testFormatting(for: input, rule: .redundantExtendedLifetime)
+    }
+
+    func testPreservesCommentInsideDeferredLifetimeClosure() {
+        let input = """
+        import Testing
+
+        struct MyFeatureTests {
+            @Test
+            func feature() {
+                let observer = Observer()
+                defer {
+                    withExtendedLifetime(observer) {
+                        // Keep this explanation.
+                    }
+                }
+                observer.start()
+            }
+        }
+        """
+        testFormatting(for: input, rule: .redundantExtendedLifetime)
+    }
+
+    func testPreservesClosingDeferBraceAndTrailingComment() {
+        let input = """
+        import Testing
+
+        struct MyFeatureTests {
+            @Test
+            func feature() {
+                let observer = Observer()
+                defer {
+                    withExtendedLifetime(observer) {} } // cleanup
+                observer.start()
+            }
+        }
+        """
+        let allRulesOutput = """
+        import Testing
+
+        struct MyFeatureTests {
+            @Test
+            func feature() {
+                let observer = Observer()
+                defer {} // cleanup
+                observer.start()
+            }
+        }
+        """
+        testFormatting(for: input, [input, allRulesOutput], rules: [.redundantExtendedLifetime])
+    }
+
+    func testPreservesUnusedLocalShadowInDefer() {
+        let input = """
+        import Testing
+
+        struct MyFeatureTests {
+            @Test
+            func feature() {
+                let observer = Observer()
+                observer.start()
+                defer {
+                    let observer = Observer()
+                    withExtendedLifetime(observer) {}
+                }
+            }
+        }
+        """
+        testFormatting(for: input, rule: .redundantExtendedLifetime)
+    }
+
     func testRemovesEmptyCallInSwiftTestingTestCase() {
         let input = """
         import Testing

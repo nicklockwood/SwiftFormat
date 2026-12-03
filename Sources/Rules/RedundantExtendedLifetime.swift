@@ -33,6 +33,7 @@ public extension FormatRule {
               @Test
               func myFeature() {
                   let observer = Observer()
+        -         defer { withExtendedLifetime(observer) {} }
                   observer.start()
                   #expect(observer.isRunning)
         -         withExtendedLifetime(observer) {}
@@ -74,8 +75,8 @@ extension Formatter {
     /// Parses the `withExtendedLifetime(value) { ... }` statement at the given index, if there is one
     func parseExtendedLifetimeCall(at index: Int) -> ExtendedLifetimeStatement? {
         guard tokens[index] == .identifier("withExtendedLifetime"),
-              // The statement is removed line by line, so it has to start its own line
-              startOfLine(at: index, excludingIndent: true) == index,
+              // An inline statement can also be removed with its enclosing defer
+              startOfLine(at: index, excludingIndent: true) == index || deferredScope(at: index) != nil,
               // The result of the call has to be unused, so the call can't be part of a larger expression
               isStartOfStatement(at: index),
               // A single variable argument, like `withExtendedLifetime(observer)`
@@ -110,8 +111,7 @@ extension Formatter {
     /// Parses the `_ = value` statement at the given index, if there is one
     func parseDiscardedValueStatement(at index: Int) -> ExtendedLifetimeStatement? {
         guard tokens[index] == .identifier("_"),
-              // The statement is removed line by line, so it has to start its own line
-              startOfLine(at: index, excludingIndent: true) == index,
+              startOfLine(at: index, excludingIndent: true) == index || deferredScope(at: index) != nil,
               isStartOfStatement(at: index),
               let equalsIndex = self.index(of: .nonSpaceOrCommentOrLinebreak, after: index),
               tokens[equalsIndex] == .operator("=", .infix),
@@ -203,11 +203,30 @@ extension Formatter {
 
     /// Whether the given lifetime extension statement has no effect, so can be removed
     func isRedundantExtendedLifetimeStatement(_ statement: ExtendedLifetimeStatement, in testCaseBodyRange: ClosedRange<Int>) -> Bool {
-        // The statement only has no effect if the variable is declared in the same scope as the statement
-        guard let scopeIndex = startOfScope(at: statement.range.lowerBound),
-              let declarationIndex = indexOfLocalDeclaration(of: statement.identifier, in: scopeIndex ... statement.range.lowerBound),
+        let deferred = deferredScope(at: statement.range.lowerBound)
+        // A deferred statement normally executes at the end of the scope containing the defer,
+        // unless its variable is declared in the defer itself.
+        let localDeclaration = deferred.flatMap {
+            indexOfLocalDeclaration(of: statement.identifier, in: $0.start ... statement.range.lowerBound)
+        }
+        let statementIndex = localDeclaration == nil ? (deferred?.keyword ?? statement.range.lowerBound) : statement.range.lowerBound
+        guard let scopeIndex = startOfScope(at: statementIndex),
+              let declarationIndex = indexOfLocalDeclaration(of: statement.identifier, in: scopeIndex ... statementIndex),
               startOfScope(at: declarationIndex) == scopeIndex
         else { return false }
+
+        if deferred != nil, tokens[statement.range].contains(where: \.isComment) {
+            return false
+        }
+
+        // Inline empty statements can only be removed along with the entire defer.
+        if statement.closureBodyRange == nil,
+           removableDeferRange(containing: statement) == nil,
+           startOfLine(at: statement.range.lowerBound, excludingIndent: true) != statement.range.lowerBound ||
+           index(of: .nonSpaceOrComment, in: (statement.range.upperBound + 1) ..< endOfLine(at: statement.range.upperBound)) != nil
+        {
+            return false
+        }
 
         // References to the closure's own argument become references to the variable
         if !statement.closureArgumentReferences.isEmpty {
@@ -217,7 +236,8 @@ extension Formatter {
         // If the variable isn't referenced anywhere else, the statement is suppressing an
         // "initialization of immutable value was never used" warning. Only the references
         // that survive the removal count, so not the ones in the statement itself.
-        return indicesOfReferences(to: statement.identifier, in: testCaseBodyRange).contains(where: { index in
+        let referenceRange = localDeclaration.flatMap { _ in deferred.map { $0.start ... $0.end } } ?? testCaseBodyRange
+        return indicesOfReferences(to: statement.identifier, in: referenceRange).contains(where: { index in
             (!statement.range.contains(index) || statement.closureBodyRange?.contains(index) == true)
                 && isReadReference(at: index)
         })
@@ -233,9 +253,34 @@ extension Formatter {
         if let closureBodyRange = statement.closureBodyRange {
             // The `indent` rule updates the indentation of the hoisted body.
             replaceTokens(in: statement.range, with: Array(tokens[closureBodyRange]))
+        } else if let deferRange = removableDeferRange(containing: statement) {
+            removeTokens(in: startOfLinesToRemove(at: deferRange.lowerBound) ... endOfLine(at: deferRange.upperBound))
         } else {
             removeTokens(in: startOfLinesToRemove(at: statement.range.lowerBound) ... endOfLine(at: statement.range.upperBound))
         }
+    }
+
+    /// The immediately enclosing defer, if the statement is directly in its body
+    func deferredScope(at index: Int) -> (keyword: Int, start: Int, end: Int)? {
+        guard let start = startOfScope(at: index),
+              tokens[start] == .startOfScope("{"),
+              let keyword = self.index(of: .nonSpaceOrCommentOrLinebreak, before: start),
+              tokens[keyword] == .keyword("defer"),
+              let end = endOfScope(at: start)
+        else { return nil }
+        return (keyword, start, end)
+    }
+
+    /// An otherwise empty defer can be removed with its lifetime statement.
+    func removableDeferRange(containing statement: ExtendedLifetimeStatement) -> ClosedRange<Int>? {
+        guard let deferred = deferredScope(at: statement.range.lowerBound),
+              startOfLine(at: deferred.keyword, excludingIndent: true) == deferred.keyword,
+              index(of: .nonSpaceOrCommentOrLinebreak, after: deferred.start) == statement.range.lowerBound,
+              index(of: .nonSpaceOrCommentOrLinebreak, after: statement.range.upperBound) == deferred.end,
+              !tokens[deferred.keyword ... deferred.end].contains(where: \.isComment),
+              index(of: .nonSpace, in: (deferred.end + 1) ..< endOfLine(at: deferred.end)) == nil
+        else { return nil }
+        return deferred.keyword ... deferred.end
     }
 
     /// The start of the line range to remove when removing the statement at the given index,

@@ -127,6 +127,7 @@
 
 * [acronyms](#acronyms)
 * [alignAssignments](#alignAssignments)
+* [backgroundOverlayContent](#backgroundOverlayContent)
 * [blankLineAfterSwitchCase](#blankLineAfterSwitchCase)
 * [blankLinesAfterGuardStatements](#blankLinesAfterGuardStatements)
 * [blankLinesAroundMultilineStatements](#blankLinesAroundMultilineStatements)
@@ -363,6 +364,40 @@ Omit redundant zero minor versions in platform availability checks and attribute
 ```diff
 - @available(iOS, introduced: 18.0, deprecated: 26.0.1)
 + @available(iOS, introduced: 18, deprecated: 26.0.1)
+```
+
+</details>
+<br/>
+
+## backgroundOverlayContent
+
+Prefer the SwiftUI `background(alignment:content:)` and `overlay(alignment:content:)`
+modifiers over the deprecated `background(_:alignment:)` and `overlay(_:alignment:)` modifiers.
+
+<details>
+<summary>Examples</summary>
+
+```diff
+  Text("Saved")
+    .padding()
+-   .background(RoundedRectangle(cornerRadius: 8).fill(.yellow))
++   .background { RoundedRectangle(cornerRadius: 8).fill(.yellow) }
+```
+
+```diff
+  Slider(value: $value)
+-   .overlay(handle, alignment: .leading)
++   .overlay(alignment: .leading) { handle }
+```
+
+A `Color`, gradient, material or other `ShapeStyle` is preserved, since
+`background(_:ignoresSafeAreaEdges:)` extends into the safe area and the
+`content` closure doesn't. Values whose type can't be determined are also preserved:
+
+```swift
+Text("Saved")
+  .background(Color.yellow)
+  .overlay(selectionIndicator)
 ```
 
 </details>

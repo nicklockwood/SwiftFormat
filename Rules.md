@@ -386,18 +386,20 @@ modifiers over the deprecated `background(_:alignment:)` and `overlay(_:alignmen
 
 ```diff
   Slider(value: $value)
--   .overlay(handle, alignment: .leading)
-+   .overlay(alignment: .leading) { handle }
+-   .overlay(Circle().fill(.white), alignment: .leading)
++   .overlay(alignment: .leading) { Circle().fill(.white) }
 ```
 
 A `Color`, gradient, material or other `ShapeStyle` is preserved, since
 `background(_:ignoresSafeAreaEdges:)` extends into the safe area and the
-`content` closure doesn't. Values whose type can't be determined are also preserved:
+`content` closure doesn't. Values whose type can't be determined are also preserved,
+and so are plain references like `handle` passed with an `alignment`:
 
 ```swift
 Text("Saved")
   .background(Color.yellow)
   .overlay(selectionIndicator)
+  .overlay(handle, alignment: .leading)
 ```
 
 Calls that fit on one line stay on one line. To wrap their content onto

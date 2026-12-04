@@ -12,9 +12,9 @@ jobs:
       - name: Set Version Number
         run: echo "Using version number $GITHUB_REF_NAME" && sed -i '' "s/let swiftFormatVersion = \"[^\"]*\"/let swiftFormatVersion = \"$GITHUB_REF_NAME\"/" Sources/SwiftFormat.swift
       - name: Build macOS binary (arm64)
-        run: swift build -c release --arch arm64 -Xswiftc -Osize
+        run: swift build -c release --arch arm64 -Xswiftc -O
       - name: Build macOS binary (x86_64)
-        run: swift build -c release --arch x86_64 -Xswiftc -Osize
+        run: swift build -c release --arch x86_64 -Xswiftc -O
       - name: Create universal binary
         run: |
           mkdir -p .build/apple/Products/Release

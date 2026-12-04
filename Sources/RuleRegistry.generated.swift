@@ -16,6 +16,7 @@ let ruleRegistry: [String: FormatRule] = [
     "applicationMain": .applicationMain,
     "assertionFailures": .assertionFailures,
     "availabilityConditions": .availabilityConditions,
+    "backgroundOverlayContent": .backgroundOverlayContent,
     "blankLineAfterImports": .blankLineAfterImports,
     "blankLineAfterSwitchCase": .blankLineAfterSwitchCase,
     "blankLinesAfterGuardStatements": .blankLinesAfterGuardStatements,

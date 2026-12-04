@@ -400,6 +400,19 @@ Text("Saved")
   .overlay(selectionIndicator)
 ```
 
+Calls that fit on one line stay on one line. To wrap their content onto
+its own line, also enable `wrapClosureBodies` with
+`--wrap-closure-bodies background,overlay`:
+
+```diff
+  Text("Saved")
+    .padding()
+-   .background(RoundedRectangle(cornerRadius: 8).fill(.yellow))
++   .background {
++     RoundedRectangle(cornerRadius: 8).fill(.yellow)
++   }
+```
+
 </details>
 <br/>
 

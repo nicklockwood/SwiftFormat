@@ -2316,27 +2316,11 @@ Option | Description
 
 ## onChangeParameters
 
-Prefer the SwiftUI `onChange(of:)` closure with no parameters when the old value is unused.
-The new value is only replaced with the observed value when that value is a stored
-property of the enclosing type, declared in the same file.
+Prefer the SwiftUI `onChange(of:)` closure with no parameters
+when neither the old value nor the new value is used.
 
 <details>
 <summary>Examples</summary>
-
-```diff
-  struct SettingsView: View {
-    @State private var isOn = false
-
-    var body: some View {
-      Toggle("Notifications", isOn: $isOn)
--       .onChange(of: isOn) { _, newValue in
--         service.update(isEnabled: newValue)
-+       .onChange(of: isOn) {
-+         service.update(isEnabled: isOn)
-        }
-    }
-  }
-```
 
 ```diff
   ScrollView { content }
@@ -2344,6 +2328,15 @@ property of the enclosing type, declared in the same file.
 +   .onChange(of: store.items) {
       scrollToBottom()
     }
+```
+
+The closure is preserved when it uses the old value or the new value:
+
+```swift
+Toggle("Notifications", isOn: $isOn)
+  .onChange(of: isOn) { _, newValue in
+    service.update(isEnabled: newValue)
+  }
 ```
 
 </details>

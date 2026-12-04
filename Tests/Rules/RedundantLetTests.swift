@@ -144,7 +144,7 @@ final class RedundantLetTests: XCTestCase {
             }
         )
         """
-        testFormatting(for: input, rule: .redundantLet)
+        testFormatting(for: input, rule: .redundantLet, exclude: [.backgroundOverlayContent])
     }
 
     func testNoRemoveLetInIfStatementInViewBuilder() {

@@ -1,0 +1,237 @@
+//
+//  BackgroundOverlayContent.swift
+//  SwiftFormat
+//
+//  Created by Miguel Jimenez on 2026-12-04.
+//  Copyright © 2024 Nick Lockwood. All rights reserved.
+//
+
+import Foundation
+
+public extension FormatRule {
+    /// Prefer the `background(alignment:content:)` and `overlay(alignment:content:)` modifiers
+    /// over the deprecated `background(_:alignment:)` and `overlay(_:alignment:)` modifiers
+    static let backgroundOverlayContent = FormatRule(
+        help: """
+        Prefer the SwiftUI `background(alignment:content:)` and `overlay(alignment:content:)`
+        modifiers over the deprecated `background(_:alignment:)` and `overlay(_:alignment:)` modifiers.
+        """,
+        disabledByDefault: true,
+        sharedOptions: ["linebreaks", "indent"]
+    ) { formatter in
+        formatter.forEachToken(where: { $0 == .identifier("background") || $0 == .identifier("overlay") }) { nameIndex, _ in
+            guard let modifier = formatter.parseDeprecatedBackgroundOrOverlay(at: nameIndex) else { return }
+            formatter.convertToContentClosure(modifier)
+        }
+    } examples: {
+        """
+        ```diff
+          Text("Saved")
+            .padding()
+        -   .background(RoundedRectangle(cornerRadius: 8).fill(.yellow))
+        +   .background { RoundedRectangle(cornerRadius: 8).fill(.yellow) }
+        ```
+
+        ```diff
+          Slider(value: $value)
+        -   .overlay(handle, alignment: .leading)
+        +   .overlay(alignment: .leading) { handle }
+        ```
+
+        A `Color`, gradient, material or other `ShapeStyle` is preserved, since
+        `background(_:ignoresSafeAreaEdges:)` extends into the safe area and the
+        `content` closure doesn't. Values whose type can't be determined are also preserved:
+
+        ```swift
+        Text("Saved")
+          .background(Color.yellow)
+          .overlay(selectionIndicator)
+        ```
+        """
+    }
+}
+
+extension Formatter {
+    /// A call to the deprecated SwiftUI `background(_:alignment:)` or `overlay(_:alignment:)` modifier
+    struct DeprecatedBackgroundOrOverlay {
+        /// The index of the `(` token of the modifier's arguments
+        let startOfArguments: Int
+        /// The index of the `)` token of the modifier's arguments
+        let endOfArguments: Int
+        /// The range of the view argument
+        let contentRange: ClosedRange<Int>
+        /// The range of the value of the `alignment` argument, if present
+        let alignmentRange: ClosedRange<Int>?
+    }
+
+    /// SwiftUI types that are views but not shape styles. A view built from one of these
+    /// can only be passed to the `View` overload of `background(_:)` or `overlay(_:)`.
+    static let swiftUIViewTypesThatArentShapeStyles: Set<String> = [
+        "AnyView", "Button", "Canvas", "Capsule", "Circle", "ContainerRelativeShape", "Divider",
+        "Ellipse", "EmptyView", "ForEach", "GeometryReader", "Grid", "Group", "HStack", "Image",
+        "Label", "LazyHGrid", "LazyHStack", "LazyVGrid", "LazyVStack", "Path", "ProgressView",
+        "Rectangle", "RoundedRectangle", "ScrollView", "Spacer", "Text", "TimelineView",
+        "UnevenRoundedRectangle", "VStack", "ViewThatFits", "ZStack",
+    ]
+
+    /// Parses a call to the deprecated `background(_:alignment:)` or `overlay(_:alignment:)` modifier
+    /// at the given `background` or `overlay` identifier, if it can be converted to the
+    /// `content` closure form without changing behavior.
+    func parseDeprecatedBackgroundOrOverlay(at nameIndex: Int) -> DeprecatedBackgroundOrOverlay? {
+        // The modifier must be called on a receiver, e.g. `content.background(...)`,
+        // which excludes implicit members like `case .overlay(let style)`
+        guard let dotIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: nameIndex),
+              tokens[dotIndex].isOperator("."),
+              let receiverIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: dotIndex),
+              tokens[receiverIndex].isIdentifier
+              || [.endOfScope(")"), .endOfScope("]"), .endOfScope("}")].contains(tokens[receiverIndex]),
+              // `Style.overlay(...)` is a static member, not a view modifier
+              !(tokens[receiverIndex].isIdentifier && tokens[receiverIndex].string.first?.isUppercase == true),
+              let startOfArguments = index(of: .nonSpaceOrCommentOrLinebreak, after: nameIndex),
+              startOfArguments == nameIndex + 1,
+              tokens[startOfArguments] == .startOfScope("("),
+              let endOfArguments = endOfScope(at: startOfArguments)
+        else { return nil }
+
+        // A call that already has a trailing closure isn't the deprecated modifier,
+        // and a trailing closure would change how a conditional statement is parsed.
+        guard next(.nonSpaceOrComment, after: endOfArguments) != .startOfScope("{"),
+              !isConditionalStatement(at: nameIndex)
+        else { return nil }
+
+        let arguments = parseFunctionCallArguments(startOfScope: startOfArguments, includeTrailingClosures: false)
+        guard let content = arguments.first, content.label == nil,
+              canMoveIntoContentClosure(content.valueRange),
+              !tokens[(content.valueRange.upperBound + 1) ..< endOfArguments].contains(where: \.isComment)
+        else { return nil }
+
+        switch arguments.count {
+        case 1:
+            // `background(_:)` and `overlay(_:)` also have a `ShapeStyle` overload which
+            // is preferred over the `View` overload, and which extends into the safe area.
+            // Only convert values that are definitely views and not shape styles.
+            guard isViewThatIsntShapeStyle(in: content.valueRange) else { return nil }
+            return DeprecatedBackgroundOrOverlay(
+                startOfArguments: startOfArguments,
+                endOfArguments: endOfArguments,
+                contentRange: content.valueRange,
+                alignmentRange: nil
+            )
+
+        case 2:
+            // The `ShapeStyle` overloads have no `alignment` parameter,
+            // so this is always the `View` overload.
+            let alignment = arguments[1]
+            guard alignment.label == "alignment" else { return nil }
+            return DeprecatedBackgroundOrOverlay(
+                startOfArguments: startOfArguments,
+                endOfArguments: endOfArguments,
+                contentRange: content.valueRange,
+                alignmentRange: alignment.valueRange
+            )
+
+        default:
+            return nil
+        }
+    }
+
+    /// Whether the expression in the given range means the same thing inside a
+    /// non-throwing, synchronous closure with no parameters.
+    func canMoveIntoContentClosure(_ range: ClosedRange<Int>) -> Bool {
+        var index = range.lowerBound
+        while index <= range.upperBound {
+            let token = tokens[index]
+            if token == .startOfScope("{") {
+                // Nested closures have their own anonymous arguments and effects
+                guard let endOfScope = endOfScope(at: index) else { return false }
+                index = endOfScope
+            } else if token.isIdentifier, token.string.hasPrefix("$"),
+                      token.string.dropFirst().allSatisfy(\.isNumber)
+            {
+                // `$0` would refer to an argument of the new closure
+                return false
+            } else if [.keyword("try"), .keyword("await")].contains(token) {
+                // The `content` closure can't throw and isn't async
+                return false
+            }
+            index += 1
+        }
+        return true
+    }
+
+    /// Whether the expression in the given range is a SwiftUI view that isn't also a shape style:
+    /// an initializer of a type in `swiftUIViewTypesThatArentShapeStyles`, optionally followed
+    /// by a chain of modifiers, like `RoundedRectangle(cornerRadius: 8).stroke(.gray)`.
+    func isViewThatIsntShapeStyle(in range: ClosedRange<Int>) -> Bool {
+        guard let rootIndex = index(of: .nonSpaceOrCommentOrLinebreak, in: range.lowerBound ..< range.upperBound + 1),
+              tokens[rootIndex].isIdentifier,
+              Self.swiftUIViewTypesThatArentShapeStyles.contains(tokens[rootIndex].string),
+              let initializerIndex = index(of: .nonSpaceOrComment, after: rootIndex),
+              tokens[initializerIndex] == .startOfScope("(") || tokens[initializerIndex] == .startOfScope("{"),
+              initializerIndex == rootIndex + 1 || tokens[initializerIndex] == .startOfScope("{")
+        else { return false }
+
+        // Everything after the initializer must be calls, trailing closures and member accesses.
+        // Any operator, like `??`, `?:` or `+`, means the expression could be some other type.
+        var index = initializerIndex
+        while index <= range.upperBound {
+            let token = tokens[index]
+            if token == .startOfScope("(") || token == .startOfScope("{") || token == .startOfScope("[") {
+                guard let endOfScope = endOfScope(at: index) else { return false }
+                index = endOfScope
+            } else if token.isOperator(".") {
+                guard let memberIndex = self.index(of: .nonSpaceOrCommentOrLinebreak, after: index),
+                      tokens[memberIndex].isIdentifier
+                else { return false }
+                index = memberIndex
+            } else if !token.isSpaceOrCommentOrLinebreak {
+                return false
+            }
+            index += 1
+        }
+
+        return true
+    }
+
+    /// Converts `.background(content, alignment: alignment)` to `.background(alignment: alignment) { content }`
+    func convertToContentClosure(_ modifier: DeprecatedBackgroundOrOverlay) {
+        let isMultiline = tokens[modifier.startOfArguments ... modifier.endOfArguments].contains(where: \.isLinebreak)
+        let linebreak = linebreakToken(for: modifier.startOfArguments)
+        let indent = currentIndentForLine(at: modifier.startOfArguments)
+
+        var replacement: [Token] = []
+        if let alignmentRange = modifier.alignmentRange {
+            replacement += [.startOfScope("("), .identifier("alignment"), .delimiter(":"), .space(" ")]
+            replacement += tokens[alignmentRange]
+            replacement += [.endOfScope(")")]
+        }
+        replacement += [.space(" "), .startOfScope("{")]
+
+        if isMultiline {
+            // Keep the content on the lines it already uses, and put the
+            // closing brace on its own line where the closing paren was.
+            if tokens[(modifier.startOfArguments + 1) ..< modifier.contentRange.lowerBound].contains(where: \.isLinebreak) {
+                // `(⏎  content⏎)` -> `{⏎  content⏎}`, keeping any comment after the paren
+                var contentStart = modifier.startOfArguments + 1
+                while tokens[contentStart].isSpace {
+                    contentStart += 1
+                }
+                replacement += tokens[contentStart ... modifier.contentRange.upperBound]
+            } else {
+                replacement += [linebreak, .space(indent + options.indent)]
+                replacement += tokens[modifier.contentRange]
+            }
+            replacement += [linebreak]
+            if !indent.isEmpty {
+                replacement += [.space(indent)]
+            }
+            replacement += [.endOfScope("}")]
+        } else {
+            replacement += [.space(" ")]
+            replacement += tokens[modifier.contentRange]
+            replacement += [.space(" "), .endOfScope("}")]
+        }
+
+        replaceTokens(in: modifier.startOfArguments ... modifier.endOfArguments, with: replacement)
+    }
+}

@@ -570,7 +570,7 @@ final class UnwrapTests: XCTestCase {
         let output = """
         view.overlay(Text("Hello world"))
         """
-        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130), exclude: [.backgroundOverlayContent])
     }
 
     func testPreserveUnlabeledChainedViewArgumentInBackground() {
@@ -581,7 +581,7 @@ final class UnwrapTests: XCTestCase {
                     .fill(SwiftUICore.LinearGradient.tagBackgroundGradient)
             )
         """
-        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 130), exclude: [.backgroundOverlayContent])
     }
 
     func testPreserveSingleChainedMethodCallInOverlayArgument() {
@@ -592,7 +592,7 @@ final class UnwrapTests: XCTestCase {
                     .stroke(Color.borderSubtle, lineWidth: 1)
             )
         """
-        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 130), exclude: [.backgroundOverlayContent])
     }
 
     func testUnwrapLabeledArgumentContainingInlineMethodCall() {

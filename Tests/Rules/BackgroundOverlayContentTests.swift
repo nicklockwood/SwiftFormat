@@ -197,11 +197,11 @@ final class BackgroundOverlayContentTests: XCTestCase {
     func testConvertsAlignment() {
         let input = """
         Slider(value: $value)
-            .overlay(handle, alignment: .leading)
+            .overlay(Circle().fill(.white), alignment: .leading)
         """
         let output = """
         Slider(value: $value)
-            .overlay(alignment: .leading) { handle }
+            .overlay(alignment: .leading) { Circle().fill(.white) }
         """
         testFormatting(for: input, output, rule: .backgroundOverlayContent)
     }
@@ -210,10 +210,10 @@ final class BackgroundOverlayContentTests: XCTestCase {
         // Only the `View` overload has an `alignment` parameter,
         // so this color is already a view that respects the safe area.
         let input = """
-        content.background(Color.red, alignment: .top)
+        content.background(Color.red.opacity(0.5), alignment: .top)
         """
         let output = """
-        content.background(alignment: .top) { Color.red }
+        content.background(alignment: .top) { Color.red.opacity(0.5) }
         """
         testFormatting(for: input, output, rule: .backgroundOverlayContent)
     }
@@ -304,6 +304,26 @@ final class BackgroundOverlayContentTests: XCTestCase {
             .overlay(.gray, in: Capsule(), fillStyle: FillStyle())
         """
         testFormatting(for: input, rule: .backgroundOverlayContent)
+    }
+
+    func testPreservesPlainReferenceWithAlignment() {
+        let input = """
+        content
+            .overlay(handle, alignment: .leading)
+            .overlay(model.badge, alignment: .topTrailing)
+            .background(Color.red, alignment: .top)
+        """
+        testFormatting(for: input, rule: .backgroundOverlayContent)
+    }
+
+    func testConvertsTernaryWithAlignment() {
+        let input = """
+        content.overlay(isCover ? coverBadge : nil, alignment: .topLeading)
+        """
+        let output = """
+        content.overlay(alignment: .topLeading) { isCover ? coverBadge : nil }
+        """
+        testFormatting(for: input, output, rule: .backgroundOverlayContent)
     }
 
     func testPreservesContentClosure() {

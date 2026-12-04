@@ -34,18 +34,20 @@ public extension FormatRule {
 
         ```diff
           Slider(value: $value)
-        -   .overlay(handle, alignment: .leading)
-        +   .overlay(alignment: .leading) { handle }
+        -   .overlay(Circle().fill(.white), alignment: .leading)
+        +   .overlay(alignment: .leading) { Circle().fill(.white) }
         ```
 
         A `Color`, gradient, material or other `ShapeStyle` is preserved, since
         `background(_:ignoresSafeAreaEdges:)` extends into the safe area and the
-        `content` closure doesn't. Values whose type can't be determined are also preserved:
+        `content` closure doesn't. Values whose type can't be determined are also preserved,
+        and so are plain references like `handle` passed with an `alignment`:
 
         ```swift
         Text("Saved")
           .background(Color.yellow)
           .overlay(selectionIndicator)
+          .overlay(handle, alignment: .leading)
         ```
 
         Calls that fit on one line stay on one line. To wrap their content onto
@@ -134,8 +136,11 @@ extension Formatter {
         case 2:
             // The `ShapeStyle` overloads have no `alignment` parameter,
             // so this is always the `View` overload.
+            // A plain reference like `handle` reads as well in the deprecated form, so leave it.
             let alignment = arguments[1]
-            guard alignment.label == "alignment" else { return nil }
+            guard alignment.label == "alignment",
+                  !isPlainReference(in: content.valueRange)
+            else { return nil }
             return DeprecatedBackgroundOrOverlay(
                 startOfArguments: startOfArguments,
                 endOfArguments: endOfArguments,
@@ -146,6 +151,22 @@ extension Formatter {
         default:
             return nil
         }
+    }
+
+    /// Whether the expression in the given range is only identifiers joined by `.`,
+    /// like `handle`, `model.handle` or `Color.red`, with no calls, closures or operators.
+    func isPlainReference(in range: ClosedRange<Int>) -> Bool {
+        var expectsIdentifier = true
+        for token in tokens[range] where !token.isSpaceOrCommentOrLinebreak {
+            if expectsIdentifier, token.isIdentifier {
+                expectsIdentifier = false
+            } else if !expectsIdentifier, token.isOperator(".") {
+                expectsIdentifier = true
+            } else {
+                return false
+            }
+        }
+        return !expectsIdentifier
     }
 
     /// Whether the expression in the given range means the same thing inside a

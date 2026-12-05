@@ -254,6 +254,33 @@ final class FormatterTests: XCTestCase {
         XCTAssertEqual(try format(input, rules: FormatRules.default).output, output)
     }
 
+    func testDisableNextAfterInsertedBlankLine() {
+        let input = """
+        func foo() {
+            var values = [Int]()
+            // swiftformat:disable:next preferForLoop
+            bar.forEach { value in
+                values.append(value)
+            }
+            print(values)
+        }
+        """
+        let output = """
+        func foo() {
+            var values = [Int]()
+
+            // swiftformat:disable:next preferForLoop
+            bar.forEach { value in
+                values.append(value)
+            }
+
+            print(values)
+        }
+        """
+        let rules: [FormatRule] = [.blankLinesAroundMultilineStatements, .preferForLoop]
+        XCTAssertEqual(try format(input, rules: rules).output, output)
+    }
+
     func testDisableNextAppliesToEntireMultilineString() {
         let input = #"""
         // swiftformat:disable:next wrap

@@ -3399,7 +3399,7 @@ extension Formatter {
                         fallthrough
                     }
                 case .keyword where token.isMacro, .identifier:
-                    guard isEnabled(at: index) && !isTypeRoot else {
+                    guard isEnabled(at: index), !isTypeRoot else {
                         break
                     }
                     if explicitSelf == .insert {

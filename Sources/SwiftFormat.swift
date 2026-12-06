@@ -39,7 +39,7 @@ import Foundation
 #endif
 
 /// The current SwiftFormat version
-let swiftFormatVersion = "0.64.7"
+let swiftFormatVersion = "0.64.8"
 public let version = swiftFormatVersion
 
 /// The standard SwiftFormat config file name

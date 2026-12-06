@@ -18,7 +18,7 @@ public extension FormatRule {
         var internalTypes = Set<String>()
         declarations.forEachRecursiveDeclaration { declaration in
             if let typeDecl = declaration.asTypeDeclaration,
-               typeDecl.keyword != "extension" && typeDecl.keyword != "protocol",
+               typeDecl.keyword != "extension", typeDecl.keyword != "protocol",
                let typeName = declaration.fullyQualifiedName,
                declaration.visibility() == .internal || declaration.visibility() == nil
             {

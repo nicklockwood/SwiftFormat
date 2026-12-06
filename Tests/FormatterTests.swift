@@ -254,6 +254,38 @@ final class FormatterTests: XCTestCase {
         XCTAssertEqual(try format(input, rules: FormatRules.default).output, output)
     }
 
+    func testDisableNextAfterInsertedBlankLine() throws {
+        let input = """
+        func foo() {
+            var values = [Int]()
+            // swiftformat:disable:next preferForLoop
+            bar.forEach { value in
+                values.append(value)
+            }
+            print(values)
+        }
+        """
+        let output = """
+        func foo() {
+            var values = [Int]()
+
+            // swiftformat:disable:next preferForLoop
+            bar.forEach { value in
+                values.append(value)
+            }
+            print(values)
+        }
+        """
+        // Keep the original line numbers when inserting the blank line.
+        let formatter = Formatter(tokenize(input))
+        let bodyIndex = try XCTUnwrap(formatter.index(of: .startOfScope("{"), after: 0))
+        let directiveIndex = try XCTUnwrap(formatter.index(of: .startOfScope("//"), after: bodyIndex))
+        formatter.insertLinebreak(at: formatter.startOfLine(at: directiveIndex))
+
+        let result = try format(formatter.tokens, rules: [.preferForLoop])
+        XCTAssertEqual(sourceCode(for: result.tokens), output)
+    }
+
     func testDisableNextAppliesToEntireMultilineString() {
         let input = #"""
         // swiftformat:disable:next wrap

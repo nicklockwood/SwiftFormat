@@ -200,7 +200,15 @@ public final class Formatter: NSObject {
                 let toggle: Bool
                 switch parts.first {
                 case "next":
-                    line += 1
+                    // Use the number of the linebreak that ends this line, since a linebreak
+                    // inserted above the comment by an earlier pass repeats a line number
+                    if let linebreakIndex = index(of: .linebreak, after: i),
+                       case let .linebreak(_, ln) = tokens[linebreakIndex]
+                    {
+                        line = ln + 1
+                    } else {
+                        line += 1
+                    }
                     tokenIndex = 0
                     toggle = false
                     parts.removeFirst()

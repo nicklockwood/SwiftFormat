@@ -45,6 +45,26 @@ final class HoistAwaitTests: XCTestCase {
                        exclude: [.redundantParens])
     }
 
+    func testHoistAwaitWithinIfExpressionBranch() {
+        let input = """
+        let result =
+            if flag {
+                normalize(await load())
+            } else {
+                0
+            }
+        """
+        let output = """
+        let result =
+            if flag {
+                await normalize(load())
+            } else {
+                0
+            }
+        """
+        testFormatting(for: input, output, rule: .hoistAwait, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
     func testHoistAwaitInsideArgument() {
         let input = """
         array.append(contentsOf: try await asyncFunction(param1: param1))

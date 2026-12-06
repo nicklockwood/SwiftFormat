@@ -10,6 +10,59 @@ import XCTest
 @testable import SwiftFormat
 
 final class IfExpressionsTests: XCTestCase {
+    func testPreserveTernaryWithHoistedTry() {
+        let input = """
+        func value(_ flag: Bool) throws -> Int {
+            flag ? normalize(try load()) : 0
+        }
+        """
+        let output = """
+        func value(_ flag: Bool) throws -> Int {
+            try flag ? normalize(load()) : 0
+        }
+        """
+        testFormatting(for: input, [output], rules: [.hoistTry, .ifExpressions],
+                       options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testPreserveTernaryWithLeadingAwaitInsideIfExpression() {
+        let input = """
+        func value(_ first: Bool, _ second: Bool) async -> Int {
+            if first {
+                1
+            } else {
+                await second ? load() : 0
+            }
+        }
+        """
+        testFormatting(for: input, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testPreserveTernaryWithLeadingTryOnNestedTernary() {
+        let input = """
+        func value(_ first: Bool, _ second: Bool) throws -> Int {
+            first
+                ? 0
+                : try second ? load() : 1
+        }
+        """
+        testFormatting(for: input, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testConvertTernaryWithTryInsideBranch() {
+        let input = """
+        func value(_ flag: Bool) throws -> Int {
+            flag ? try load() : 0
+        }
+        """
+        let output = """
+        func value(_ flag: Bool) throws -> Int {
+            if flag { try load() } else { 0 }
+        }
+        """
+        testFormatting(for: input, output, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
     func testSimpleTernaryInFunction() {
         let input = """
         func foo(_ condition: Bool) -> String {

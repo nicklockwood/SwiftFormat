@@ -90,11 +90,7 @@ public extension FormatRule {
 
             // Check if the expression is a ternary
             if let ternary = formatter.parseTernaryExpression(startingAt: firstTokenIndex) {
-                // Don't convert if the condition contains a trailing closure, because
-                // `if foo.contains { ... } { ... }` is ambiguous / emits a warning.
-                if formatter.conditionContainsTrailingClosure(ternary) {
-                    return
-                }
+                guard formatter.canConvertToIfExpression(ternary) else { return }
 
                 // Determine if the ternary itself was originally single-line
                 let ternaryEnd = formatter.falseBranchEnd(of: ternary)
@@ -414,33 +410,27 @@ extension Formatter {
         output.append(contentsOf: tokens[start ... end])
     }
 
-    /// Returns true if the condition of the given ternary (or any nested ternary condition)
-    /// contains a trailing closure at the root scope level.
-    func conditionContainsTrailingClosure(_ ternary: TernaryExpression) -> Bool {
+    /// Checks whether the ternary and its nested ternaries can be converted to if expressions.
+    func canConvertToIfExpression(_ ternary: TernaryExpression) -> Bool {
+        // A leading try or await can apply to both branches of the ternary.
+        // In an if expression, try and await in the condition only apply to the condition.
+        let firstToken = tokens[ternary.conditionRange.lowerBound]
+        if firstToken == .keyword("try") || firstToken == .keyword("await") {
+            return false
+        }
+
+        // A trailing closure in the condition is ambiguous before the opening brace of the if body.
         if conditionRangeContainsTrailingClosure(ternary.conditionRange) {
-            return true
+            return false
         }
 
-        // Also check nested ternary conditions
-        switch ternary.trueBranch {
-        case .expression:
-            break
-        case let .nestedTernary(nested):
-            if conditionContainsTrailingClosure(nested) {
-                return true
+        for branch in [ternary.trueBranch, ternary.falseBranch] {
+            if case let .nestedTernary(nested) = branch, !canConvertToIfExpression(nested) {
+                return false
             }
         }
 
-        switch ternary.falseBranch {
-        case .expression:
-            break
-        case let .nestedTernary(nested):
-            if conditionContainsTrailingClosure(nested) {
-                return true
-            }
-        }
-
-        return false
+        return true
     }
 
     /// Finds ternary expressions inside the branches of an if expression and converts them
@@ -480,13 +470,9 @@ extension Formatter {
                 continue
             }
 
-            // Check if this branch body is a ternary expression
-            guard let ternary = parseTernaryExpression(startingAt: firstTokenInBranch) else {
-                continue
-            }
-
-            // Don't convert if the condition contains a trailing closure
-            if conditionContainsTrailingClosure(ternary) {
+            guard let ternary = parseTernaryExpression(startingAt: firstTokenInBranch),
+                  canConvertToIfExpression(ternary)
+            else {
                 continue
             }
 

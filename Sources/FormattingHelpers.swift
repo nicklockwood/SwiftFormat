@@ -1793,8 +1793,7 @@ extension Formatter {
     func conditionalBranches(at index: Int) -> [ConditionalBranch]? {
         switch tokens[index] {
         case .keyword("await"):
-            // Skip over any `try`, `try?`, `try!`, or `await` token,
-            // which are valid before an if/switch expression.
+            // Skip leading effect keywords when locating the conditional branches.
             if let nextToken = self.index(of: .nonSpaceOrCommentOrLinebreak, after: index) {
                 return conditionalBranches(at: nextToken)
             }

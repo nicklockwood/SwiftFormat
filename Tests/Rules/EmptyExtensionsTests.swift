@@ -104,4 +104,49 @@ final class EmptyExtensionsTests: XCTestCase {
         """
         testFormatting(for: input, [output], rules: [.unusedDeclarations, .emptyExtensions])
     }
+
+    func testDoNotRemoveExtensionWithBodyOutsideLineRange() throws {
+        let input = """
+        struct Foo {}
+
+        extension Foo {
+            func bar() {}
+        }
+        """
+        XCTAssertEqual(try format(input, rules: [.emptyExtensions], lineRange: 3 ... 3).output, input)
+    }
+
+    func testDoNotRemoveEmptyExtensionPartlyOutsideLineRange() throws {
+        let input = """
+        struct Foo {}
+
+        extension Foo {
+        }
+        """
+        XCTAssertEqual(try format(input, rules: [.emptyExtensions], lineRange: 3 ... 3).output, input)
+    }
+
+    func testRemoveEmptyExtensionInsideLineRange() throws {
+        let input = """
+        struct Foo {}
+        extension Foo {}
+        struct Bar {}
+        """
+        let output = """
+        struct Foo {}
+
+        struct Bar {}
+        """
+        XCTAssertEqual(try format(input, rules: [.emptyExtensions], lineRange: 2 ... 2).output, output)
+    }
+
+    func testDoNotRemoveExtensionWhenRuleDisabledInBody() {
+        let input = """
+        extension Foo {
+            // swiftformat:disable:next emptyExtensions
+            func bar() {}
+        }
+        """
+        testFormatting(for: input, rule: .emptyExtensions)
+    }
 }

@@ -900,6 +900,20 @@ final class PreferLazyMapTests: XCTestCase {
         testFormatting(for: input, output, rule: .preferLazyMap)
     }
 
+    func testInsertsLazyInsideParenthesizedClosureOutsideReduceCall() {
+        let input = """
+        let sum: (Int, [Int]) -> Int = ({ offset, row in
+            row.map { $0 + offset }.reduce(0, +)
+        })
+        """
+        let output = """
+        let sum: (Int, [Int]) -> Int = ({ offset, row in
+            row.lazy.map { $0 + offset }.reduce(0, +)
+        })
+        """
+        testFormatting(for: input, output, rule: .preferLazyMap, exclude: [.redundantParens])
+    }
+
     func testNoLazyWhenClosureCallsNonEscapingClosureParameter() {
         let input = """
         func largest(_ values: [Int], transform: (Int) -> Int) -> Int? {

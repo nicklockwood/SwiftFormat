@@ -83,6 +83,9 @@ public extension FormatRule {
                 else { return }
             }
 
+            guard !formatter.closureCapturesReduceIntoAccumulator(at: openBraceIndex, endingAt: closeBraceIndex)
+            else { return }
+
             formatter.insert([.identifier("lazy"), .operator(".", .infix)], at: mapIndex)
         }
     } examples: {
@@ -102,6 +105,127 @@ public extension FormatRule {
 }
 
 extension Formatter {
+    /// The first parameter of the standard `reduce(into:_:)` closure is `inout`.
+    func closureCapturesReduceIntoAccumulator(at start: Int, endingAt end: Int) -> Bool {
+        let arguments = parseClosureArguments(at: start)
+        var shadowedNames = closureLocalNames(arguments)
+        var accumulators = Set<String>()
+        var scope = start
+        while let enclosingScope = startOfScope(at: scope) {
+            scope = enclosingScope
+            guard tokens[scope] == .startOfScope("{"),
+                  let enclosingArguments = parseClosureArguments(at: scope),
+                  enclosingArguments.inKeywordIndex < start
+            else { continue }
+
+            // An implicit `$0` in the map body belongs to the map, and an accumulator copied in
+            // the map's capture list is evaluated before entering the escaping closure.
+            if let argument = enclosingArguments.argumentIndices.first,
+               tokens[argument].string != "_",
+               !shadowedNames.contains(tokens[argument].unescaped()),
+               isReduceIntoClosure(at: scope),
+               closureParameterCanBeInout(at: argument)
+            {
+                accumulators.insert(tokens[argument].unescaped())
+            }
+            shadowedNames.formUnion(closureLocalNames(enclosingArguments))
+        }
+
+        guard !accumulators.isEmpty else { return false }
+        var unusedNames = Array(accumulators)
+        var associatedData = unusedNames
+        let bodyStart = (arguments?.inKeywordIndex ?? start) + 1
+        removeUsed(from: &unusedNames, with: &associatedData,
+                   respectingClosureParameterShadowing: true, in: bodyStart ..< end)
+        return unusedNames.count < accumulators.count
+    }
+
+    func closureLocalNames(_ arguments: ClosureArguments?) -> Set<String> {
+        var names = Set((arguments?.argumentIndices ?? []).map { tokens[$0].unescaped() })
+        if let captures = arguments?.captureListRange {
+            names.formUnion(parseClosureCaptures(in: captures).map(\.name))
+        }
+        return names
+    }
+
+    func closureParameterCanBeInout(at argument: Int) -> Bool {
+        guard let colon = index(of: .nonSpaceOrCommentOrLinebreak, after: argument),
+              tokens[colon] == .delimiter(":"),
+              let typeStart = index(of: .nonSpaceOrCommentOrLinebreak, after: colon),
+              let type = parseType(at: typeStart)
+        else { return true }
+        return type.tokens.contains(.keyword("inout"))
+    }
+
+    func isReduceIntoClosure(at start: Int) -> Bool {
+        guard let preceding = index(of: .nonSpaceOrCommentOrLinebreak, before: start),
+              let end = endOfScope(at: start)
+        else { return false }
+
+        let argumentIndex: Int
+        switch tokens[preceding] {
+        case .endOfScope(")"):
+            argumentIndex = preceding
+        case .startOfScope("("), .delimiter(","), .operator(_, .infix), .operator(_, .prefix),
+             .keyword("try"), .keyword("await"):
+            argumentIndex = start
+        default:
+            // A trailing closure attached directly to another callee cannot be the reducer.
+            return false
+        }
+
+        var enclosingScope = startOfScope(at: argumentIndex)
+        while let call = enclosingScope, tokens[call] == .startOfScope("(") {
+            if let reducer = reduceIntoArgument(at: call) {
+                return reducer.contains(start) && reducer.contains(end)
+            }
+
+            // Grouping and operators preserve the context of the reducer argument. A callback
+            // passed to a nested call gets its parameter types from that call.
+            guard scopeType(at: call) != .functionCall else { return false }
+            enclosingScope = startOfScope(at: call)
+        }
+        return false
+    }
+
+    func reduceIntoArgument(at call: Int) -> ClosedRange<Int>? {
+        guard let callee = index(of: .nonSpaceOrCommentOrLinebreak, before: call) else { return nil }
+
+        // Overloads with the same signature are treated as possible reducers. The standard
+        // method can be called with an implicit receiver or via its compound-name reference.
+        let isCompoundReference = isReduceIntoReference(endingAt: callee)
+        guard isCompoundReference || (tokens[callee].isIdentifier && tokens[callee].unescaped() == "reduce")
+        else { return nil }
+
+        let arguments = parseFunctionCallArguments(startOfScope: call)
+        guard arguments.count == 2, arguments[1].label == nil else { return nil }
+        let initialLabel = arguments[0].labelIndex.map { tokens[$0].unescaped() }
+        guard initialLabel == (isCompoundReference ? nil : "into") else { return nil }
+        return arguments[1].valueRange
+    }
+
+    func isReduceIntoReference(endingAt index: Int) -> Bool {
+        var end = index
+        while tokens[end] == .endOfScope(")"),
+              let open = startOfScope(at: end), tokens[open] == .startOfScope("(")
+        {
+            if let method = parseFunctionIdentifier(beforeStartOfScope: open) {
+                guard tokens[method].unescaped() == "reduce",
+                      let labels = parseFunctionReferenceLabels(at: open),
+                      labels.count == 2, let first = labels[0], labels[1] == nil
+                else { return false }
+                return Token.identifier(first).unescaped() == "into"
+            }
+            // Look through parentheses grouping the function reference before its invocation.
+            guard scopeType(at: open) != .functionCall,
+                  let previous = self.index(of: .nonSpaceOrCommentOrLinebreak, before: end),
+                  previous > open
+            else { return false }
+            end = previous
+        }
+        return false
+    }
+
     /// Whether a closure at `index` may refer to members of `self` implicitly even once it is
     /// escaping, which is decided by what `self` is at that point.
     ///

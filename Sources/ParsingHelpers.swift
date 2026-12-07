@@ -3945,6 +3945,22 @@ extension Formatter {
         )
     }
 
+    /// The names introduced by a capture list and the expressions evaluated in the outer scope.
+    func parseClosureCaptures(in range: ClosedRange<Int>) -> [(name: String, referenceRange: Range<Int>)] {
+        var captures: [(name: String, referenceRange: Range<Int>)] = []
+        var start = range.lowerBound + 1
+        while start < range.upperBound {
+            let end = index(of: .delimiter(","), in: start ..< range.upperBound) ?? range.upperBound
+            let assignment = index(of: .operator("=", .infix), in: start ..< end)
+            if let name = lastIndex(in: start ..< (assignment ?? end), where: \.isIdentifier) {
+                let referenceRange = assignment.map { $0 + 1 ..< end } ?? (name ..< name + 1)
+                captures.append((tokens[name].unescaped(), referenceRange))
+            }
+            start = end + 1
+        }
+        return captures
+    }
+
     /// Get the type of the declaration starting at the index of the declaration keyword
     func declarationType(at index: Int) -> String? {
         guard let token = token(at: index), token.isDeclarationTypeKeyword,
@@ -5294,7 +5310,8 @@ extension String {
 
 extension Formatter {
     func removeUsed(from argNames: inout [String], with associatedData: inout [some Any],
-                    locals: Set<String> = [], in range: CountableRange<Int>)
+                    locals: Set<String> = [], respectingClosureParameterShadowing: Bool = false,
+                    in range: CountableRange<Int>)
     {
         var isDeclaration = false
         var wasDeclaration = false
@@ -5373,23 +5390,42 @@ extension Formatter {
                 else { fallthrough }
 
                 removeUsed(from: &argNames, with: &associatedData,
-                           locals: locals, in: i + 1 ..< endIndex)
+                           locals: locals, respectingClosureParameterShadowing: respectingClosureParameterShadowing,
+                           in: i + 1 ..< endIndex)
             case .startOfScope("{"):
                 guard let endIndex = endOfScope(at: i) else {
                     return fatalError("Expected }", at: i)
                 }
                 if isStartOfClosure(at: i) {
-                    removeUsed(from: &argNames, with: &associatedData,
-                               locals: locals, in: i + 1 ..< endIndex)
+                    if respectingClosureParameterShadowing, let arguments = parseClosureArguments(at: i) {
+                        // Capture initializers can reference outer bindings before the parameters
+                        // introduce local names inside the closure body.
+                        let captures = arguments.captureListRange.map { parseClosureCaptures(in: $0) } ?? []
+                        for capture in captures {
+                            removeUsed(from: &argNames, with: &associatedData,
+                                       locals: locals, respectingClosureParameterShadowing: true,
+                                       in: capture.referenceRange)
+                        }
+                        let localNames = arguments.argumentIndices.map { tokens[$0].unescaped() } + captures.map(\.name)
+                        removeUsed(from: &argNames, with: &associatedData,
+                                   locals: locals.union(localNames), respectingClosureParameterShadowing: true,
+                                   in: arguments.inKeywordIndex + 1 ..< endIndex)
+                    } else {
+                        removeUsed(from: &argNames, with: &associatedData,
+                                   locals: locals, respectingClosureParameterShadowing: respectingClosureParameterShadowing,
+                                   in: i + 1 ..< endIndex)
+                    }
                 } else if isGuard {
                     removeUsed(from: &argNames, with: &associatedData,
-                               locals: locals, in: i + 1 ..< endIndex)
+                               locals: locals, respectingClosureParameterShadowing: respectingClosureParameterShadowing,
+                               in: i + 1 ..< endIndex)
                     pushLocals()
                 } else {
                     let prevLocals = locals
                     pushLocals()
                     removeUsed(from: &argNames, with: &associatedData,
-                               locals: locals, in: i + 1 ..< endIndex)
+                               locals: locals, respectingClosureParameterShadowing: respectingClosureParameterShadowing,
+                               in: i + 1 ..< endIndex)
                     locals = prevLocals
                 }
 
@@ -5405,7 +5441,8 @@ extension Formatter {
                                       at: colonIndex)
                 }
                 removeUsed(from: &argNames, with: &associatedData,
-                           locals: locals, in: i + 1 ..< endIndex)
+                           locals: locals, respectingClosureParameterShadowing: respectingClosureParameterShadowing,
+                           in: i + 1 ..< endIndex)
                 i = endIndex - 1
             case .operator("=", .infix), .delimiter(":"), .startOfScope(":"),
                  .keyword("in"), .keyword("where"):

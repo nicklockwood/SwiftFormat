@@ -1236,4 +1236,25 @@ final class WrapTests: XCTestCase {
         let options = FormatOptions(maxWidth: 40)
         testFormatting(for: input, output, rule: .wrap, options: options)
     }
+
+    func testNoWrapInsideModifierArguments() {
+        let input = """
+        enum Config {
+            nonisolated(unsafe) static var sharedConfiguration = 0
+            private(set) static var sharedConfigurationName = ""
+            unowned(unsafe) let sharedConfigurationOwner: Owner
+        }
+        """
+        let output = """
+        enum Config {
+            nonisolated(unsafe) static var sharedConfiguration =
+                0
+            private(set) static var sharedConfigurationName =
+                ""
+            unowned(unsafe) let sharedConfigurationOwner: Owner
+        }
+        """
+        let options = FormatOptions(maxWidth: 40)
+        testFormatting(for: input, output, rule: .wrap, options: options)
+    }
 }

@@ -462,6 +462,20 @@ extension Formatter {
         return true
     }
 
+    /// Returns true if the paren at the specified index starts the argument of a modifier,
+    /// like the `(set)` in `private(set)` or the `(unsafe)` in `nonisolated(unsafe)`
+    func isStartOfModifierArgument(at index: Int) -> Bool {
+        guard tokens[index] == .startOfScope("("),
+              let prevIndex = self.index(of: .nonSpaceOrCommentOrLinebreak, before: index),
+              isModifier(at: prevIndex),
+              let argumentIndex = self.index(of: .nonSpaceOrCommentOrLinebreak, after: index),
+              ["set", "safe", "unsafe", "nonsending"].contains(tokens[argumentIndex].string)
+        else {
+            return false
+        }
+        return next(.nonSpaceOrCommentOrLinebreak, after: argumentIndex) == .endOfScope(")")
+    }
+
     /// Returns true if the modifiers list for the given declaration contain a
     /// modifier matching the specified predicate
     func modifiersForDeclaration(at index: Int, contains: (Int, String) -> Bool) -> Bool {

@@ -1322,7 +1322,8 @@ extension Formatter {
                     return true
                 }
                 switch nextToken {
-                case .keyword where !nextToken.isMacro, .endOfScope("case"), .endOfScope("default"):
+                case .keyword where !nextToken.isMacro, .endOfScope("case"), .endOfScope("default"),
+                     .endOfScope("#endif"):
                     return true
                 default:
                     return false

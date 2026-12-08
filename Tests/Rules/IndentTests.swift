@@ -5797,6 +5797,36 @@ final class IndentTests: XCTestCase {
         testFormatting(for: input, rule: .indent, options: options)
     }
 
+    func testReturnBeforeEndifNoIndenting() {
+        let input = """
+        func foo() {
+            #if DEBUG
+            bar()
+            return
+            #endif
+
+            let baz = quux()
+            print(baz)
+        }
+        """
+        let options = FormatOptions(ifdefIndent: .noIndent)
+        testFormatting(for: input, rule: .indent, options: options)
+    }
+
+    func testReturnBeforeEndifFollowedByExpressionNoIndenting() {
+        let input = """
+        func foo() {
+            #if DEBUG
+            bar()
+            return
+            #endif
+            baz()
+        }
+        """
+        let options = FormatOptions(ifdefIndent: .noIndent)
+        testFormatting(for: input, rule: .indent, options: options)
+    }
+
     func testIfDefPostfixMemberSyntaxNoIndenting3() {
         let input = """
         func foo() {

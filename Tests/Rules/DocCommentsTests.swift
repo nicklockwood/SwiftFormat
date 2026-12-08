@@ -859,6 +859,87 @@ final class DocCommentsTests: XCTestCase {
         testFormatting(for: input, output, rule: .docComments)
     }
 
+    func testPreservesDocCommentOnLocalFunctionAfterOtherLocalFunctions() {
+        let input = """
+        func outer() {
+            /// Doc comment on the first local function.
+            func first() {}
+
+            /// Doc comment on the second local function.
+            @Sendable
+            func second() throws where T: Equatable {}
+
+            /// Doc comment on the third local function.
+            func third() {}
+        }
+        """
+
+        testFormatting(for: input, rule: .docComments)
+    }
+
+    func testPreservesDocCommentOnLocalFunctionAfterLocalTypes() {
+        let input = """
+        func outer() {
+            struct Helper {
+                func run() {}
+            }
+
+            enum Mode {
+                case a
+            }
+
+            /// Doc comment on a local function after local types.
+            func inner() {}
+        }
+        """
+
+        testFormatting(for: input, rule: .docComments)
+    }
+
+    func testConvertsLocalFunctionDocCommentAfterStatementFollowingLocalFunction() {
+        let input = """
+        func outer() {
+            func first() {}
+            let value = foo()
+            /// Doc comment on a local function after executable code.
+            func second() {}
+        }
+        """
+
+        let output = """
+        func outer() {
+            func first() {}
+            let value = foo()
+            // Doc comment on a local function after executable code.
+            func second() {}
+        }
+        """
+
+        testFormatting(for: input, output, rule: .docComments)
+    }
+
+    func testConvertsLocalFunctionDocCommentAfterTrailingClosureCall() {
+        let input = """
+        func outer() {
+            func first() {}
+            items.forEach { print($0) }
+            /// Doc comment on a local function after executable code.
+            func second() {}
+        }
+        """
+
+        let output = """
+        func outer() {
+            func first() {}
+            items.forEach { print($0) }
+            // Doc comment on a local function after executable code.
+            func second() {}
+        }
+        """
+
+        testFormatting(for: input, output, rule: .docComments)
+    }
+
     func testBeforeDeclarationsAndLocalFunctionsPreservesLocalFunctionDocCommentAfterExecutableCode() {
         let input = """
         func outer() {

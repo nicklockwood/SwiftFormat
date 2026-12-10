@@ -44,6 +44,15 @@ public extension FormatRule {
         +   .overlay(alignment: .leading) { Circle().fill(.white) }
         ```
 
+        An initializer of a custom type is assumed to create a view, unless its name
+        ends in `Color`, `Gradient`, `Paint` or `Style`:
+
+        ```diff
+          content
+        -   .background(CardBackground(style: .elevated))
+        +   .background { CardBackground(style: .elevated) }
+        ```
+
         A `Color`, gradient, material or other `ShapeStyle` is preserved, since
         `background(_:ignoresSafeAreaEdges:)` extends into the safe area and the
         `content` closure doesn't. Values whose type can't be determined are also preserved,
@@ -94,6 +103,33 @@ extension Formatter {
         "Rectangle", "RoundedRectangle", "ScrollView", "Spacer", "Text", "TimelineView",
         "UnevenRoundedRectangle", "VStack", "ViewThatFits", "ZStack",
     ]
+
+    /// SwiftUI types that are shape styles. A value of one of these types uses the
+    /// `ShapeStyle` overload of `background(_:)` or `overlay(_:)` when it's also a view.
+    static let swiftUIShapeStyleTypes: Set<String> = [
+        "AngularGradient", "AnyGradient", "AnyShapeStyle", "BackgroundStyle", "Color",
+        "EllipticalGradient", "FillShapeStyle", "ForegroundStyle", "Gradient",
+        "HierarchicalShapeStyle", "ImagePaint", "LinearGradient", "Material", "MeshGradient",
+        "RadialGradient", "SelectionShapeStyle", "SeparatorShapeStyle", "TintShapeStyle",
+    ]
+
+    /// Name suffixes that suggest a custom type is a shape style rather than a view
+    static let shapeStyleTypeNameSuffixes = ["Color", "Gradient", "Paint", "Style"]
+
+    /// Whether a type with the given name is assumed to be a view that isn't a shape style.
+    /// The SwiftUI types in `swiftUIViewTypesThatArentShapeStyles` are known to be views.
+    /// Other types are assumed to be views, unless they're SwiftUI shape styles
+    /// or their name suggests they're a shape style, like `CardGradient`.
+    func isAssumedViewType(_ name: String) -> Bool {
+        if Self.swiftUIViewTypesThatArentShapeStyles.contains(name) {
+            return true
+        }
+        guard name.first?.isUppercase == true, name != "Self",
+              !Self.swiftUIShapeStyleTypes.contains(name),
+              !Self.shapeStyleTypeNameSuffixes.contains(where: { name.hasSuffix($0) })
+        else { return false }
+        return true
+    }
 
     /// Parses a call to the deprecated `background(_:alignment:)` or `overlay(_:alignment:)` modifier
     /// at the given `background` or `overlay` identifier, if it can be converted to the
@@ -199,13 +235,13 @@ extension Formatter {
         return true
     }
 
-    /// Whether the expression in the given range is a SwiftUI view that isn't also a shape style:
-    /// an initializer of a type in `swiftUIViewTypesThatArentShapeStyles`, optionally followed
-    /// by a chain of modifiers, like `RoundedRectangle(cornerRadius: 8).stroke(.gray)`.
+    /// Whether the expression in the given range is a view that isn't also a shape style:
+    /// an initializer of a type that `isAssumedViewType`, optionally followed by a chain
+    /// of modifiers, like `RoundedRectangle(cornerRadius: 8).stroke(.gray)`.
     func isViewThatIsntShapeStyle(in range: ClosedRange<Int>) -> Bool {
         guard let rootIndex = index(of: .nonSpaceOrCommentOrLinebreak, in: range.lowerBound ..< range.upperBound + 1),
               tokens[rootIndex].isIdentifier,
-              Self.swiftUIViewTypesThatArentShapeStyles.contains(tokens[rootIndex].string),
+              isAssumedViewType(tokens[rootIndex].string),
               let initializerIndex = index(of: .nonSpaceOrComment, after: rootIndex),
               tokens[initializerIndex] == .startOfScope("(") || tokens[initializerIndex] == .startOfScope("{"),
               initializerIndex == rootIndex + 1 || tokens[initializerIndex] == .startOfScope("{")
@@ -233,6 +269,28 @@ extension Formatter {
         return true
     }
 
+    /// The tokens in the given range, with an extra indent at the start of each line after the first.
+    /// Lines in multiline string literals are left unchanged, since their indent is part of the string.
+    func indentingContinuationLines(of range: ClosedRange<Int>, by extraIndent: String) -> [Token] {
+        guard !tokens[range].contains(.startOfScope("\"\"\"")) else {
+            return Array(tokens[range])
+        }
+
+        var result: [Token] = []
+        for index in range {
+            let token = tokens[index]
+            if index > range.lowerBound, tokens[index - 1].isLinebreak, !token.isLinebreak {
+                if case let .space(existingIndent) = token {
+                    result.append(.space(existingIndent + extraIndent))
+                    continue
+                }
+                result.append(.space(extraIndent))
+            }
+            result.append(token)
+        }
+        return result
+    }
+
     /// Converts `.background(content, alignment: alignment)` to `.background(alignment: alignment) { content }`
     func convertToContentClosure(_ modifier: DeprecatedBackgroundOrOverlay) {
         let isMultiline = tokens[modifier.startOfArguments ... modifier.endOfArguments].contains(where: \.isLinebreak)
@@ -258,8 +316,10 @@ extension Formatter {
                 }
                 replacement += tokens[contentStart ... modifier.contentRange.upperBound]
             } else {
+                // `(content⏎  ...)` -> `{⏎  content⏎    ...⏎}`, indenting the
+                // content's other lines to match its new first line
                 replacement += [linebreak, .space(indent + options.indent)]
-                replacement += tokens[modifier.contentRange]
+                replacement += indentingContinuationLines(of: modifier.contentRange, by: options.indent)
             }
             replacement += [linebreak]
             if !indent.isEmpty {

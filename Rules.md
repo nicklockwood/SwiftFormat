@@ -392,6 +392,15 @@ macOS 12, tvOS 15 and watchOS 8, so only enable this rule for those deployment t
 +   .overlay(alignment: .leading) { Circle().fill(.white) }
 ```
 
+An initializer of a custom type is assumed to create a view, unless its name
+ends in `Color`, `Gradient`, `Paint` or `Style`:
+
+```diff
+  content
+-   .background(CardBackground(style: .elevated))
++   .background { CardBackground(style: .elevated) }
+```
+
 A `Color`, gradient, material or other `ShapeStyle` is preserved, since
 `background(_:ignoresSafeAreaEdges:)` extends into the safe area and the
 `content` closure doesn't. Values whose type can't be determined are also preserved,

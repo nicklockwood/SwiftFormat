@@ -117,17 +117,10 @@ final class BackgroundOverlayContentTests: XCTestCase {
         Text("Saved")
             .overlay {
                 Circle()
-                .stroke(.gray)
-            }
-        """
-        let output2 = """
-        Text("Saved")
-            .overlay {
-                Circle()
                     .stroke(.gray)
             }
         """
-        testFormatting(for: input, [output, output2], rules: [.backgroundOverlayContent], options: options)
+        testFormatting(for: input, output, rule: .backgroundOverlayContent, options: options)
     }
 
     func testConvertsGeometryReader() {
@@ -282,10 +275,79 @@ final class BackgroundOverlayContentTests: XCTestCase {
             .background(backgroundColor)
             .background(style.fill)
             .background(Theme.background)
-            .background(CustomBackground())
             .background(makeBackground())
             .overlay(isSelected ? selectionIndicator : nil)
             .overlay(Text("A") + Text("B"))
+        """
+        testFormatting(for: input, rule: .backgroundOverlayContent, options: options)
+    }
+
+    func testConvertsCustomView() {
+        let input = """
+        content
+            .background(CardBackground(style: .elevated))
+            .background(DLSMaterial(style: .thick).clipShape(Capsule()))
+            .overlay(
+                ScrollViewBackground(dispatch: dispatch)
+                    .allowsHitTesting(false)
+            )
+        """
+        let output = """
+        content
+            .background { CardBackground(style: .elevated) }
+            .background { DLSMaterial(style: .thick).clipShape(Capsule()) }
+            .overlay {
+                ScrollViewBackground(dispatch: dispatch)
+                    .allowsHitTesting(false)
+            }
+        """
+        testFormatting(for: input, output, rule: .backgroundOverlayContent, options: options)
+    }
+
+    func testConvertsCustomViewWithTrailingClosure() {
+        let input = """
+        content.background(WindowReader { window in
+            self.window = window
+        })
+        """
+        let output = """
+        content.background {
+            WindowReader { window in
+                self.window = window
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .backgroundOverlayContent, options: options)
+    }
+
+    func testPreservesIndentOfMultilineStringInContent() {
+        let input = """
+        content.overlay(Text(\"\"\"
+            Saved
+            \"\"\")
+            .padding())
+        """
+        let output = """
+        content.overlay {
+            Text(\"\"\"
+            Saved
+            \"\"\")
+            .padding()
+        }
+        """
+        testFormatting(for: input, output, rule: .backgroundOverlayContent, options: options)
+    }
+
+    func testPreservesCustomTypesNamedLikeShapeStyles() {
+        let input = """
+        content
+            .background(CardGradient(colors: colors))
+            .background(BrandColor(.primary))
+            .background(ShimmerStyle())
+            .background(SwiftUI.LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
+            .background(Self(value))
+            .background(AnyShapeStyle(fill))
+            .background(MeshGradient(width: 2, height: 2, points: points, colors: colors))
         """
         testFormatting(for: input, rule: .backgroundOverlayContent, options: options)
     }

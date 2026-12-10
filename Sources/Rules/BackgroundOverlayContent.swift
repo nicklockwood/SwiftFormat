@@ -15,10 +15,16 @@ public extension FormatRule {
         help: """
         Prefer the SwiftUI `background(alignment:content:)` and `overlay(alignment:content:)`
         modifiers over the deprecated `background(_:alignment:)` and `overlay(_:alignment:)` modifiers.
+        Requires `--swift-version 5.5` or later. These modifiers are available from iOS 15,
+        macOS 12, tvOS 15 and watchOS 8, so only enable this rule for those deployment targets.
         """,
         disabledByDefault: true,
         sharedOptions: ["linebreaks", "indent"]
     ) { formatter in
+        // The `content` closure modifiers were added in the iOS 15 and macOS 12 SDKs,
+        // which shipped with Swift 5.5
+        guard formatter.options.swiftVersion >= "5.5" else { return }
+
         formatter.forEachToken(where: { $0 == .identifier("background") || $0 == .identifier("overlay") }) { nameIndex, _ in
             guard let modifier = formatter.parseDeprecatedBackgroundOrOverlay(at: nameIndex) else { return }
             formatter.convertToContentClosure(modifier)

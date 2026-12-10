@@ -373,6 +373,8 @@ Omit redundant zero minor versions in platform availability checks and attribute
 
 Prefer the SwiftUI `background(alignment:content:)` and `overlay(alignment:content:)`
 modifiers over the deprecated `background(_:alignment:)` and `overlay(_:alignment:)` modifiers.
+Requires `--swift-version 5.5` or later. These modifiers are available from iOS 15,
+macOS 12, tvOS 15 and watchOS 8, so only enable this rule for those deployment targets.
 
 <details>
 <summary>Examples</summary>

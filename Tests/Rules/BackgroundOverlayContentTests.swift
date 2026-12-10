@@ -10,6 +10,8 @@ import XCTest
 @testable import SwiftFormat
 
 final class BackgroundOverlayContentTests: XCTestCase {
+    private let options = FormatOptions(swiftVersion: "5.5")
+
     // MARK: Converted
 
     func testConvertsShapeWithModifier() {
@@ -21,7 +23,7 @@ final class BackgroundOverlayContentTests: XCTestCase {
         Text("Saved")
             .background { RoundedRectangle(cornerRadius: 8).fill(.yellow) }
         """
-        testFormatting(for: input, output, rule: .backgroundOverlayContent)
+        testFormatting(for: input, output, rule: .backgroundOverlayContent, options: options)
     }
 
     func testConvertsOverlay() {
@@ -33,7 +35,7 @@ final class BackgroundOverlayContentTests: XCTestCase {
         Image(systemName: "star")
             .overlay { Circle().stroke(.gray, lineWidth: 1) }
         """
-        testFormatting(for: input, output, rule: .backgroundOverlayContent)
+        testFormatting(for: input, output, rule: .backgroundOverlayContent, options: options)
     }
 
     func testConvertsPlainView() {
@@ -43,7 +45,7 @@ final class BackgroundOverlayContentTests: XCTestCase {
         let output = """
         content.overlay { Text("Draft") }
         """
-        testFormatting(for: input, output, rule: .backgroundOverlayContent)
+        testFormatting(for: input, output, rule: .backgroundOverlayContent, options: options)
     }
 
     func testConvertsMultilineContent() {
@@ -61,7 +63,7 @@ final class BackgroundOverlayContentTests: XCTestCase {
                     .stroke(Color.black, lineWidth: 1)
             }
         """
-        testFormatting(for: input, output, rule: .backgroundOverlayContent)
+        testFormatting(for: input, output, rule: .backgroundOverlayContent, options: options)
     }
 
     func testConvertsMultilineContentWithTrailingComma() {
@@ -77,7 +79,7 @@ final class BackgroundOverlayContentTests: XCTestCase {
                 Capsule().fill(.yellow)
             }
         """
-        testFormatting(for: input, output, rule: .backgroundOverlayContent)
+        testFormatting(for: input, output, rule: .backgroundOverlayContent, options: options)
     }
 
     func testPreservesIndentationOfMultilineContent() {
@@ -102,7 +104,7 @@ final class BackgroundOverlayContentTests: XCTestCase {
                     .fill(.yellow)
             }
         """
-        testFormatting(for: input, [output, output2], rules: [.backgroundOverlayContent])
+        testFormatting(for: input, [output, output2], rules: [.backgroundOverlayContent], options: options)
     }
 
     func testConvertsContentStartingOnSameLineAsParen() {
@@ -125,7 +127,7 @@ final class BackgroundOverlayContentTests: XCTestCase {
                     .stroke(.gray)
             }
         """
-        testFormatting(for: input, [output, output2], rules: [.backgroundOverlayContent])
+        testFormatting(for: input, [output, output2], rules: [.backgroundOverlayContent], options: options)
     }
 
     func testConvertsGeometryReader() {
@@ -145,7 +147,7 @@ final class BackgroundOverlayContentTests: XCTestCase {
                 }
             }
         """
-        testFormatting(for: input, output, rule: .backgroundOverlayContent)
+        testFormatting(for: input, output, rule: .backgroundOverlayContent, options: options)
     }
 
     func testConvertsStackWithModifiers() {
@@ -169,7 +171,7 @@ final class BackgroundOverlayContentTests: XCTestCase {
                 .scaledToFill()
             }
         """
-        testFormatting(for: input, output, rule: .backgroundOverlayContent)
+        testFormatting(for: input, output, rule: .backgroundOverlayContent, options: options)
     }
 
     func testConvertsContentAfterComment() {
@@ -191,7 +193,7 @@ final class BackgroundOverlayContentTests: XCTestCase {
                 }
             }
         """
-        testFormatting(for: input, output, rule: .backgroundOverlayContent)
+        testFormatting(for: input, output, rule: .backgroundOverlayContent, options: options)
     }
 
     func testConvertsAlignment() {
@@ -203,7 +205,7 @@ final class BackgroundOverlayContentTests: XCTestCase {
         Slider(value: $value)
             .overlay(alignment: .leading) { Circle().fill(.white) }
         """
-        testFormatting(for: input, output, rule: .backgroundOverlayContent)
+        testFormatting(for: input, output, rule: .backgroundOverlayContent, options: options)
     }
 
     func testConvertsColorWithAlignment() {
@@ -215,7 +217,7 @@ final class BackgroundOverlayContentTests: XCTestCase {
         let output = """
         content.background(alignment: .top) { Color.red.opacity(0.5) }
         """
-        testFormatting(for: input, output, rule: .backgroundOverlayContent)
+        testFormatting(for: input, output, rule: .backgroundOverlayContent, options: options)
     }
 
     func testConvertsMultilineAlignment() {
@@ -240,7 +242,7 @@ final class BackgroundOverlayContentTests: XCTestCase {
                 .padding()
             }
         """
-        testFormatting(for: input, output, rule: .backgroundOverlayContent)
+        testFormatting(for: input, output, rule: .backgroundOverlayContent, options: options)
     }
 
     func testConvertsChainedModifiers() {
@@ -254,7 +256,7 @@ final class BackgroundOverlayContentTests: XCTestCase {
             .background { Capsule().fill(.yellow) }
             .overlay { Capsule().stroke(.black) }
         """
-        testFormatting(for: input, output, rule: .backgroundOverlayContent)
+        testFormatting(for: input, output, rule: .backgroundOverlayContent, options: options)
     }
 
     // MARK: Preserved
@@ -271,7 +273,7 @@ final class BackgroundOverlayContentTests: XCTestCase {
             .background(LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom))
             .overlay(Color.black.opacity(0.2))
         """
-        testFormatting(for: input, rule: .backgroundOverlayContent)
+        testFormatting(for: input, rule: .backgroundOverlayContent, options: options)
     }
 
     func testPreservesValuesOfUnknownType() {
@@ -285,7 +287,7 @@ final class BackgroundOverlayContentTests: XCTestCase {
             .overlay(isSelected ? selectionIndicator : nil)
             .overlay(Text("A") + Text("B"))
         """
-        testFormatting(for: input, rule: .backgroundOverlayContent)
+        testFormatting(for: input, rule: .backgroundOverlayContent, options: options)
     }
 
     func testPreservesStaticMemberOfViewType() {
@@ -293,7 +295,7 @@ final class BackgroundOverlayContentTests: XCTestCase {
         let input = """
         content.background(RoundedRectangle.custom.fill(.yellow))
         """
-        testFormatting(for: input, rule: .backgroundOverlayContent)
+        testFormatting(for: input, rule: .backgroundOverlayContent, options: options)
     }
 
     func testPreservesShapeStyleOverloads() {
@@ -303,7 +305,7 @@ final class BackgroundOverlayContentTests: XCTestCase {
             .background(Color.red, ignoresSafeAreaEdges: [])
             .overlay(.gray, in: Capsule(), fillStyle: FillStyle())
         """
-        testFormatting(for: input, rule: .backgroundOverlayContent)
+        testFormatting(for: input, rule: .backgroundOverlayContent, options: options)
     }
 
     func testPreservesPlainReferenceWithAlignment() {
@@ -313,7 +315,7 @@ final class BackgroundOverlayContentTests: XCTestCase {
             .overlay(model.badge, alignment: .topTrailing)
             .background(Color.red, alignment: .top)
         """
-        testFormatting(for: input, rule: .backgroundOverlayContent)
+        testFormatting(for: input, rule: .backgroundOverlayContent, options: options)
     }
 
     func testConvertsTernaryWithAlignment() {
@@ -323,7 +325,7 @@ final class BackgroundOverlayContentTests: XCTestCase {
         let output = """
         content.overlay(alignment: .topLeading) { isCover ? coverBadge : nil }
         """
-        testFormatting(for: input, output, rule: .backgroundOverlayContent)
+        testFormatting(for: input, output, rule: .backgroundOverlayContent, options: options)
     }
 
     func testPreservesContentClosure() {
@@ -332,14 +334,14 @@ final class BackgroundOverlayContentTests: XCTestCase {
             .background { Capsule().fill(.yellow) }
             .overlay(alignment: .leading) { handle }
         """
-        testFormatting(for: input, rule: .backgroundOverlayContent)
+        testFormatting(for: input, rule: .backgroundOverlayContent, options: options)
     }
 
     func testPreservesAnonymousClosureArguments() {
         let input = """
         content.modifier { $0.background(Circle().fill($0.color)) }
         """
-        testFormatting(for: input, rule: .backgroundOverlayContent)
+        testFormatting(for: input, rule: .backgroundOverlayContent, options: options)
     }
 
     func testPreservesTryAndAwait() {
@@ -348,7 +350,7 @@ final class BackgroundOverlayContentTests: XCTestCase {
             .background(Image(try loadImage()))
             .overlay(Text(await loadTitle()))
         """
-        testFormatting(for: input, rule: .backgroundOverlayContent, exclude: [.hoistTry])
+        testFormatting(for: input, rule: .backgroundOverlayContent, options: options, exclude: [.hoistTry, .hoistAwait])
     }
 
     func testPreservesImplicitMembers() {
@@ -358,7 +360,7 @@ final class BackgroundOverlayContentTests: XCTestCase {
             break
         }
         """
-        testFormatting(for: input, rule: .backgroundOverlayContent)
+        testFormatting(for: input, rule: .backgroundOverlayContent, options: options)
     }
 
     func testConvertsContentWithTrailingComment() {
@@ -374,7 +376,7 @@ final class BackgroundOverlayContentTests: XCTestCase {
                 Capsule().fill(.yellow) // highlight
             }
         """
-        testFormatting(for: input, output, rule: .backgroundOverlayContent)
+        testFormatting(for: input, output, rule: .backgroundOverlayContent, options: options)
     }
 
     func testPreservesCommentBeforeAlignment() {
@@ -385,7 +387,7 @@ final class BackgroundOverlayContentTests: XCTestCase {
                 alignment: .top
             )
         """
-        testFormatting(for: input, rule: .backgroundOverlayContent)
+        testFormatting(for: input, rule: .backgroundOverlayContent, options: options)
     }
 
     func testPreservesStaticMembers() {
@@ -393,6 +395,22 @@ final class BackgroundOverlayContentTests: XCTestCase {
         let style = Style.overlay(Text("Title"))
         let other = Self.background(Circle())
         """
-        testFormatting(for: input, rule: .backgroundOverlayContent, exclude: [.propertyTypes])
+        testFormatting(for: input, rule: .backgroundOverlayContent, options: options, exclude: [.propertyTypes])
+    }
+
+    // MARK: Swift version
+
+    func testPreservesBeforeSwift5_5() {
+        let input = """
+        content.background(Capsule().fill(.yellow))
+        """
+        testFormatting(for: input, rule: .backgroundOverlayContent, options: FormatOptions(swiftVersion: "5.4"))
+    }
+
+    func testPreservesWithoutSwiftVersion() {
+        let input = """
+        content.background(Capsule().fill(.yellow))
+        """
+        testFormatting(for: input, rule: .backgroundOverlayContent)
     }
 }

@@ -1009,4 +1009,122 @@ final class PreferLazyMapTests: XCTestCase {
         """
         testFormatting(for: input, output, rule: .preferLazyMap, exclude: [.unusedArguments])
     }
+
+    func testNoLazyWhenChainIsAwaited() {
+        let input = """
+        func firstLarge(_ stream: AsyncStream<Int>) async -> Int? {
+            await stream.map { $0 * 2 }.first { $0 > 2 }
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenChainIsTryAwaited() {
+        let input = """
+        func firstLarge(_ stream: AsyncThrowingStream<Int, Error>) async throws -> Int? {
+            try await stream.map { $0 * 2 }.first { $0 > 2 }
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenAwaitedChainIsWrapped() {
+        let input = """
+        func firstLarge(_ stream: AsyncStream<Int>) async -> Int? {
+            await stream
+                .map { $0 * 2 }
+                .first { $0 > 2 }
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenAwaitIsHoistedOutOfCall() {
+        let input = """
+        func report(_ stream: AsyncStream<Int>) async {
+            await log(stream.map { $0 * 2 }.first { $0 > 2 })
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenAwaitIsHoistedOutOfStringInterpolation() {
+        let input = """
+        func report(_ stream: AsyncStream<Int>) async {
+            await log("first: \\(stream.map { $0 * 2 }.first { $0 > 2 } ?? 0)")
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenAwaitedChainFollowsInfixOperator() {
+        let input = """
+        func total(_ stream: AsyncStream<Int>, offset: Int) async -> Int {
+            await offset + stream.map { $0 * 2 }.reduce(0, +)
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenChainInitializesAsyncLet() {
+        let input = """
+        func firstLarge(_ stream: AsyncStream<Int>) async -> Int? {
+            async let large = stream.map { $0 * 2 }.first { $0 > 2 }
+            return await large
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testInsertsLazyAfterAwaitedStatement() {
+        let input = """
+        func total(_ values: [Int]) async -> Int {
+            await prepare()
+            return values.map { $0 * 2 }.reduce(0, +)
+        }
+        """
+        let output = """
+        func total(_ values: [Int]) async -> Int {
+            await prepare()
+            return values.lazy.map { $0 * 2 }.reduce(0, +)
+        }
+        """
+        testFormatting(for: input, output, rule: .preferLazyMap)
+    }
+
+    func testInsertsLazyAfterAsyncLet() {
+        let input = """
+        func total(_ values: [Int]) async -> Int {
+            async let offset = loadOffset()
+            print(values.map { $0 * 2 }.reduce(0, +))
+            return await offset
+        }
+        """
+        let output = """
+        func total(_ values: [Int]) async -> Int {
+            async let offset = loadOffset()
+            print(values.lazy.map { $0 * 2 }.reduce(0, +))
+            return await offset
+        }
+        """
+        testFormatting(for: input, output, rule: .preferLazyMap)
+    }
+
+    func testInsertsLazyInClosurePassedToAwaitedCall() {
+        let input = """
+        func update(_ values: [Int]) async {
+            await MainActor.run {
+                total = values.map { $0 * 2 }.reduce(0, +)
+            }
+        }
+        """
+        let output = """
+        func update(_ values: [Int]) async {
+            await MainActor.run {
+                total = values.lazy.map { $0 * 2 }.reduce(0, +)
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .preferLazyMap)
+    }
 }

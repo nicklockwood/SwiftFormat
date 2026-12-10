@@ -1239,22 +1239,16 @@ final class WrapTests: XCTestCase {
 
     func testNoWrapInsideModifierArguments() {
         let input = """
-        enum Config {
-            nonisolated(unsafe) static var sharedConfiguration = 0
-            private(set) static var sharedConfigurationName = ""
+        class Config {
+            nonisolated(unsafe) var sharedConfiguration: Int
+            private(set) var sharedConfigurationName: String
+            fileprivate(set) var sharedConfigurationPath: String
+            package(set) var sharedConfigurationVersion: Int
             unowned(unsafe) let sharedConfigurationOwner: Owner
-        }
-        """
-        let output = """
-        enum Config {
-            nonisolated(unsafe) static var sharedConfiguration =
-                0
-            private(set) static var sharedConfigurationName =
-                ""
-            unowned(unsafe) let sharedConfigurationOwner: Owner
+            unowned(safe) let sharedConfigurationParent: Owner
         }
         """
         let options = FormatOptions(maxWidth: 40)
-        testFormatting(for: input, output, rule: .wrap, options: options)
+        testFormatting(for: input, rule: .wrap, options: options)
     }
 }

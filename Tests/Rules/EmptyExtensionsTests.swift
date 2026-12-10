@@ -104,4 +104,34 @@ final class EmptyExtensionsTests: XCTestCase {
         """
         testFormatting(for: input, [output], rules: [.unusedDeclarations, .emptyExtensions])
     }
+
+    func testDoNotRemoveNonEmptyExtensionHeaderOutsideLineRange() throws {
+        // When a line range covers only the extension header, the body isn't parsed,
+        // so the extension must not be treated as empty (would delete the header and
+        // leave uncompilable body tokens behind).
+        let input = """
+        struct Foo {}
+
+        extension Foo {
+            func bar() {}
+        }
+        """
+        let result = try format(input, rules: [.emptyExtensions], lineRange: 3 ... 3)
+        XCTAssertEqual(result.output, input)
+    }
+
+    func testRemoveEmptyExtensionWithinLineRange() throws {
+        // A genuinely empty extension that is fully inside the line range is still removed.
+        let input = """
+        struct Foo {}
+        extension Foo {}
+        struct Bar {}
+        """
+        let output = """
+        struct Foo {}
+        struct Bar {}
+        """
+        let result = try format(input, rules: [.emptyExtensions], lineRange: 2 ... 3)
+        XCTAssertEqual(result.output, output)
+    }
 }

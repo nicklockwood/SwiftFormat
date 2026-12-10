@@ -28,6 +28,15 @@ public extension FormatRule {
             // Ensure that the extension does not conform to any protocols
             guard extensionDeclaration.conformances.isEmpty else { continue }
 
+            // When a formatting range is active (e.g. `--line-range`), tokens outside
+            // the range aren't visited, so an extension's body can be parsed as empty
+            // even when it isn't. Only remove the extension if its entire range is
+            // editable; otherwise we'd delete the header of a non-empty extension and
+            // leave behind body tokens that no longer compile.
+            guard formatter.isEnabled(at: extensionDeclaration.range.lowerBound),
+                  formatter.isEnabled(at: extensionDeclaration.range.upperBound)
+            else { continue }
+
             emptyExtensions.append(extensionDeclaration)
         }
 

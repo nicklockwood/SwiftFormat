@@ -193,6 +193,26 @@ final class PreferKeyPathTests: XCTestCase {
         testFormatting(for: input, output, rule: .preferKeyPath, options: options)
     }
 
+    func testSelfNotConvertedToKeyPathOnArrayLiteral() {
+        // https://github.com/nicklockwood/SwiftFormat/issues/2971
+        // The element type is only inferred through the closure, so `\.self` doesn't compile
+        let input = """
+        let a: [P.Type] = [
+            A.self,
+            {
+                if flag {
+                    A.self
+                } else {
+                    nil
+                }
+            }(),
+        ]
+        .compactMap { $0 }
+        """
+        let options = FormatOptions(swiftVersion: "6")
+        testFormatting(for: input, rule: .preferKeyPath, options: options)
+    }
+
     func testNonOptionalAndUnknownPropertiesKeepClosures() {
         let input = """
         struct Item {

@@ -127,6 +127,7 @@
 
 * [acronyms](#acronyms)
 * [alignAssignments](#alignAssignments)
+* [backgroundOverlayContent](#backgroundOverlayContent)
 * [blankLineAfterSwitchCase](#blankLineAfterSwitchCase)
 * [blankLinesAfterGuardStatements](#blankLinesAfterGuardStatements)
 * [blankLinesAroundMultilineStatements](#blankLinesAroundMultilineStatements)
@@ -363,6 +364,66 @@ Omit redundant zero minor versions in platform availability checks and attribute
 ```diff
 - @available(iOS, introduced: 18.0, deprecated: 26.0.1)
 + @available(iOS, introduced: 18, deprecated: 26.0.1)
+```
+
+</details>
+<br/>
+
+## backgroundOverlayContent
+
+Prefer the SwiftUI `background(alignment:content:)` and `overlay(alignment:content:)`
+modifiers over the deprecated `background(_:alignment:)` and `overlay(_:alignment:)` modifiers.
+Requires `--swift-version 5.5` or later. These modifiers are available from iOS 15,
+macOS 12, tvOS 15 and watchOS 8, so only enable this rule for those deployment targets.
+
+<details>
+<summary>Examples</summary>
+
+```diff
+  Text("Saved")
+    .padding()
+-   .background(RoundedRectangle(cornerRadius: 8).fill(.yellow))
++   .background { RoundedRectangle(cornerRadius: 8).fill(.yellow) }
+```
+
+```diff
+  Slider(value: $value)
+-   .overlay(Circle().fill(.white), alignment: .leading)
++   .overlay(alignment: .leading) { Circle().fill(.white) }
+```
+
+An initializer of a custom type is assumed to create a view, unless its name
+ends in `Color`, `Gradient`, `Paint` or `Style`:
+
+```diff
+  content
+-   .background(CardBackground(style: .elevated))
++   .background { CardBackground(style: .elevated) }
+```
+
+A `Color`, gradient, material or other `ShapeStyle` is preserved, since
+`background(_:ignoresSafeAreaEdges:)` extends into the safe area and the
+`content` closure doesn't. Values whose type can't be determined are also preserved,
+and so are plain references like `handle` passed with an `alignment`:
+
+```swift
+Text("Saved")
+  .background(Color.yellow)
+  .overlay(selectionIndicator)
+  .overlay(handle, alignment: .leading)
+```
+
+Calls that fit on one line stay on one line. To wrap their content onto
+its own line, also enable `wrapClosureBodies` with
+`--wrap-closure-bodies background,overlay`:
+
+```diff
+  Text("Saved")
+    .padding()
+-   .background(RoundedRectangle(cornerRadius: 8).fill(.yellow))
++   .background {
++     RoundedRectangle(cornerRadius: 8).fill(.yellow)
++   }
 ```
 
 </details>

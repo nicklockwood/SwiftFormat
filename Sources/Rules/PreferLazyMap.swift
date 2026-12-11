@@ -86,6 +86,10 @@ public extension FormatRule {
             guard !formatter.closureCapturesReduceIntoAccumulator(at: openBraceIndex, endingAt: closeBraceIndex)
             else { return }
 
+            // `AsyncSequence` has `map` and async versions of these consumers, but no `lazy`. Calls to
+            // them have to be awaited, so leave an awaited chain alone: its receiver may be one.
+            guard !formatter.isAwaited(at: mapIndex) else { return }
+
             formatter.insert([.identifier("lazy"), .operator(".", .infix)], at: mapIndex)
         }
     } examples: {
@@ -224,6 +228,28 @@ extension Formatter {
             end = previous
         }
         return false
+    }
+
+    /// Whether the token at `index` is part of an awaited expression: the operand of an `await`, or
+    /// the initializer of an `async let`, which is awaited implicitly.
+    func isAwaited(at index: Int) -> Bool {
+        if let awaitIndex = self.index(of: .keyword("await"), before: index),
+           parseExpressionRange(startingAt: awaitIndex)?.contains(index) == true
+        {
+            return true
+        }
+        if let letIndex = self.index(of: .keyword("let"), before: index),
+           last(.nonSpaceOrCommentOrLinebreak, before: letIndex) == .identifier("async"),
+           parsePropertyDeclaration(atIntroducerIndex: letIndex)?.value?.expressionRange.contains(index) == true
+        {
+            return true
+        }
+        // Look outward through the parentheses, brackets and string interpolations that `hoistAwait`
+        // moves an `await` out of, but not through braces: an `await` doesn't cover a closure body.
+        guard let scope = startOfScope(at: index),
+              [.startOfScope("("), .startOfScope("[")].contains(tokens[scope]) || tokens[scope].isStringDelimiter
+        else { return false }
+        return isAwaited(at: scope)
     }
 
     /// Whether a closure at `index` may refer to members of `self` implicitly even once it is

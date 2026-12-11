@@ -126,6 +126,16 @@ final class EmptyExtensionsTests: XCTestCase {
         XCTAssertEqual(try format(input, rules: [.emptyExtensions], lineRange: 3 ... 3).output, input)
     }
 
+    func testDoNotRemoveEmptyExtensionWithDocCommentOutsideLineRange() throws {
+        let input = """
+        struct Foo {}
+        /// Docs
+        extension Foo {}
+        struct Bar {}
+        """
+        XCTAssertEqual(try format(input, rules: [.emptyExtensions], lineRange: 3 ... 4).output, input)
+    }
+
     func testRemoveEmptyExtensionInsideLineRange() throws {
         let input = """
         struct Foo {}

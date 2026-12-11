@@ -35,9 +35,11 @@ public extension FormatRule {
                   formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: openBraceIndex) == endOfScope
             else { continue }
 
-            // Only remove extensions that are entirely within the formatting range
+            // Only remove extensions that are entirely within the formatting range,
+            // including any leading comments, which are removed with the extension
             if let range = formatter.range {
-                let startIndex = extensionDeclaration.startOfModifiersIndex(includingAttributes: true)
+                let startIndex = formatter.index(of: .nonSpaceOrLinebreak, after: extensionDeclaration.range.lowerBound - 1)
+                    ?? extensionDeclaration.startOfModifiersIndex(includingAttributes: true)
                 guard range.contains(startIndex), range.contains(endOfScope) else { continue }
             }
 

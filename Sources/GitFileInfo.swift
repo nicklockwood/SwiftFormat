@@ -127,6 +127,7 @@ private let getMovedFiles: (URL) -> [(from: URL, to: URL)] = memoize({ $0.relati
 private func getCommitHash(_ url: URL, root: URL) -> String? {
     let movedFile = getMovedFiles(root).first { $0.to.absoluteString == url.absoluteString }
     let trackedFile = movedFile?.from ?? url
+    let escapedPath = trackedFile.relativePath.replacingOccurrences(of: "'", with: "'\\''")
 
     let command = [
         "git log",
@@ -135,7 +136,7 @@ private func getCommitHash(_ url: URL, root: URL) -> String? {
         "--author-date-order",
         "--pretty=%H",
         "--",
-        "\"\(trackedFile.relativePath)\"",
+        "'\(escapedPath)'",
     ]
     .joined(separator: " ")
 

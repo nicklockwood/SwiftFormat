@@ -28,6 +28,21 @@ public extension FormatRule {
             // Ensure that the extension does not conform to any protocols
             guard extensionDeclaration.conformances.isEmpty else { continue }
 
+            // The parsed body omits declarations where the rule is disabled or outside the
+            // formatting range, so check that the braces contain no code at all
+            let openBraceIndex = extensionDeclaration.openBraceIndex
+            guard let endOfScope = formatter.endOfScope(at: openBraceIndex),
+                  formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: openBraceIndex) == endOfScope
+            else { continue }
+
+            // Only remove extensions that are entirely within the formatting range,
+            // including any leading comments, which are removed with the extension
+            if let range = formatter.range {
+                let startIndex = formatter.index(of: .nonSpaceOrLinebreak, after: extensionDeclaration.range.lowerBound - 1)
+                    ?? extensionDeclaration.startOfModifiersIndex(includingAttributes: true)
+                guard range.contains(startIndex), range.contains(endOfScope) else { continue }
+            }
+
             emptyExtensions.append(extensionDeclaration)
         }
 

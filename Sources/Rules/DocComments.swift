@@ -185,10 +185,7 @@ extension Formatter {
             if options.docComments == .beforeNonLocalDeclarations || declarationToken != .keyword("func") {
                 return false
             }
-            if options.docComments == .beforeDeclarations,
-               let previousToken = index(of: .nonSpaceOrCommentOrLinebreak, before: startIndex),
-               tokens[previousToken] != .startOfScope("{")
-            {
+            if options.docComments == .beforeDeclarations, hasExecutableCode(before: startIndex) {
                 return false
             }
         }
@@ -212,6 +209,33 @@ extension Formatter {
 
         // Comments inside conditional statements are not doc comments
         return !isConditionalStatement(at: startIndex)
+    }
+
+    /// Whether the local scope contains anything other than local function and type
+    /// declarations between its opening brace and the given index.
+    func hasExecutableCode(before startIndex: Int) -> Bool {
+        var cursor = startIndex
+        while let previousToken = index(of: .nonSpaceOrCommentOrLinebreak, before: cursor) {
+            switch tokens[previousToken] {
+            case .startOfScope("{"):
+                return false
+            case .endOfScope("}"):
+                guard let scopeStart = startOfScope(at: previousToken),
+                      let keywordIndex = indexOfLastSignificantKeyword(
+                          at: scopeStart,
+                          excluding: ["throws", "rethrows", "async", "where"]
+                      ),
+                      case let .keyword(keyword) = tokens[keywordIndex],
+                      ["func", "struct", "class", "enum", "actor"].contains(keyword)
+                else {
+                    return true
+                }
+                cursor = startOfModifiers(at: keywordIndex, includingAttributes: true)
+            default:
+                return true
+            }
+        }
+        return false
     }
 
     /// Returns true if the declaration block immediately following `endOfComment` is consecutive

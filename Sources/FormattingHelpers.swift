@@ -1114,10 +1114,10 @@ extension Formatter {
                 else {
                     return
                 }
-                guard hasMultipleArguments || wrapSingleArguments ||
+                guard !isStartOfModifierArgument(at: i), hasMultipleArguments || wrapSingleArguments ||
                     index(in: i + 1 ..< endOfScope, where: { $0.isComment }) != nil
                 else {
-                    // Not an argument list, or only one argument
+                    // Not an argument list (e.g. `private(set)`), or only one argument
                     lastIndex = i
                     return
                 }

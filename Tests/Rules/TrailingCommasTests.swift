@@ -4081,4 +4081,39 @@ final class TrailingCommasTests: XCTestCase {
         let options = FormatOptions(swiftVersion: "6.2")
         testFormatting(for: input, rule: .trailingCommas, options: options)
     }
+
+    func testTrailingCommasNotAddedToModifierArguments() {
+        let input = """
+        class Foo {
+            nonisolated(
+                unsafe
+            ) var bar: Bar?
+
+            nonisolated(
+                nonsending
+            ) func baz() async {}
+
+            unowned(
+                unsafe
+            ) let quux: Quux
+
+            private(
+                set
+            ) var corge: Corge?
+        }
+        """
+        let output2 = """
+        class Foo {
+            nonisolated(unsafe) var bar: Bar?
+
+            nonisolated(nonsending) func baz() async {}
+
+            unowned(unsafe) let quux: Quux
+
+            private(set) var corge: Corge?
+        }
+        """
+        let options = FormatOptions(trailingCommas: .always, swiftVersion: "6.2")
+        testFormatting(for: input, [input, output2], rules: [.trailingCommas], options: options)
+    }
 }

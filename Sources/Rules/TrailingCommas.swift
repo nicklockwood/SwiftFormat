@@ -16,6 +16,12 @@ public extension FormatRule {
         formatter.forEach(.endOfScope) { i, token in
             guard let startOfScope = formatter.startOfScope(at: i) else { return }
 
+            // Modifier arguments like `nonisolated(unsafe)` don't support trailing commas
+            if formatter.isStartOfModifierArgument(at: startOfScope) {
+                formatter.addOrRemoveTrailingComma(beforeEndOfScope: i, trailingCommaSupported: false)
+                return
+            }
+
             switch formatter.scopeType(at: startOfScope) {
             case .array, .dictionary:
                 // An array or dictionary literal like `[Foo]` or `[Foo: Bar]` could also be a type,

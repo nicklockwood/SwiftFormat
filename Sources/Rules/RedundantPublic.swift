@@ -20,7 +20,10 @@ public extension FormatRule {
             if let typeDecl = declaration.asTypeDeclaration,
                typeDecl.keyword != "extension", typeDecl.keyword != "protocol",
                let typeName = declaration.fullyQualifiedName,
-               declaration.visibility() == .internal || declaration.visibility() == nil
+               declaration.visibility() == .internal || declaration.visibility() == nil,
+               // `public` members of `@usableFromInline` types can be used from inlinable code,
+               // and are required to satisfy protocol requirements, so they aren't redundant.
+               !declaration.hasModifier("@usableFromInline")
             {
                 // Inside public or package extensions, types with no access control modifier
                 // inherit the extension's access level. This case is handled by the extensionAccessControl rule.
@@ -71,7 +74,9 @@ public extension FormatRule {
 
             // Inside an internal or private type, any `public` modifier has no effect
             default:
-                if (parentType.visibility() ?? .internal) <= .internal {
+                if (parentType.visibility() ?? .internal) <= .internal,
+                   !parentType.hasModifier("@usableFromInline")
+                {
                     declaration.removeVisibility(.public)
                 }
             }

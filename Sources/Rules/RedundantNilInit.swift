@@ -64,7 +64,9 @@ public extension FormatRule {
                 {
                     // Remove from the space before = to the end of the value
                     let startIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: valueInfo.assignmentIndex, if: { !$0.isSpaceOrCommentOrLinebreak }) ?? valueInfo.assignmentIndex - 1
-                    formatter.removeTokens(in: startIndex + 1 ... valueInfo.expressionRange.upperBound)
+                    let range = startIndex + 1 ... valueInfo.expressionRange.upperBound
+                    guard !formatter.tokens[range].contains(where: \.isComment) else { return }
+                    formatter.removeTokens(in: range)
                 }
 
             case .insert:

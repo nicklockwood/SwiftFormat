@@ -34,6 +34,24 @@ final class RedundantNilInitTests: XCTestCase {
                        options: options)
     }
 
+    func testPreserveCommentsInsideNilInitializer() {
+        let input = """
+        var start: Date? /* set on first use */ = nil
+        var end: Date? = /* still running */ nil
+        var count: Int? = // computed later
+            nil
+        var duration: Int? = nil // seconds
+        """
+        let output = """
+        var start: Date? /* set on first use */ = nil
+        var end: Date? = /* still running */ nil
+        var count: Int? = // computed later
+            nil
+        var duration: Int? // seconds
+        """
+        testFormatting(for: input, output, rule: .redundantNilInit, options: FormatOptions(nilInit: .remove))
+    }
+
     func testNoRemoveNonNilInit() {
         let input = """
         var foo: Int? = 0

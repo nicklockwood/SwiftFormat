@@ -836,4 +836,68 @@ final class TestSuiteAccessControlTests: XCTestCase {
         let options = FormatOptions(testCaseAccessControl: .private)
         testFormatting(for: input, rule: .testSuiteAccessControl, options: options)
     }
+
+    func testDoesNotApplyToTestClassSubclassedInOtherFile() throws {
+        let input = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            let array = Array(0 ..< 5)
+
+            func runAsyncTest(_ test: @escaping () async throws -> Void) {}
+        }
+        """
+        let otherFile = """
+        import XCTest
+
+        final class MapTests: TestCase {
+            func testMap() {
+                runAsyncTest { _ = self.array }
+            }
+        }
+        """
+        XCTAssertEqual(try formatWithProjectIndex(input, otherFile: otherFile), input)
+    }
+
+    func testAppliesToTestClassNotSubclassedInOtherFile() throws {
+        let input = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            let array = Array(0 ..< 5)
+        }
+        """
+        let output = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            private let array = Array(0 ..< 5)
+        }
+        """
+        let otherFile = """
+        import XCTest
+
+        final class MapTests: XCTestCase {}
+        """
+        XCTAssertEqual(try formatWithProjectIndex(input, otherFile: otherFile), output)
+    }
+
+    private func formatWithProjectIndex(_ input: String, otherFile: String) throws -> String {
+        _ = FormatRules.all
+        let inputURL = URL(fileURLWithPath: "/Project/Tests/AppTests/Input.swift")
+        let otherURL = URL(fileURLWithPath: "/Project/Tests/AppTests/Other.swift")
+        let projectIndex = ProjectIndex(files: [
+            inputURL.path: makeSourceFileIndex(from: input, moduleIdentifiers: ["AppTests"]),
+            otherURL.path: makeSourceFileIndex(from: otherFile, moduleIdentifiers: ["AppTests"]),
+        ])
+        let result = try applyRules(
+            [.testSuiteAccessControl],
+            to: tokenize(input),
+            with: .default,
+            trackChanges: false,
+            range: nil,
+            context: FormattingContext(currentFileURL: inputURL, projectIndex: projectIndex)
+        )
+        return sourceCode(for: result.tokens)
+    }
 }

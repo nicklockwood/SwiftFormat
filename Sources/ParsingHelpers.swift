@@ -3576,6 +3576,19 @@ extension Formatter {
             return false
         }
 
+        // A class that's subclassed in another file is a base class, and its members may be used by the subclasses.
+        if typeDecl.keyword == "class",
+           let typeName = typeDecl.fullyQualifiedName,
+           let fileURL = currentFileURL,
+           projectIndex(requiring: [.declarations])?.isClassSubclassed(
+               named: typeName,
+               visibility: effectiveVisibility(of: typeDecl),
+               visibleFrom: fileURL
+           ) == true
+        {
+            return false
+        }
+
         // Don't apply to types with parameterized initializers (not test suites)
         let hasParameterizedInit = typeDecl.body.contains {
             $0.keyword == "init" &&

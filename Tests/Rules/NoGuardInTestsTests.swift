@@ -80,6 +80,23 @@ final class NoGuardInTestsTests: XCTestCase {
         testFormatting(for: input, rule: .noGuardInTests, exclude: [.testSuiteAccessControl, .validateTestCases])
     }
 
+    func testPreserveGuardWithCleanupAfterXCTFail() {
+        let input = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func testLoading() {
+                guard let value = optionalValue else {
+                    XCTFail("Missing value")
+                    resetCache()
+                    return
+                }
+            }
+        }
+        """
+        testFormatting(for: input, rule: .noGuardInTests)
+    }
+
     func testDoesNotReplaceGuardWithDifferentElseBlock() {
         let input = """
         import XCTest
@@ -640,6 +657,24 @@ final class NoGuardInTestsTests: XCTestCase {
         }
         """
         testFormatting(for: input, rule: .noGuardInTests, exclude: [.testSuiteAccessControl, .validateTestCases])
+    }
+
+    func testPreserveGuardWithCleanupAfterIssueRecord() {
+        let input = """
+        import Testing
+
+        struct SomeTests {
+            @Test
+            func loading() {
+                guard let value = optionalValue else {
+                    Issue.record("Missing value")
+                    resetCache()
+                    return
+                }
+            }
+        }
+        """
+        testFormatting(for: input, rule: .noGuardInTests)
     }
 
     func testDoesNotReplaceGuardWithDifferentElseBlockSwiftTesting() {

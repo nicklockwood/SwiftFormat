@@ -63,41 +63,26 @@ public extension FormatRule {
                         continue
                     }
 
-                    // Check if the else block matches our pattern
-                    let elseBodyTokens = formatter.tokens[(elseBraceIndex + 1) ..< endOfElseScope]
-                        .filter { !$0.isSpaceOrCommentOrLinebreak }
+                    // Only replace a bare return or a single failure call followed by return.
+                    guard let returnIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: endOfElseScope),
+                          formatter.tokens[returnIndex] == .keyword("return")
+                    else { continue }
 
-                    let isValidElseBlock: Bool = {
-                        // Common case: just return
-                        if elseBodyTokens.count == 1, elseBodyTokens[0] == .keyword("return") {
-                            return true
+                    if let first = formatter.index(of: .nonSpaceOrCommentOrLinebreak, in: elseBraceIndex + 1 ..< returnIndex) {
+                        guard let start = formatter.index(of: .startOfScope("("), in: first ..< returnIndex),
+                              let end = formatter.endOfScope(at: start),
+                              end < returnIndex,
+                              formatter.tokens[end + 1 ..< returnIndex].allSatisfy({ $0.isSpaceOrCommentOrLinebreak || $0 == .delimiter(";") })
+                        else { continue }
+
+                        let callee = formatter.tokens[first ..< start].filter { !$0.isSpaceOrCommentOrLinebreak }.string
+                        guard callee == (testFramework == .xcTest ? "XCTFail" : "Issue.record") else { continue }
+
+                        // Preserve the assertion message (if any)
+                        if formatter.index(in: start + 1 ..< end, where: { $0.isStringDelimiter }) != nil {
+                            assertionMessage = [.delimiter(","), .space(" ")] + formatter.tokens[start + 1 ..< end]
                         }
-
-                        // Must end with return
-                        guard elseBodyTokens.last == .keyword("return") else { return false }
-
-                        switch testFramework {
-                        case .xcTest:
-                            // XCTFail(...); return
-                            return elseBodyTokens.count >= 3 && elseBodyTokens[0 ... 1].string == "XCTFail("
-                        case .swiftTesting:
-                            // Issue.record(...); return
-                            return elseBodyTokens.count >= 5 && elseBodyTokens[0 ... 3].string == "Issue.record("
-                        }
-                    }()
-
-                    guard isValidElseBlock else { continue }
-
-                    // Preserve the assertion message (if any)
-                    assertionMessage = {
-                        guard let startIndex = formatter.index(of: .startOfScope("("), after: elseBraceIndex),
-                              let endIndex = formatter.endOfScope(at: startIndex),
-                              formatter.index(after: startIndex, where: { $0.isStringDelimiter }) != nil
-                        else {
-                            return []
-                        }
-                        return [.delimiter(","), .space(" ")] + formatter.tokens[startIndex + 1 ..< endIndex]
-                    }()
+                    }
 
                     replacementEndIndex = endOfElseScope
                 } else {

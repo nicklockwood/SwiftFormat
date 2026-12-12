@@ -356,4 +356,39 @@ final class RedundantInitTests: XCTestCase {
         let options = FormatOptions(swiftVersion: "6.3")
         testFormatting(for: input, output, rule: .redundantInit, options: options, exclude: [.propertyTypes])
     }
+
+    func testKeepsInitWithLiteralArgumentOnNonStandardLibraryType() {
+        // `Tagged<Tag, Bool>("true")` would be a literal coercion, which fails to compile
+        // because `Bool` isn't `ExpressibleByStringLiteral`.
+        let input = """
+        print(Tagged<Tag, Bool>.init("true"))
+        print(Meters.init(-1))
+        print(Flag.init(true))
+        print(Token.init(nil))
+        print(Tagged<Tag, String>.init("\\(value)!"))
+        """
+        testFormatting(for: input, rule: .redundantInit)
+    }
+
+    func testRemovesInitWithNonCoercedArgumentOnNonStandardLibraryType() {
+        let input = """
+        print(Meters.init([1, 2]))
+        print(Meters.init(value))
+        """
+        let output = """
+        print(Meters([1, 2]))
+        print(Meters(value))
+        """
+        testFormatting(for: input, output, rule: .redundantInit)
+    }
+
+    func testRemovesInitWithLiteralArgumentOnOptionalStandardLibraryType() {
+        let input = """
+        print(Int?.init(1))
+        """
+        let output = """
+        print(Int?(1))
+        """
+        testFormatting(for: input, output, rule: .redundantInit)
+    }
 }

@@ -603,4 +603,34 @@ final class ImplicitMemberExpressionsTests: XCTestCase {
         )
         XCTAssertEqual(sourceCode(for: defaultResult.tokens), input)
     }
+
+    func testDoesNotShortenConstructorWithLiteralArgument() {
+        // `.init("Void")` calls an initializer, but `TypeSyntax("Void")` is a literal coercion.
+        let input = """
+        func voidType() -> TypeSyntax {
+            TypeSyntax("Void")
+        }
+        """
+        testFormatting(for: input, rule: .implicitMemberExpressions)
+    }
+
+    func testDoesNotExpandInitWithLiteralArgument() {
+        let input = """
+        func voidType() -> TypeSyntax {
+            .init("Void")
+        }
+        """
+        testFormatting(for: input, rule: .implicitMemberExpressions,
+                       options: FormatOptions(initTypes: .always))
+    }
+
+    func testDoesNotShortenConstructorWithInterpolatedStringArgument() {
+        // A type conforming to `ExpressibleByStringInterpolation` coerces interpolated strings too.
+        let input = """
+        func namedType(_ name: String) -> TypeSyntax {
+            TypeSyntax("\\(name)")
+        }
+        """
+        testFormatting(for: input, rule: .implicitMemberExpressions)
+    }
 }

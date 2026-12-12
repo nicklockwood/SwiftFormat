@@ -4638,6 +4638,56 @@ extension Formatter {
         let valueRange: ClosedRange<Int>
     }
 
+    /// Whether the parentheses starting at `startOfScope` hold a single unlabeled literal that
+    /// `Type(...)` treats as a literal coercion instead of an initializer call: an integer,
+    /// floating-point, boolean, `nil`, or string literal. A string with interpolation counts too,
+    /// for types that conform to `ExpressibleByStringInterpolation`.
+    ///
+    /// `Type(literal)` means `literal as Type`, so it can resolve differently from `Type.init(literal)`
+    /// and `.init(literal)`, which always call an initializer.
+    func isCoercedLiteralArgument(startOfScope: Int) -> Bool {
+        guard tokens[startOfScope] == .startOfScope("(") else { return false }
+        let arguments = parseFunctionCallArguments(startOfScope: startOfScope, includeTrailingClosures: false)
+        guard arguments.count == 1, arguments[0].label == nil else { return false }
+
+        let valueRange = arguments[0].valueRange
+        var start = valueRange.lowerBound
+        if tokens[start] == .operator("-", .prefix),
+           let next = index(of: .nonSpaceOrCommentOrLinebreak, after: start)
+        {
+            start = next
+        }
+        let token = tokens[start]
+        if start == valueRange.upperBound {
+            return token.isNumber || token.isLiteralIdentifier
+        }
+        guard case let .startOfScope(delimiter) = token, delimiter.contains("\"") else { return false }
+        return endOfScope(at: start) == valueRange.upperBound
+    }
+
+    /// Whether writing a call to `typeName` with the arguments starting at `startOfScope` as
+    /// `Type(...)` rather than `Type.init(...)` or `.init(...)` may change which initializer it calls.
+    ///
+    /// That happens when the only argument is a literal, since `Type(literal)` is a literal coercion.
+    /// For standard library types the literal initializer and the regular one produce the same value,
+    /// but other types can implement them differently, or conform conditionally, as in
+    /// `Tagged<Tag, Bool>.init("true")`.
+    func literalCoercionMayChangeInitializer(typeName: String, startOfScope: Int) -> Bool {
+        guard isCoercedLiteralArgument(startOfScope: startOfScope) else { return false }
+        var name = typeName
+        while name.hasSuffix("?") || name.hasSuffix("!") {
+            name.removeLast()
+        }
+        return !Formatter.literalCoercibleStandardLibraryTypes.contains(name)
+    }
+
+    /// Standard library and CoreGraphics types for which a literal coercion and an initializer call
+    /// with the same literal produce the same value.
+    static let literalCoercibleStandardLibraryTypes: Set<String> = integerLiteralTypes
+        .union(floatLiteralTypes)
+        .union(stringLiteralTypes)
+        .union(["Bool", "Character", "Unicode.Scalar", "CGFloat"])
+
     /// Parses the arguments of a function call starting at the given `(` or `{`
     /// start-of-scope index. Pass `includeTrailingClosures: false` to parse
     /// only parenthesized arguments.

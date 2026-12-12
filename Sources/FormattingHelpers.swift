@@ -4238,7 +4238,9 @@ extension Formatter {
             guard options.initTypes == .always,
                   let member = index(of: .nonSpace, after: start), tokens[member] == .identifier("init"),
                   let open = index(of: .nonSpace, after: member), tokens[open] == .startOfScope("("),
-                  endOfContextualInitializer(at: open) == expression.upperBound
+                  endOfContextualInitializer(at: open) == expression.upperBound,
+                  // `Type("text")` would be a literal coercion rather than an initializer call.
+                  !literalCoercionMayChangeInitializer(typeName: typeTokens.string, startOfScope: open)
             else { return false }
             replaceTokens(in: start ... member, with: typeTokens)
             return true
@@ -4256,6 +4258,9 @@ extension Formatter {
             guard tokens[cursor] == .startOfScope("("), endOfContextualInitializer(at: cursor) == expression.upperBound else {
                 return false
             }
+            // `Type("text")` is a literal coercion, so `.init("text")` may call a different initializer.
+            guard !literalCoercionMayChangeInitializer(typeName: typeTokens.string, startOfScope: cursor)
+            else { return false }
             replaceTokens(in: start ..< cursor, with: [.operator(".", .prefix), .identifier("init")])
             return true
         }

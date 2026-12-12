@@ -80,6 +80,14 @@ public extension FormatRule {
                 return
             }
 
+            // `Type("text")` is a literal coercion rather than an initializer call, so it may not
+            // call the same initializer as `Type.init("text")`.
+            if formatter.literalCoercionMayChangeInitializer(
+                typeName: type.string, startOfScope: openParenOrOpenBraceIndex
+            ) {
+                return
+            }
+
             if formatter.tokens[openParenOrOpenBraceIndex] == .startOfScope("(") {
                 formatter.removeTokens(in: initIndex + 1 ..< openParenOrOpenBraceIndex)
             }

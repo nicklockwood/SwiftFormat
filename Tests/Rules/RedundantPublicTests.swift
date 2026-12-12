@@ -438,4 +438,78 @@ final class RedundantPublicTests: XCTestCase {
         """
         testFormatting(for: input, [output], rules: [.redundantPublic])
     }
+
+    func testPreservesPublicInUsableFromInlineType() {
+        let input = """
+        @usableFromInline
+        struct IssueContext: Sendable {
+            @TaskLocal public static var current: Self?
+            @usableFromInline let line: UInt
+        }
+        """
+        testFormatting(for: input, rules: [.redundantPublic])
+    }
+
+    func testPreservesPublicInExtensionOfUsableFromInlineType() {
+        let input = """
+        extension HTTPField {
+            @usableFromInline
+            struct Value: Sendable {}
+        }
+
+        extension HTTPField.Value: Codable {
+            public func encode(to encoder: Encoder) throws {}
+            public init(from decoder: Decoder) throws {}
+        }
+        """
+        testFormatting(for: input, rules: [.redundantPublic], exclude: [.unusedArguments])
+    }
+
+    func testRemovesPublicFromInternalTypeNestedInUsableFromInlineType() {
+        let input = """
+        @usableFromInline
+        struct Foo {
+            struct Bar {
+                public var baaz: Int
+            }
+        }
+        """
+        let output = """
+        @usableFromInline
+        struct Foo {
+            struct Bar {
+                var baaz: Int
+            }
+        }
+        """
+        testFormatting(for: input, [output], rules: [.redundantPublic])
+    }
+
+    func testPreservesPublicInExtensionOfUsableFromInlineTypeInOtherFile() throws {
+        _ = FormatRules.all
+        let input = """
+        extension Value: Codable {
+            public func encode(to encoder: Encoder) throws {}
+        }
+        """
+        let otherFile = """
+        @usableFromInline
+        struct Value {}
+        """
+        let inputURL = URL(fileURLWithPath: "/Project/Sources/App/Input.swift")
+        let otherURL = URL(fileURLWithPath: "/Project/Sources/App/Other.swift")
+        let projectIndex = ProjectIndex(files: [
+            inputURL.path: makeSourceFileIndex(from: input, moduleIdentifiers: ["App"]),
+            otherURL.path: makeSourceFileIndex(from: otherFile, moduleIdentifiers: ["App"]),
+        ])
+        let result = try applyRules(
+            [.redundantPublic],
+            to: tokenize(input),
+            with: .default,
+            trackChanges: false,
+            range: nil,
+            context: FormattingContext(currentFileURL: inputURL, projectIndex: projectIndex)
+        )
+        XCTAssertEqual(sourceCode(for: result.tokens), input)
+    }
 }

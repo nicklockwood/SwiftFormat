@@ -152,6 +152,7 @@ struct SourceFileIndex: Codable, Equatable {
         var isResultBuilder: Bool = false
         var isDynamicMemberLookup: Bool = false
         var isNoncopyable: Bool = false
+        var isUsableFromInline: Bool = false
     }
 
     struct ClassInheritance: Codable, Equatable {
@@ -272,7 +273,7 @@ struct SourceFileIndex: Codable, Equatable {
         var isStatic: Bool = false
     }
 
-    static let cacheVersion = 12
+    static let cacheVersion = 13
 
     var contentHash: String
     var moduleIdentifiers: [String]
@@ -574,6 +575,10 @@ struct ProjectIndex {
                 for declaration in file.typeDeclarations {
                     let key = TypeKey(moduleIdentifier: moduleIdentifier, name: declaration.name)
                     typeVisibilities[key, default: []].insert(declaration.visibility)
+                    if declaration.isUsableFromInline {
+                        // Not a visibility, but it stops `isInternalType` from treating the type as internal.
+                        typeVisibilities[key, default: []].insert(Self.usableFromInlineMarker)
+                    }
                 }
                 for name in file.typeDeclarations.map(\.name) + file.protocolDeclarations.map(\.name) {
                     let key = TypeKey(moduleIdentifier: moduleIdentifier, name: name.unqualifiedTypeName)
@@ -690,7 +695,7 @@ struct ProjectIndex {
             guard let file = files[path] else { return nil }
             let types = file.typeDeclarations
                 .map {
-                    "\($0.name):\($0.visibility):\($0.isGeneric):\($0.isResultBuilder):\($0.isDynamicMemberLookup):\($0.isNoncopyable)"
+                    "\($0.name):\($0.visibility):\($0.isGeneric):\($0.isResultBuilder):\($0.isDynamicMemberLookup):\($0.isNoncopyable):\($0.isUsableFromInline)"
                 }
                 .sorted()
                 .joined(separator: ",")
@@ -993,7 +998,11 @@ struct ProjectIndex {
         }
     }
 
-    /// Whether the given type is unambiguously internal in every module containing the current file.
+    /// Recorded alongside a type's visibility when it's declared `@usableFromInline`.
+    static let usableFromInlineMarker = "@usableFromInline"
+
+    /// Whether the given type is unambiguously internal, and not `@usableFromInline`,
+    /// in every module containing the current file.
     func isInternalType(named name: String, from fileURL: URL) -> Bool {
         let path = fileURL.standardizedFileURL.path
         guard let moduleIdentifiers = files[path]?.moduleIdentifiers, !moduleIdentifiers.isEmpty else {
@@ -1710,7 +1719,8 @@ func makeSourceFileIndex(
                             }),
                         isResultBuilder: declaration.attributes.contains("@resultBuilder"),
                         isDynamicMemberLookup: declaration.attributes.contains("@dynamicMemberLookup"),
-                        isNoncopyable: typeDeclaration.conformances.contains { $0.conformance.string == "~Copyable" }
+                        isNoncopyable: typeDeclaration.conformances.contains { $0.conformance.string == "~Copyable" },
+                        isUsableFromInline: declaration.hasModifier("@usableFromInline")
                     ))
                 }
             }

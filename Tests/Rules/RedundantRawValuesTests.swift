@@ -46,6 +46,22 @@ final class RedundantRawValuesTests: XCTestCase {
         testFormatting(for: input, output, rule: .redundantRawValues)
     }
 
+    func testPreserveRawValueWithDifferentUnicodeSpelling() {
+        let input = """
+        enum Key: String {
+            case café = "cafe\u{301}"
+            case résumé = "résumé"
+        }
+        """
+        let output = """
+        enum Key: String {
+            case café = "cafe\u{301}"
+            case résumé
+        }
+        """
+        testFormatting(for: input, output, rule: .redundantRawValues)
+    }
+
     func testNoRemoveRawStringIfNameDoesntMatch() {
         let input = """
         enum Foo: String {

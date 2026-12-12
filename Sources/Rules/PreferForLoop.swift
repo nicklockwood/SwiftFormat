@@ -49,10 +49,9 @@ public extension FormatRule {
                 .tokens[closureOpenBraceIndex ..< closureCloseBraceIndex].contains(where: \.isLinebreak)
             else { return }
 
-            // Ignore closures with capture lists for now since they're rare
-            // in this context and add complexity
-            guard let firstIndexInClosureBody = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: closureOpenBraceIndex),
-                  formatter.tokens[firstIndexInClosureBody] != .startOfScope("[")
+            // A for loop cannot preserve a closure's attributes or capture list.
+            guard let first = formatter.next(.nonSpaceOrCommentOrLinebreak, after: closureOpenBraceIndex),
+                  !first.isAttribute, first != .startOfScope("[")
             else { return }
 
             // Parse the value that `forEach` is being called on

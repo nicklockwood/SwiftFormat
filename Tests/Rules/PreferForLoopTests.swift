@@ -304,6 +304,24 @@ final class PreferForLoopTests: XCTestCase {
         testFormatting(for: input, output, rule: .preferForLoop)
     }
 
+    func testPreserveForEachWithGlobalActor() {
+        let input = """
+        views.forEach { @MainActor view in
+            view.setNeedsLayout()
+        }
+        """
+        testFormatting(for: input, rule: .preferForLoop)
+    }
+
+    func testPreserveForEachWithAttributedCaptureList() {
+        let input = """
+        items.forEach { @MainActor [weak self] item in
+            self?.show(item)
+        }
+        """
+        testFormatting(for: input, rule: .preferForLoop)
+    }
+
     func testIgnoreLoopsWithCaptureListForNow() {
         let input = """
         let placeholderStrings = ["foo", "bar", "baaz"]

@@ -7457,6 +7457,25 @@ final class IndentTests: XCTestCase {
         testFormatting(for: input, rule: .indent, options: options)
     }
 
+    func testIfDefPostfixMemberSyntaxOutdentingWithComment() {
+        // https://github.com/nicklockwood/SwiftFormat/issues/1632
+        let input = """
+        public struct IfIndentView: View {
+            public var body: some View {
+                Text("Hello")
+            }
+        #if false
+            // Hi
+            .task {
+                print("Some work here.")
+            }
+        #endif
+        }
+        """
+        let options = FormatOptions(ifdefIndent: .outdent)
+        testFormatting(for: input, rule: .indent, options: options)
+    }
+
     // indent expression after return
 
     func testIndentIdentifierAfterReturn() {

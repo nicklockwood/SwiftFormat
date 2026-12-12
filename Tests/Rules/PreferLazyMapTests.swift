@@ -1127,4 +1127,40 @@ final class PreferLazyMapTests: XCTestCase {
         """
         testFormatting(for: input, output, rule: .preferLazyMap)
     }
+
+    func testNoLazyWhenConsumerClosureChangesValueReadByMap() {
+        let input = """
+        func total() -> Int {
+            var offset = 0
+            return [1, 2, 3].map { $0 + offset }.reduce(0) { sum, value in
+                offset += 1
+                return sum + value
+            }
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenConsumerArgumentUsesValueReadByMap() {
+        let input = """
+        func hasMatch(_ values: [Int], seen: Seen) -> Bool {
+            values.map { seen.adjusted($0) }.contains(where: { seen.record($0) })
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testInsertsLazyWhenConsumerDoesNotUseValueReadByMap() {
+        let input = """
+        func total(_ values: [Int], offset: Int) -> Int {
+            values.map { $0 + offset }.reduce(0) { $0 + $1 }
+        }
+        """
+        let output = """
+        func total(_ values: [Int], offset: Int) -> Int {
+            values.lazy.map { $0 + offset }.reduce(0) { $0 + $1 }
+        }
+        """
+        testFormatting(for: input, output, rule: .preferLazyMap)
+    }
 }

@@ -882,6 +882,32 @@ final class TestSuiteAccessControlTests: XCTestCase {
         XCTAssertEqual(try formatWithProjectIndex(input, otherFile: otherFile), output)
     }
 
+    func testRemovesSetterAccessControlWhenMakingPropertyPrivate() {
+        let input = """
+        import XCTest
+
+        final class MyFeatureTests: XCTestCase {
+            private(set) var a = 0
+            public private(set) var b = 0
+            fileprivate(set) var c = 0
+
+            func testFeature() {}
+        }
+        """
+        let output = """
+        import XCTest
+
+        final class MyFeatureTests: XCTestCase {
+            private var a = 0
+            private var b = 0
+            private var c = 0
+
+            func testFeature() {}
+        }
+        """
+        testFormatting(for: input, output, rule: .testSuiteAccessControl)
+    }
+
     private func formatWithProjectIndex(_ input: String, otherFile: String) throws -> String {
         _ = FormatRules.all
         let inputURL = URL(fileURLWithPath: "/Project/Tests/AppTests/Input.swift")

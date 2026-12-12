@@ -211,6 +211,18 @@ extension Declaration {
             return
         }
 
+        // A setter modifier like `private(set)` is redundant on a private property,
+        // and `fileprivate(set)` or wider isn't allowed, so remove it.
+        for setterModifier in _FormatRules.aclSetterModifiers {
+            if let modifierIndex = formatter.indexOfModifier(setterModifier, forDeclarationAt: keywordIndex),
+               let openParenIndex = formatter.index(of: .startOfScope("("), after: modifierIndex),
+               let closeParenIndex = formatter.endOfScope(at: openParenIndex)
+            {
+                let endIndex = formatter.token(at: closeParenIndex + 1)?.isSpace == true ? closeParenIndex + 1 : closeParenIndex
+                formatter.removeTokens(in: modifierIndex ... endIndex)
+            }
+        }
+
         // Remove any existing ACL modifier
         for aclModifier in _FormatRules.aclModifiers {
             if let modifierIndex = formatter.indexOfModifier(aclModifier, forDeclarationAt: keywordIndex) {

@@ -554,4 +554,388 @@ final class IfExpressionsTests: XCTestCase {
         let options = FormatOptions(swiftVersion: "5.9")
         testFormatting(for: input, rule: .ifExpressions, options: options)
     }
+
+    func testConvertOptionalMapWithNamedParameter() {
+        let input = """
+        func cancellationHandler(for progress: Progress?) -> @Sendable () -> Bool {
+            progress.map { progress in
+                { @Sendable in progress.isCancelled }
+            } ?? isCancelled
+        }
+        """
+        let output = """
+        func cancellationHandler(for progress: Progress?) -> @Sendable () -> Bool {
+            if let progress {
+                { @Sendable in progress.isCancelled }
+            } else {
+                isCancelled
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testConvertOptionalMapInTypedDeclaration() {
+        let input = """
+        let width: Double = size.map { $0.width * scale } ?? 0
+        let height: Double = size.map { $0.height * scale } ?? 0 // scaled
+        """
+        let output = """
+        let width: Double = if let size { size.width * scale } else { 0 }
+        let height: Double = if let size { size.height * scale } else { 0 } // scaled
+        """
+        testFormatting(for: input, output, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testConvertOptionalMapInAssignments() {
+        let input = """
+        title = name.map { "Hello, \\($0)" } ?? "Hello"
+        model.title = name.map { "Hello, \\($0)" } ?? "Hello"
+        titles[0] = name.map { "Hello, \\($0)" } ?? "Hello"
+
+        switch mode {
+        case .formal:
+            title = name.map { "Dear \\($0)" } ?? "Dear guest"
+        case .informal:
+            title = "Hi"
+        }
+        """
+        let output = """
+        title = if let name { "Hello, \\(name)" } else { "Hello" }
+        model.title = if let name { "Hello, \\(name)" } else { "Hello" }
+        titles[0] = if let name { "Hello, \\(name)" } else { "Hello" }
+
+        switch mode {
+        case .formal:
+            title = if let name { "Dear \\(name)" } else { "Dear guest" }
+        case .informal:
+            title = "Hi"
+        }
+        """
+        testFormatting(for: input, output, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testConvertOptionalMapInFunctionAndSubscriptBodies() {
+        let input = """
+        func label(for count: Int?) -> String {
+            count.map { "\\($0) items" } ?? "No items"
+        }
+
+        subscript(key: String?) -> Int {
+            key.map { lookup($0) } ?? 0
+        }
+        """
+        let output = """
+        func label(for count: Int?) -> String {
+            if let count { "\\(count) items" } else { "No items" }
+        }
+
+        subscript(key: String?) -> Int {
+            if let key { lookup(key) } else { 0 }
+        }
+        """
+        testFormatting(for: input, output, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testConvertOptionalMapInComputedProperty() {
+        let input = """
+        var greeting: String {
+            name.map { "Hello, \\($0)" } ?? "Hello"
+        }
+        """
+        let output = """
+        var greeting: String {
+            if let name { "Hello, \\(name)" } else { "Hello" }
+        }
+        """
+        testFormatting(for: input, output, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testConvertOptionalMapReturnedFromInsideStatements() {
+        let input = """
+        func value(for key: String?) -> Int {
+            guard isEnabled else {
+                return key.map { lookup($0) } ?? 0
+            }
+
+            for fallbackKey in fallbackKeys {
+                return key.map { lookup($0) } ?? lookup(fallbackKey)
+            }
+
+            switch mode {
+            case .strict:
+                return key.map { lookup($0) } ?? -1
+            case .lenient:
+                return 0
+            }
+        }
+        """
+        let output = """
+        func value(for key: String?) -> Int {
+            guard isEnabled else {
+                return if let key { lookup(key) } else { 0 }
+            }
+
+            for fallbackKey in fallbackKeys {
+                return if let key { lookup(key) } else { lookup(fallbackKey) }
+            }
+
+            switch mode {
+            case .strict:
+                return if let key { lookup(key) } else { -1 }
+            case .lenient:
+                return 0
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testConvertOptionalMapReturnedFromConditionalCompilationBlock() {
+        let input = """
+        func value(for key: String?) -> Int {
+            log(key)
+            #if DEBUG
+                return key.map { debugLookup($0) } ?? 0
+            #else
+                return key.map { lookup($0) } ?? 0
+            #endif
+        }
+        """
+        let output = """
+        func value(for key: String?) -> Int {
+            log(key)
+            #if DEBUG
+                return if let key { debugLookup(key) } else { 0 }
+            #else
+                return if let key { lookup(key) } else { 0 }
+            #endif
+        }
+        """
+        testFormatting(for: input, output, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testConvertOptionalMapWithParameterNamedAfterReceiver() {
+        let input = """
+        let size: CGSize = image.map { image in image.size } ?? defaultSize
+        """
+        let output = """
+        let size: CGSize = if let image { image.size } else { defaultSize }
+        """
+        testFormatting(for: input, output, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testConvertOptionalMapWithParameterThatDiffersFromReceiver() {
+        let input = """
+        let size: CGSize = currentImage.map { image in image.size } ?? defaultSize
+        """
+        let output = """
+        let size: CGSize = if let image = currentImage { image.size } else { defaultSize }
+        """
+        testFormatting(for: input, output, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testConvertMultilineOptionalMapWithReturnInClosure() {
+        let input = """
+        let total: Int = count.map { count in
+            return count * 2
+        } ?? 0
+        """
+        let output = """
+        let total: Int = if let count {
+            count * 2
+        } else {
+            0
+        }
+        """
+        testFormatting(for: input, output, rule: .ifExpressions,
+                       options: FormatOptions(swiftVersion: "5.9"), exclude: [.wrapMultilineConditionalAssignment])
+    }
+
+    func testConvertOptionalMapWithLinebreaks() {
+        let input = """
+        let total: Int = count
+            .map { $0 * 2 } ?? 0
+        let doubled: Int = count.map { $0 * 2 }
+            ?? 0
+        """
+        let output = """
+        let total: Int = if let count { count * 2 } else { 0 }
+        let doubled: Int = if let count { count * 2 } else { 0 }
+        """
+        testFormatting(for: input, output, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testConvertOptionalMapWithNestedClosureUsingItsOwnAnonymousArgument() {
+        let input = """
+        let names: [String] = people.map { $0.map { $0.name.uppercased() } } ?? fallbackNames
+        """
+        let output = """
+        let names: [String] = if let people { people.map { $0.name.uppercased() } } else { fallbackNames }
+        """
+        testFormatting(for: input, output, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testConvertOptionalMapWithLabelAndMemberNamedAfterReceiver() {
+        let input = """
+        synthesizer = voiceIdentifier.map { Synthesizer(voiceIdentifier: $0) } ?? Synthesizer()
+        let total: Int = count.map { $0 * stats.count } ?? 0
+        """
+        let output = """
+        synthesizer = if let voiceIdentifier { Synthesizer(voiceIdentifier: voiceIdentifier) } else { Synthesizer() }
+        let total: Int = if let count { count * stats.count } else { 0 }
+        """
+        testFormatting(for: input, output, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testConvertOptionalMapWithOperatorsInFallback() {
+        let input = """
+        let total: Int = count.map { $0 * 2 } ?? base + 1
+        let cached: Int = count.map { $0 * 2 } ?? cachedTotal ?? 0
+        """
+        let output = """
+        let total: Int = if let count { count * 2 } else { base + 1 }
+        let cached: Int = if let count { count * 2 } else { cachedTotal ?? 0 }
+        """
+        testFormatting(for: input, output, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testPreserveOptionalMapWithoutTypeAnnotation() {
+        // Without a contextual type, each branch of an if expression is type checked on its own,
+        // so `if let minutes { Double(minutes) * 60 } else { 60 * 5 }` wouldn't compile
+        let input = """
+        let greeting = name.map { "Hello, \\($0)" } ?? "Hello"
+        let seconds = minutes.map { Double($0) * 60 } ?? 60 * 5
+        let tags = names.map { Set($0) } ?? Set()
+        _ = count.map { Double($0) } ?? 0
+        """
+        testFormatting(for: input, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testPreserveOptionalMapWithoutNilCoalescing() {
+        let input = """
+        let size: CGSize? = image.map { scaled($0) }
+        """
+        testFormatting(for: input, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testPreserveOptionalMapOnMemberOptionalChainOrType() {
+        let input = """
+        let sizes: [CGSize] = images?.map { scaled($0) } ?? []
+        let size: CGSize = model.image.map { scaled($0) } ?? .zero
+        let id: Int = Registry.map { lookup($0) } ?? 0
+        """
+        testFormatting(for: input, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testPreserveOptionalMapFollowedByLowerPrecedenceOperator() {
+        let input = """
+        let isEmpty: Bool = name.map { length($0) } ?? fallback == 0
+        """
+        testFormatting(for: input, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testPreserveOptionalMapThatIsNotAWholeStatement() {
+        let input = """
+        name.map { greet($0) } ?? greetEveryone()
+        print(name.map { "Hello, \\($0)" } ?? "Hello")
+        let makeTitle = { name.map { "Hello, \\($0)" } ?? "Hello" }
+        let total: Int = try count.map { try lookup($0) } ?? 0
+        """
+        testFormatting(for: input, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testPreserveOptionalMapWhenBodyReferencesReceiver() {
+        let input = """
+        let total: Int = count.map { $0 + offset(count) } ?? 0
+        let counts: [Int?: Int] = count.map { [count: $0] } ?? [:]
+        """
+        testFormatting(for: input, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testPreserveOptionalMapWithClosureThatIsNotASingleExpression() {
+        let input = """
+        let total: Int = count.map { count in
+            print(count)
+            return count * 2
+        } ?? 0
+        """
+        testFormatting(for: input, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testPreserveOptionalMapWithOnlyReturn() {
+        let input = """
+        let result: Void = value.map { return } ?? ()
+        """
+        testFormatting(for: input, rule: .ifExpressions,
+                       options: FormatOptions(swiftVersion: "5.9"), exclude: [.redundantReturn])
+    }
+
+    func testPreserveOptionalMapWithCaptureList() {
+        let input = """
+        let handler: () -> Void = action.map { [weak self] action in { self?.run(action) } } ?? {}
+        """
+        testFormatting(for: input, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testPreserveOptionalMapWithComment() {
+        let input = """
+        let total: Int = count.map { $0 * 2 /* doubled */ } ?? 0
+        """
+        testFormatting(for: input, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testPreserveOptionalMapWithOpaqueTypeOrResultBuilder() {
+        let input = """
+        var body: some View {
+            title.map { Text($0) } ?? Text("Untitled")
+        }
+
+        let label: some View = title.map { Text($0) } ?? Text("Untitled")
+
+        @StringBuilder
+        func title() -> String {
+            name.map { "Hello, \\($0)" } ?? "Hello"
+        }
+
+        struct TitleView: View {
+            var body: Text {
+                title.map { Text($0) } ?? Text("Untitled")
+            }
+        }
+        """
+        testFormatting(for: input, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testPreserveOptionalMapReturnedFromClosure() {
+        let input = """
+        let greetings = names.map { name in
+            print(name)
+            return name.map { "Hello, \\($0)" } ?? "Hello"
+        }
+        """
+        testFormatting(for: input, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testPreserveOptionalMapInDeclarationsThatCannotUseIfExpressions() {
+        let input = """
+        var title: String = name.map { "Hello, \\($0)" } ?? "Hello" {
+            didSet { update() }
+        }
+
+        if isEnabled,
+           let greeting: String = name.map { "Hello, \\($0)" } ?? fallback
+        {
+            print(greeting)
+        }
+        """
+        testFormatting(for: input, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testPreserveOptionalMapBeforeSwift5_9() {
+        let input = """
+        let width: Double = size.map { $0.width * scale } ?? 0
+        """
+        testFormatting(for: input, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.8"))
+    }
 }

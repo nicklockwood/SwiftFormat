@@ -9,9 +9,10 @@
 import Foundation
 
 public extension FormatRule {
-    /// Convert ternary expressions to if expressions in functions and computed properties.
+    /// Convert ternary expressions to if expressions in functions and computed properties,
+    /// and `optional.map { ... } ?? fallback` to if let expressions.
     static let ifExpressions = FormatRule(
-        help: "Prefer if expressions over ternary operators in functions and computed properties.",
+        help: "Prefer if expressions over ternary operators in functions and computed properties, and over `Optional.map` with a `??` default value.",
         disabledByDefault: true,
         orderAfter: [.nestedIf, .redundantReturn],
         options: ["single-line-ternary"],
@@ -115,6 +116,16 @@ public extension FormatRule {
                 formatter.convertTernariesInIfExpressionBranches(ifKeywordIndex: firstTokenIndex)
             }
         }
+
+        // Convert `optional.map { ... } ?? fallback` to an if let expression. As with ternaries,
+        // this only applies where the if expression has an explicit type.
+        formatter.forEach(.identifier("map")) { mapIndex, _ in
+            guard let optionalMap = formatter.parseOptionalMapWithDefault(mapIndex: mapIndex),
+                  formatter.hasContextualType(optionalMap)
+            else { return }
+
+            formatter.convertToIfLetExpression(optionalMap)
+        }
     } examples: {
         """
         ```diff
@@ -126,6 +137,18 @@ public extension FormatRule {
         +         "bar"
         +     }
           }
+        ```
+
+        ```diff
+          func label(for count: Int?) -> String {
+        -     count.map { "\\($0) items" } ?? "No items"
+        +     if let count { "\\(count) items" } else { "No items" }
+          }
+        ```
+
+        ```diff
+        - let width: Double = size.map { $0.width * scale } ?? 0
+        + let width: Double = if let size { size.width * scale } else { 0 }
         ```
         """
     }
@@ -505,5 +528,325 @@ extension Formatter {
             }
         }
         return false
+    }
+}
+
+// MARK: - Optional Map
+
+extension Formatter {
+    /// A parsed `receiver.map { body } ?? fallback` expression
+    struct OptionalMapWithDefault {
+        /// The index of the `receiver` identifier
+        var receiverIndex: Int
+        /// The index of the closure's `{`, or of the `in` keyword after its parameter
+        var closureHeaderEndIndex: Int
+        /// The name bound by the `if let`, which is the closure parameter if there is one
+        var bindingName: String
+        /// The indices of the `$0` arguments in the closure body
+        var anonymousArgumentIndices: [Int]
+        /// The index of a `return` keyword before the expression in the closure body
+        var returnIndex: Int?
+        /// The single expression in the closure body
+        var bodyRange: ClosedRange<Int>
+        /// The index of the closure's `}`
+        var closureEndIndex: Int
+        /// The expression after the `??`
+        var fallbackRange: ClosedRange<Int>
+
+        var expressionRange: ClosedRange<Int> {
+            receiverIndex ... fallbackRange.upperBound
+        }
+    }
+
+    /// Parses `receiver.map { body } ?? fallback` given the index of the `map` identifier.
+    /// The receiver must be a plain identifier and the closure must be a single expression
+    /// that either uses `$0` or a single named parameter.
+    func parseOptionalMapWithDefault(mapIndex: Int) -> OptionalMapWithDefault? {
+        // `receiver.map`, where the receiver isn't a member, an optional chain or a type
+        guard let dotIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: mapIndex),
+              tokens[dotIndex] == .operator(".", .infix),
+              let receiverIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: dotIndex),
+              case let .identifier(receiverName) = tokens[receiverIndex],
+              !receiverName.hasPrefix("$"),
+              receiverName.first?.isUppercase != true,
+              last(.nonSpaceOrCommentOrLinebreak, before: receiverIndex)?.isOperator(".") != true
+        else { return nil }
+
+        // A trailing closure followed by `?? fallback`, where `??` is the operator that binds
+        // last, so the fallback can't contain an operator like `==`, `&&` or a ternary.
+        guard let closureStartIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: mapIndex),
+              tokens[closureStartIndex] == .startOfScope("{"),
+              let closureEndIndex = endOfScope(at: closureStartIndex),
+              let coalescingIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: closureEndIndex),
+              tokens[coalescingIndex] == .operator("??", .infix),
+              let fallbackStartIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: coalescingIndex),
+              let expressionRange = parseExpressionRange(startingAt: receiverIndex),
+              expressionRange.upperBound >= fallbackStartIndex,
+              !tokens[expressionRange].contains(where: \.isComment)
+        else { return nil }
+
+        let fallbackRange = fallbackStartIndex ... expressionRange.upperBound
+        guard fallbackOperatorsBindTighterThanNilCoalescing(in: fallbackRange) else { return nil }
+
+        // The closure is either `{ name in ... }` or uses `$0`
+        var closureHeaderEndIndex = closureStartIndex
+        var parameterName: String?
+        if let arguments = parseClosureArguments(at: closureStartIndex) {
+            let signature = tokens[closureStartIndex + 1 ..< arguments.inKeywordIndex]
+                .filter { !$0.isSpaceOrCommentOrLinebreak }
+            guard signature.count == 1,
+                  case let .identifier(name) = signature[0],
+                  name != "_"
+            else { return nil }
+
+            parameterName = name
+            closureHeaderEndIndex = arguments.inKeywordIndex
+        }
+
+        guard isSingleExpression(in: closureHeaderEndIndex + 1 ..< closureEndIndex, allowing: .returnStatement),
+              var bodyStartIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: closureHeaderEndIndex),
+              let bodyEndIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: closureEndIndex)
+        else { return nil }
+
+        var returnIndex: Int?
+        if tokens[bodyStartIndex] == .keyword("return") {
+            returnIndex = bodyStartIndex
+            bodyStartIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: bodyStartIndex) ?? closureEndIndex
+        }
+
+        guard bodyStartIndex <= bodyEndIndex else { return nil }
+        let bodyRange = bodyStartIndex ... bodyEndIndex
+        let anonymousArgumentIndices = anonymousArgumentIndices(inClosureAt: closureStartIndex)
+
+        // With `$0`, the unwrapped value is bound to the receiver's name. That would change
+        // the meaning of any other reference to the receiver in the body.
+        if parameterName == nil {
+            guard anonymousArgumentIndices.allSatisfy({ tokens[$0] == .identifier("$0") }),
+                  !bodyRange.contains(where: { isReference(to: receiverName, at: $0) })
+            else { return nil }
+        }
+
+        return OptionalMapWithDefault(
+            receiverIndex: receiverIndex,
+            closureHeaderEndIndex: closureHeaderEndIndex,
+            bindingName: parameterName ?? receiverName,
+            anonymousArgumentIndices: anonymousArgumentIndices,
+            returnIndex: returnIndex,
+            bodyRange: bodyRange,
+            closureEndIndex: closureEndIndex,
+            fallbackRange: fallbackRange
+        )
+    }
+
+    /// The indices of the `$0`, `$1`, etc. arguments of the closure starting at the given index,
+    /// excluding the arguments of any nested closures.
+    func anonymousArgumentIndices(inClosureAt startOfScopeIndex: Int) -> [Int] {
+        guard let endOfScopeIndex = endOfScope(at: startOfScopeIndex) else { return [] }
+        return (startOfScopeIndex + 1 ..< endOfScopeIndex).filter { index in
+            guard case let .identifier(name) = tokens[index], name.hasPrefix("$"), Int(name.dropFirst()) != nil else {
+                return false
+            }
+            return !indexIsWithinNestedClosure(index, startOfScopeIndex: startOfScopeIndex)
+        }
+    }
+
+    /// Whether the token at the given index refers to a variable with the given name,
+    /// rather than being a member like `.name` or an argument label like `name:`
+    func isReference(to name: String, at index: Int) -> Bool {
+        guard tokens[index] == .identifier(name),
+              last(.nonSpaceOrCommentOrLinebreak, before: index)?.isOperator(".") != true
+        else { return false }
+
+        return !isLabel(at: index) || startOfScope(at: index).map { tokens[$0] } != .startOfScope("(")
+    }
+
+    /// Whether all of the infix operators at the root of the given fallback expression
+    /// have a higher precedence than `??`, or are another `??`, which is right associative.
+    func fallbackOperatorsBindTighterThanNilCoalescing(in range: ClosedRange<Int>) -> Bool {
+        let allowedOperators: Set = [
+            ".", "??", "+", "-", "*", "/", "%", "&+", "&-", "&*",
+            "<<", ">>", "&", "|", "^", "...", "..<",
+        ]
+
+        return index(in: Range(range), where: { token in
+            guard case let .operator(string, .infix) = token else { return false }
+            return !allowedOperators.contains(string)
+        }) == nil
+    }
+
+    /// Whether the expression is a whole statement in a position that gives an if expression
+    /// an explicit type, like `let foo: Foo = ...`, `foo = ...`, or the return value of a function
+    /// with an explicit return type. Without one, each branch of an if expression is type checked
+    /// on its own, so a literal like `0`, `""`, `nil` or `.member` could get a different type
+    /// than it had as the right hand side of `??`.
+    func hasContextualType(_ optionalMap: OptionalMapWithDefault) -> Bool {
+        let expressionRange = optionalMap.expressionRange
+
+        // The expression has to be the end of the statement
+        if let nextIndex = index(of: .nonSpaceOrComment, after: expressionRange.upperBound),
+           !tokens[nextIndex].isLinebreak,
+           tokens[nextIndex] != .delimiter(";"),
+           tokens[nextIndex] != .endOfScope("}")
+        {
+            return false
+        }
+
+        guard let previousIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: optionalMap.receiverIndex) else {
+            return false
+        }
+
+        switch tokens[previousIndex] {
+        case .operator("=", .infix):
+            return assignmentHasContextualType(assignmentIndex: previousIndex, expressionRange: expressionRange)
+
+        case .keyword("return"):
+            return returnsFromBodyWithExplicitReturnType(returnIndex: previousIndex)
+
+        case .startOfScope("{"):
+            // The single expression body of a function or computed property
+            return isBodyWithExplicitReturnType(at: previousIndex)
+                && index(of: .nonSpaceOrCommentOrLinebreak, after: expressionRange.upperBound) == endOfScope(at: previousIndex)
+
+        default:
+            return false
+        }
+    }
+
+    /// Whether the expression after the `=` at the given index has the type of the
+    /// property or variable it is assigned to.
+    func assignmentHasContextualType(assignmentIndex: Int, expressionRange: ClosedRange<Int>) -> Bool {
+        // A property declaration like `let foo: Foo = ...`, which isn't a condition like `if let foo = ...`
+        if let introducerIndex = index(of: .keyword, before: assignmentIndex, if: { ["let", "var"].contains($0.string) }),
+           let property = parsePropertyDeclaration(atIntroducerIndex: introducerIndex),
+           property.value?.assignmentIndex == assignmentIndex
+        {
+            guard property.value?.expressionRange.upperBound == expressionRange.upperBound,
+                  property.body == nil,
+                  !isConditionalStatement(at: introducerIndex),
+                  let type = property.type
+            else { return false }
+
+            // An opaque type doesn't give the branches a single contextual type
+            return !type.tokens.contains(.identifier("some"))
+        }
+
+        // An assignment statement like `foo = ...`, `self.foo = ...` or `foo[0] = ...`,
+        // but not `_ = ...`, which discards the value without giving it a type
+        guard let assigneeEndIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: assignmentIndex),
+              tokens[assigneeEndIndex] != .identifier("_"),
+              let assigneeRange = parseExpressionRange(endingAt: assigneeEndIndex)
+        else { return false }
+
+        return isStartOfStatement(at: assigneeRange.lowerBound)
+    }
+
+    /// Whether the `return` at the given index returns from a function, subscript or computed property
+    /// with an explicit return type, either directly or from within statements like `if`, `for` or `switch`,
+    /// or from within an `#if` block.
+    func returnsFromBodyWithExplicitReturnType(returnIndex: Int) -> Bool {
+        var scopeIndex = startOfScope(at: returnIndex)
+        while let index = scopeIndex,
+              [.startOfScope("{"), .startOfScope(":"), .startOfScope("#if")].contains(tokens[index])
+        {
+            if tokens[index] == .startOfScope("{") {
+                if isBodyWithExplicitReturnType(at: index) {
+                    return true
+                }
+
+                // A closure, or any other declaration body like a function without a return type
+                if isStartOfClosure(at: index) || isStartOfDeclarationBody(at: index) {
+                    return false
+                }
+            }
+
+            scopeIndex = startOfScope(at: index)
+        }
+        return false
+    }
+
+    /// Whether the scope at the given index is the body of a function, subscript or computed property
+    /// with an explicit return type that isn't opaque.
+    func isBodyWithExplicitReturnType(at startOfScopeIndex: Int) -> Bool {
+        guard let keywordIndex = indexOfLastSignificantKeyword(
+            at: startOfScopeIndex,
+            excluding: ["throws", "rethrows", "where"]
+        ) else { return false }
+
+        let name: String?
+        let returnType: TypeName?
+        let bodyRange: ClosedRange<Int>?
+        switch tokens[keywordIndex] {
+        case .keyword("func"), .keyword("subscript"):
+            let function = parseFunctionDeclaration(keywordIndex: keywordIndex)
+            name = function?.name
+            returnType = function?.returnType
+            bodyRange = function?.bodyRange
+        case .keyword("var"):
+            let property = parsePropertyDeclaration(atIntroducerIndex: keywordIndex)
+            name = property?.identifier
+            returnType = property?.value == nil ? property?.type : nil
+            bodyRange = property?.body?.scopeRange
+        default:
+            return false
+        }
+
+        guard let returnType,
+              let bodyRange,
+              getterScope(inBodyScope: bodyRange)?.lowerBound == startOfScopeIndex,
+              !returnType.tokens.contains(.identifier("some"))
+        else { return false }
+
+        // In a result builder, an if expression would be a component of the result builder instead.
+        // Result builder types conventionally have names ending in `Builder`, and the `body` of
+        // a SwiftUI `View` or `ViewModifier` is implicitly a `@ViewBuilder`.
+        if modifiersForDeclaration(at: keywordIndex, contains: { _, modifier in modifier.hasSuffix("Builder") }) {
+            return false
+        }
+        if name == "body" {
+            let enclosingType = parseEnclosingType(containing: keywordIndex)
+            return !isViewType(enclosingType) && !isViewModifierType(enclosingType)
+        }
+        return true
+    }
+
+    /// Replaces `receiver.map { body } ?? fallback` with `if let receiver { body } else { fallback }`
+    func convertToIfLetExpression(_ optionalMap: OptionalMapWithDefault) {
+        let receiverName = tokens[optionalMap.receiverIndex].string
+        let isMultiline = tokens[optionalMap.closureHeaderEndIndex ... optionalMap.closureEndIndex]
+            .contains(where: \.isLinebreak)
+
+        // Working backwards so the earlier indices stay valid.
+        // `?? fallback` becomes `else { fallback }`.
+        if isMultiline {
+            let indent = currentIndentForLine(at: optionalMap.closureEndIndex)
+            let linebreak = linebreakToken(for: optionalMap.closureEndIndex)
+            insert([linebreak, .space(indent), .endOfScope("}")], at: optionalMap.fallbackRange.upperBound + 1)
+            replaceTokens(
+                in: optionalMap.closureEndIndex + 1 ..< optionalMap.fallbackRange.lowerBound,
+                with: [.space(" "), .keyword("else"), .space(" "), .startOfScope("{"), linebreak, .space(indent + options.indent)]
+            )
+        } else {
+            insert([.space(" "), .endOfScope("}")], at: optionalMap.fallbackRange.upperBound + 1)
+            replaceTokens(
+                in: optionalMap.closureEndIndex + 1 ..< optionalMap.fallbackRange.lowerBound,
+                with: [.space(" "), .keyword("else"), .space(" "), .startOfScope("{"), .space(" ")]
+            )
+        }
+
+        // The body keeps its formatting, with `$0` replaced by the bound name
+        for index in optionalMap.anonymousArgumentIndices {
+            replaceToken(at: index, with: .identifier(optionalMap.bindingName))
+        }
+        if let returnIndex = optionalMap.returnIndex {
+            removeTokens(in: returnIndex ..< optionalMap.bodyRange.lowerBound)
+        }
+
+        // `receiver.map { name in` becomes `if let name = receiver {`
+        var header: [Token] = [.keyword("if"), .space(" "), .keyword("let"), .space(" "), .identifier(optionalMap.bindingName)]
+        if optionalMap.bindingName != receiverName {
+            header += [.space(" "), .operator("=", .infix), .space(" "), .identifier(receiverName)]
+        }
+        header += [.space(" "), .startOfScope("{")]
+        replaceTokens(in: optionalMap.receiverIndex ... optionalMap.closureHeaderEndIndex, with: header)
     }
 }

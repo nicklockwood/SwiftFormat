@@ -1738,7 +1738,7 @@ Option | Description
 
 ## ifExpressions
 
-Prefer if expressions over ternary operators in functions and computed properties.
+Prefer if expressions over ternary operators in functions and computed properties, and over `Optional.map` with a `??` default value.
 
 Option | Description
 --- | ---
@@ -1756,6 +1756,18 @@ Option | Description
 +         "bar"
 +     }
   }
+```
+
+```diff
+  func label(for count: Int?) -> String {
+-     count.map { "\($0) items" } ?? "No items"
++     if let count { "\(count) items" } else { "No items" }
+  }
+```
+
+```diff
+- let width: Double = size.map { $0.width * scale } ?? 0
++ let width: Double = if let size { size.width * scale } else { 0 }
 ```
 
 </details>

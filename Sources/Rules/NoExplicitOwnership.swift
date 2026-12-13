@@ -15,9 +15,16 @@ public extension FormatRule {
     ) { formatter in
         // Ownership modifiers can't be removed from noncopyable types
         let noncopyableTypeNames = formatter.noncopyableTypeNames()
-        func isNoncopyableType(named name: String?) -> Bool {
+        let typeAliasTargets = formatter.typeAliasTargetNames()
+        func isNoncopyableType(named name: String?, visitedAliases: Set<String> = []) -> Bool {
             guard let name else { return false }
             if noncopyableTypeNames.contains(name) {
+                return true
+            }
+            // A type alias like `typealias Storage = Handle<Element>` is noncopyable if its target is
+            if let target = typeAliasTargets[name], !visitedAliases.contains(name),
+               isNoncopyableType(named: target, visitedAliases: visitedAliases.union([name]))
+            {
                 return true
             }
             guard let fileURL = formatter.currentFileURL else { return false }
@@ -70,6 +77,15 @@ public extension FormatRule {
                 if isNoncopyableType(named: type.nominalTypeName) {
                     return
                 }
+                // `Optional<T>` is noncopyable when `T` is, like `T?`
+                if type.nominalTypeName == "Optional",
+                   let genericStart = formatter.index(of: .startOfScope("<"), after: nextTokenIndex),
+                   genericStart < type.range.upperBound,
+                   let wrappedIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: genericStart),
+                   isNoncopyableType(named: formatter.parseType(at: wrappedIndex)?.nominalTypeName)
+                {
+                    return
+                }
                 // `Self` is the enclosing type, which may be declared in another file
                 if type.nominalTypeName == "Self", enclosingTypeMayBeNoncopyable(at: keywordIndex) {
                     return
@@ -96,6 +112,33 @@ public extension FormatRule {
 }
 
 extension Formatter {
+    /// The type aliases declared in this file, mapped to the name of the type they refer to,
+    /// e.g. `Storage` to `Handle` for `typealias Storage = Handle<Element>`.
+    func typeAliasTargetNames() -> [String: String] {
+        var targets = [String: String]()
+        forEach(.keyword("typealias")) { i, _ in
+            guard let nameIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: i),
+                  tokens[nameIndex].isIdentifier,
+                  var equalsIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: nameIndex)
+            else { return }
+
+            // Skip over the generic parameters in `typealias Storage<T> = Handle<T>`
+            if tokens[equalsIndex] == .startOfScope("<"),
+               let endOfGenericParameters = endOfScope(at: equalsIndex),
+               let next = index(of: .nonSpaceOrCommentOrLinebreak, after: endOfGenericParameters)
+            {
+                equalsIndex = next
+            }
+
+            guard tokens[equalsIndex] == .operator("=", .infix),
+                  let typeIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: equalsIndex),
+                  let target = parseType(at: typeIndex)?.nominalTypeName
+            else { return }
+            targets[tokens[nameIndex].string] = target
+        }
+        return targets
+    }
+
     /// The names of the types and generic parameters in this file that suppress `Copyable`,
     /// e.g. `Foo` in `struct Foo: Sendable, ~Copyable` or `T` in `<T: ~Copyable>` and `where T: ~Copyable`.
     func noncopyableTypeNames() -> Set<String> {

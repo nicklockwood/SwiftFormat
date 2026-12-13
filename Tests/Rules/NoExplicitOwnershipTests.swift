@@ -253,6 +253,86 @@ final class NoExplicitOwnershipTests: XCTestCase {
         try testProjectFormatting(for: input, output, declarations: declarations)
     }
 
+    func testDoesntRemoveOwnershipKeywordsFromTypeAliasOfNoncopyableType() {
+        let input = """
+        struct Handle<Element>: ~Copyable {}
+
+        struct Box<Element>: ~Copyable {
+            typealias Storage = Handle<Element>
+
+            func store(_ storage: consuming Storage) {}
+        }
+
+        typealias Count = Int
+
+        func count(_ value: consuming Count) {}
+        """
+
+        let output = """
+        struct Handle<Element>: ~Copyable {}
+
+        struct Box<Element>: ~Copyable {
+            typealias Storage = Handle<Element>
+
+            func store(_ storage: consuming Storage) {}
+        }
+
+        typealias Count = Int
+
+        func count(_ value: Count) {}
+        """
+
+        testFormatting(for: input, output, rule: .noExplicitOwnership, exclude: [.unusedArguments])
+    }
+
+    func testDoesntRemoveOwnershipKeywordsFromOptionalOfNoncopyableType() {
+        let input = """
+        func isNil<T: ~Copyable>(_ value: borrowing Optional<T>, _ other: borrowing T?) -> Bool {
+            true
+        }
+
+        func isNil<U>(_ value: borrowing Optional<U>) -> Bool {
+            true
+        }
+        """
+
+        let output = """
+        func isNil<T: ~Copyable>(_ value: borrowing Optional<T>, _ other: borrowing T?) -> Bool {
+            true
+        }
+
+        func isNil<U>(_ value: Optional<U>) -> Bool {
+            true
+        }
+        """
+
+        testFormatting(for: input, output, rule: .noExplicitOwnership,
+                       exclude: [.unusedArguments, .typeSugar])
+    }
+
+    func testProjectDoesntRemoveOwnershipKeywordsFromTypeAliasOfNoncopyableTypeInAnotherFile() throws {
+        let declarations = """
+        struct Handle<Element>: ~Copyable {}
+        struct Plain {}
+        """
+
+        let input = """
+        typealias Storage = Handle<Int>
+        typealias Value = Plain
+
+        func store(_ storage: consuming Storage, _ value: consuming Value) {}
+        """
+
+        let output = """
+        typealias Storage = Handle<Int>
+        typealias Value = Plain
+
+        func store(_ storage: consuming Storage, _ value: Value) {}
+        """
+
+        try testProjectFormatting(for: input, output, declarations: declarations)
+    }
+
     func testDoesntRemoveEnumCasesNamedConsumingOrBorrowing() {
         let input = """
         enum Ownership {

@@ -101,17 +101,28 @@ public extension FormatRule {
 
                     // If the doc comment marker was the whole body (e.g. `/**` followed by
                     // a linebreak), remove the body rather than leaving it empty, so other
-                    // rules don't treat the comment as having inline content.
-                    let updatedCommentBody = String(commentBody.string.dropFirst())
-                    if updatedCommentBody.isEmpty {
-                        formatter.removeToken(at: index + 1)
-                    } else {
-                        formatter.replaceToken(at: index + 1, with: .commentBody(updatedCommentBody))
-                    }
+                    // rules don't treat the comment as having inline content. Space after the
+                    // marker gets its own token, the same as when a regular comment is parsed.
+                    let updatedCommentBody = commentBody.string.unicodeScalars.dropFirst()
+                    let space = updatedCommentBody.prefix(while: \.isSpace)
+                    let text = updatedCommentBody.dropFirst(space.count)
+                    formatter.replaceToken(at: index + 1, with: [
+                        space.isEmpty ? nil : .space(String(space)),
+                        text.isEmpty ? nil : .commentBody(String(text)),
+                    ].compactMap { $0 })
                 }
 
             } else if useDocComment, !preserveRegularComments {
-                formatter.insert(.commentBody(startOfDocCommentBody), at: index + 1)
+                // Space after the comment marker becomes part of the doc comment body,
+                // the same as when a doc comment is parsed.
+                if case let .space(space)? = formatter.token(at: index + 1),
+                   case let .commentBody(body)? = formatter.token(at: index + 2)
+                {
+                    formatter.replaceTokens(in: index + 1 ... index + 2,
+                                            with: .commentBody(startOfDocCommentBody + space + body))
+                } else {
+                    formatter.insert(.commentBody(startOfDocCommentBody), at: index + 1)
+                }
             }
         }
     } examples: {

@@ -177,7 +177,7 @@ final class DocCommentsTests: XCTestCase {
         }
         """
 
-        testFormatting(for: input, output, rule: .docComments, exclude: [.spaceInsideComments, .redundantVariable])
+        testFormatting(for: input, output, rule: .docComments, exclude: [.redundantVariable])
     }
 
     func testPreservesDocComments() {
@@ -1173,6 +1173,42 @@ final class DocCommentsTests: XCTestCase {
         """
 
         testFormatting(for: input, [output], rules: [.docComments, .spaceInsideComments, .trailingSpace])
+    }
+
+    func testCommentConvertedToDocCommentIsWrapped() {
+        let input = """
+        // A comment that is long enough to wrap
+        let foo = 5
+        """
+
+        let output = """
+        /// A comment that is long
+        /// enough to wrap
+        let foo = 5
+        """
+
+        testFormatting(for: input, [output], rules: [.docComments, .wrapSingleLineComments],
+                       options: FormatOptions(maxWidth: 30))
+    }
+
+    func testTrailingDocCommentConvertedToCommentIsWrapped() {
+        let input = """
+        func foo() {
+            bar() /// a long comment
+            baz()
+        }
+        """
+
+        let output = """
+        func foo() {
+            bar() // a long
+            // comment
+            baz()
+        }
+        """
+
+        testFormatting(for: input, [output], rules: [.docComments, .wrapSingleLineComments],
+                       options: FormatOptions(maxWidth: 20))
     }
 
     func testDocCommentBeforeConditionalAttributes() {

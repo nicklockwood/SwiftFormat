@@ -48,6 +48,12 @@ public extension FormatRule {
             if words.isEmpty || comment == commentPrefix {
                 return
             }
+            // Drop the spaces where the comment is split, so they aren't left
+            // at the end of the line or at the start of the next one
+            while comment.hasSuffix(" ") {
+                comment.removeLast()
+            }
+            words = Array(words.drop(while: \.isEmpty))
             var prefix = formatter.tokens[i ..< startIndex]
             if let token = formatter.token(at: startOfLine), case .space = token {
                 prefix.insert(token, at: prefix.startIndex)

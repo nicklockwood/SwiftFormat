@@ -585,8 +585,12 @@ extension Formatter {
               !tokens[expressionRange].contains(where: \.isComment)
         else { return nil }
 
+        // A fallback that continues on the next line, like `?? 0` followed by `+ offset`,
+        // would leave the closing brace of the `else` branch after the continued line.
         let fallbackRange = fallbackStartIndex ... expressionRange.upperBound
-        guard fallbackOperatorsBindTighterThanNilCoalescing(in: fallbackRange) else { return nil }
+        guard fallbackOperatorsBindTighterThanNilCoalescing(in: fallbackRange),
+              !tokens[fallbackRange].contains(where: \.isLinebreak)
+        else { return nil }
 
         // The closure is either `{ name in ... }` or uses `$0`
         var closureHeaderEndIndex = closureStartIndex

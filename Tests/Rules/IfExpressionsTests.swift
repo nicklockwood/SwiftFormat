@@ -845,6 +845,37 @@ final class IfExpressionsTests: XCTestCase {
         testFormatting(for: input, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
     }
 
+    func testPreserveOptionalMapInsideOtherExpressions() {
+        let input = """
+        let total: Int = 1 + (count.map { $0 * 2 } ?? 0)
+        let fallback: Int = other ?? count.map { $0 * 2 } ?? 0
+        let largest: Int = max(count.map { $0 * 2 } ?? 0, 1)
+        let next: Int = values.index(after: count.map { $0 * 2 } ?? 0)
+        let element: Int = values[count.map { $0 * 2 } ?? 0]
+        let elements: [Int] = [count.map { $0 * 2 } ?? 0, 1]
+        let pair: (Int, Int) = (count.map { $0 * 2 } ?? 0, 1)
+        let totals: [String: Int] = ["total": count.map { $0 * 2 } ?? 0]
+        let title: String = "Total: \\(count.map { $0 * 2 } ?? 0)"
+        let greeting: String = (name.map { "Hello, \\($0)" } ?? "Hello").uppercased()
+        let sign: Int = count.map { $0 > 0 } ?? false ? 1 : -1
+
+        func update(total: Int = count.map { $0 * 2 } ?? 0) {
+            print(total)
+        }
+        """
+        testFormatting(for: input, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testPreserveOptionalMapWithFallbackOnMultipleLines() {
+        let input = """
+        let total: Int = count.map { $0 * 2 } ?? 0
+            + offset
+        let greeting: String = name.map { "Hello, \\($0)" } ?? "Hello"
+            .uppercased()
+        """
+        testFormatting(for: input, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
     func testPreserveOptionalMapWhenBodyReferencesReceiver() {
         let input = """
         let total: Int = count.map { $0 + offset(count) } ?? 0

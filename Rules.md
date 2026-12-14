@@ -1738,7 +1738,7 @@ Option | Description
 
 ## ifExpressions
 
-Prefer if expressions over ternary operators in functions and computed properties, and over `Optional.map` with a `??` default value.
+Prefer if expressions over ternary operators where the result type is known, and over `Optional.map` with a `??` default value.
 
 Option | Description
 --- | ---
@@ -1756,6 +1756,11 @@ Option | Description
 +         "bar"
 +     }
   }
+```
+
+```diff
+- let width: Double = isExpanded ? 20 : 10
++ let width: Double = if isExpanded { 20 } else { 10 }
 ```
 
 ```diff

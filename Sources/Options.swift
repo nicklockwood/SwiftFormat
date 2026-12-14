@@ -1008,6 +1008,7 @@ public struct FormatOptions: CustomStringConvertible {
     public var selfRequired: Set<String>
     public var throwCapturing: Set<String>
     public var asyncCapturing: Set<String>
+    public var preserveSwiftUIPropertyWrapperAccessControl: Set<String>
     public var experimentalRules: Bool
     public var importGrouping: [ImportGrouping]
     public var hoistImports: Bool
@@ -1196,6 +1197,10 @@ public struct FormatOptions: CustomStringConvertible {
                 ],
                 throwCapturing: Set<String> = ["expect", "XCTUnwrap"],
                 asyncCapturing: Set<String> = [],
+                preserveSwiftUIPropertyWrapperAccessControl: Set<String> = [
+                    "@Binding",
+                    "@ObservedObject",
+                ],
                 experimentalRules: Bool = false,
                 importGrouping: [ImportGrouping] = [.accessControl, .alpha],
                 hoistImports: Bool = true,
@@ -1372,6 +1377,7 @@ public struct FormatOptions: CustomStringConvertible {
         self.selfRequired = selfRequired
         self.throwCapturing = throwCapturing
         self.asyncCapturing = asyncCapturing
+        self.preserveSwiftUIPropertyWrapperAccessControl = preserveSwiftUIPropertyWrapperAccessControl
         self.experimentalRules = experimentalRules
         self.importGrouping = importGrouping
         self.hoistImports = hoistImports

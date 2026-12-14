@@ -2898,7 +2898,11 @@ Adds `private` access control to SwiftUI state properties without existing acces
 
 ## privateSwiftUIDynamicProperties
 
-Adds `private` access control to SwiftUI dynamic properties without existing access control modifiers.
+Adds `private` access control to SwiftUI dynamic properties without existing access control modifiers. Wrappers listed in `--preserve-swiftui-property-wrapper-access-control` are left alone.
+
+Option | Description
+--- | ---
+`--preserve-swiftui-property-wrapper-access-control` | Comma-delimited list of SwiftUI property wrappers whose access control should be preserved, because the value is provided by the parent view
 
 <details>
 <summary>Examples</summary>
@@ -2917,6 +2921,10 @@ Adds `private` access control to SwiftUI dynamic properties without existing acc
 - @Environment(\.colorScheme) var colorScheme
 + @Environment(\.colorScheme) private var colorScheme
 ```
+
+`@Binding` and `@ObservedObject` properties are preserved by default,
+because the parent view provides them and making them `private` would
+also make the synthesized memberwise initializer private.
 
 </details>
 <br/>

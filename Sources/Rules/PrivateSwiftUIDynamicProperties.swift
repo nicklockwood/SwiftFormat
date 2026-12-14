@@ -10,9 +10,11 @@ import Foundation
 
 public extension FormatRule {
     static let privateSwiftUIDynamicProperties = FormatRule(
-        help: "Adds `private` access control to SwiftUI dynamic properties without existing access control modifiers.",
-        disabledByDefault: true
+        help: "Adds `private` access control to SwiftUI dynamic properties without existing access control modifiers. Wrappers listed in `--preserve-swiftui-property-wrapper-access-control` are left alone.",
+        disabledByDefault: true,
+        options: ["preserve-swiftui-property-wrapper-access-control"]
     ) { formatter in
+        _ = formatter.options.preserveSwiftUIPropertyWrapperAccessControl
         formatter.makeSwiftUIDynamicPropertiesPrivate()
     } examples: {
         """
@@ -30,6 +32,10 @@ public extension FormatRule {
         - @Environment(\\.colorScheme) var colorScheme
         + @Environment(\\.colorScheme) private var colorScheme
         ```
+
+        `@Binding` and `@ObservedObject` properties are preserved by default,
+        because the parent view provides them and making them `private` would
+        also make the synthesized memberwise initializer private.
         """
     }
 }

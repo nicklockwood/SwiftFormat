@@ -900,6 +900,12 @@ struct _Descriptors {
         help: "List of functions with async @autoclosure arguments (detected automatically when declared in the same file, or in other project files when project indexing is available)",
         keyPath: \FormatOptions.asyncCapturing
     )
+    let preserveSwiftUIPropertyWrapperAccessControl = OptionDescriptor(
+        argumentName: "preserve-swiftui-property-wrapper-access-control",
+        displayName: "Preserve SwiftUI Property Wrapper Access Control",
+        help: "Comma-delimited list of SwiftUI property wrappers whose access control should be preserved, because the value is provided by the parent view",
+        keyPath: \FormatOptions.preserveSwiftUIPropertyWrapperAccessControl
+    )
     let importGrouping = OptionDescriptor(
         argumentName: "import-grouping",
         displayName: "Import Grouping",

@@ -88,6 +88,52 @@ final class PrivateSwiftUIDynamicPropertiesTests: XCTestCase {
         testFormatting(for: input, output, rule: .privateSwiftUIDynamicProperties)
     }
 
+    func testPreserveOptionSkipsListedWrapper() {
+        let input = """
+        struct ContentView: View {
+            @EnvironmentObject var store: Store
+            @State var isVisible: Bool
+        }
+        """
+        let output = """
+        struct ContentView: View {
+            @EnvironmentObject var store: Store
+            @State private var isVisible: Bool
+        }
+        """
+        let options = FormatOptions(
+            preserveSwiftUIPropertyWrapperAccessControl: ["@Binding", "@ObservedObject", "@EnvironmentObject"]
+        )
+        testFormatting(for: input, output, rule: .privateSwiftUIDynamicProperties, options: options)
+    }
+
+    func testPreserveOptionCanBeEmptied() {
+        let input = """
+        struct ContentView: View {
+            @Binding var isPresented: Bool
+            @ObservedObject var viewModel: ViewModel
+        }
+        """
+        let output = """
+        struct ContentView: View {
+            @Binding private var isPresented: Bool
+            @ObservedObject private var viewModel: ViewModel
+        }
+        """
+        let options = FormatOptions(preserveSwiftUIPropertyWrapperAccessControl: [])
+        testFormatting(for: input, output, rule: .privateSwiftUIDynamicProperties, options: options)
+    }
+
+    func testPreserveOptionAcceptsWrapperWithoutAtSign() {
+        let input = """
+        struct ContentView: View {
+            @ObservedObject var viewModel: ViewModel
+        }
+        """
+        let options = FormatOptions(preserveSwiftUIPropertyWrapperAccessControl: ["ObservedObject"])
+        testFormatting(for: input, rule: .privateSwiftUIDynamicProperties, options: options)
+    }
+
     func testPrivateNamespacedDynamicProperty() {
         let input = """
         struct ContentView: View {

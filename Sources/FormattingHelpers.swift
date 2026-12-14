@@ -3960,31 +3960,29 @@ extension Formatter {
         insertSpace(indent, at: insertionIndex + 1)
     }
 
+    func isPrivateSwiftUIPropertyCandidate(_ declaration: Declaration) -> Bool {
+        guard declaration.isStoredInstanceProperty,
+              isViewType(declaration.parentType) || isViewModifierType(declaration.parentType),
+              let propertyWrapper = declaration.swiftUIPropertyWrapper,
+              propertyWrapper != "@Binding" ||
+              declaration.parentType?.visibility() == .public ||
+              declaration.parentType?.visibility() == .open
+        else { return false }
+
+        return !modifiersForDeclaration(at: declaration.keywordIndex, contains: { _, modifier in
+            modifier == "@Previewable" || _FormatRules.aclSetterModifiers.contains(modifier)
+        })
+    }
+
     func makeSwiftUIDynamicPropertiesPrivate() {
         parseDeclarations().forEachRecursiveDeclaration { declaration in
-            guard declaration.isStoredInstanceProperty,
-                  isViewType(declaration.parentType) || isViewModifierType(declaration.parentType),
-                  let propertyWrapper = declaration.swiftUIPropertyWrapper,
-                  propertyWrapper != "@Binding" ||
-                  declaration.parentType?.visibility() == .public ||
-                  declaration.parentType?.visibility() == .open
+            guard isPrivateSwiftUIPropertyCandidate(declaration),
+                  !modifiersForDeclaration(at: declaration.keywordIndex, contains: { _, modifier in
+                      _FormatRules.aclModifiers.contains(modifier)
+                  })
             else { return }
 
-            let keywordIndex = declaration.keywordIndex
-
-            // Don't override any existing access control:
-            guard !modifiersForDeclaration(at: keywordIndex, contains: { _, modifier in
-                _FormatRules.aclModifiers.contains(modifier) || _FormatRules.aclSetterModifiers.contains(modifier)
-            }) else {
-                return
-            }
-
-            // Check for @Previewable - we won't modify @Previewable macros.
-            guard !modifiersForDeclaration(at: keywordIndex, contains: "@Previewable") else {
-                return
-            }
-
-            insert([.keyword("private"), .space(" ")], at: keywordIndex)
+            insert([.keyword("private"), .space(" ")], at: declaration.keywordIndex)
         }
     }
 

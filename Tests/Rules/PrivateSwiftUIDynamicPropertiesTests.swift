@@ -93,6 +93,26 @@ final class PrivateSwiftUIDynamicPropertiesTests: XCTestCase {
         testFormatting(for: input, rule: .privateSwiftUIDynamicProperties, exclude: [.redundantPublic])
     }
 
+    func testExplicitAccessIsNotRedundantWhenRemovalWouldMakeAPropertyPrivate() {
+        let input = """
+        struct ContentView: View {
+            @State internal var counter: Int
+            @ObservedObject public var model: Model
+            @Binding internal var isPresented: Bool
+            public var title: String
+        }
+        """
+        let output = """
+        struct ContentView: View {
+            @State internal var counter: Int
+            @ObservedObject public var model: Model
+            @Binding var isPresented: Bool
+            var title: String
+        }
+        """
+        testFormatting(for: input, [output], rules: [.privateSwiftUIDynamicProperties, .redundantInternal, .redundantPublic])
+    }
+
     func testDoesNotModifyNonStoredProperties() {
         let input = """
         struct ContentView: View {

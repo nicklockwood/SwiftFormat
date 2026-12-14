@@ -57,6 +57,12 @@ public extension FormatRule {
                 return
             }
 
+            if formatter.options.enabledRules.contains(FormatRule.privateSwiftUIDynamicProperties.name),
+               formatter.isPrivateSwiftUIPropertyCandidate(declaration)
+            {
+                return
+            }
+
             switch parentType.keyword {
             case "extension":
                 // Inside an extension where the extended type is internal, any `public` modifier has no effect.

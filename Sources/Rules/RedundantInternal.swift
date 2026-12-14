@@ -12,9 +12,18 @@ public extension FormatRule {
     static let redundantInternal = FormatRule(
         help: "Remove redundant internal access control."
     ) { formatter in
+        let declarations = formatter.options.enabledRules.contains(FormatRule.privateSwiftUIDynamicProperties.name)
+            ? formatter.parseDeclarations() : []
         formatter.forEach(.keyword("internal")) { internalKeywordIndex, _ in
             // Don't remove import acl
             if formatter.next(.nonSpaceOrComment, after: internalKeywordIndex) == .keyword("import") {
+                return
+            }
+
+            // Removing explicit access would let privateSwiftUIDynamicProperties make this property private.
+            if let declaration = declarations.declaration(containing: internalKeywordIndex),
+               formatter.isPrivateSwiftUIPropertyCandidate(declaration)
+            {
                 return
             }
 

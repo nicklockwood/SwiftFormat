@@ -86,6 +86,14 @@ public extension FormatRule {
             guard !formatter.closureCapturesReduceIntoAccumulator(at: openBraceIndex, endingAt: closeBraceIndex)
             else { return }
 
+            // A lazy `map` runs its closure in between the consumer's steps rather than all up front.
+            // If the consumer's arguments refer to a name the map closure also uses, the consumer may
+            // change it partway through (`offset += 1` in a `reduce` closure), and later elements would
+            // then be mapped with the new value. Whether a name is changed can't be told reliably from
+            // the tokens alone (a mutating method call changes it too), so leave these alone.
+            guard !formatter.consumerCall(at: callIndex, sharesNamesWithClosureAt: openBraceIndex)
+            else { return }
+
             // `AsyncSequence` has `map` and async versions of these consumers, but no `lazy`. Calls to
             // them have to be awaited, so leave an awaited chain alone: its receiver may be one.
             guard !formatter.isAwaited(at: mapIndex) else { return }
@@ -109,6 +117,44 @@ public extension FormatRule {
 }
 
 extension Formatter {
+    /// Whether the call starting at `callIndex`, including any trailing closure, refers to a bare name
+    /// that the body of the closure starting at `closureIndex` also refers to, other than the
+    /// closure's own arguments.
+    func consumerCall(at callIndex: Int, sharesNamesWithClosureAt closureIndex: Int) -> Bool {
+        guard let closureEnd = endOfScope(at: closureIndex),
+              var callEnd = endOfScope(at: callIndex)
+        else { return true }
+
+        if tokens[callIndex] == .startOfScope("("),
+           let next = index(of: .nonSpaceOrCommentOrLinebreak, after: callEnd),
+           tokens[next] == .startOfScope("{"), isStartOfClosure(at: next),
+           let trailingClosureEnd = endOfScope(at: next)
+        {
+            callEnd = trailingClosureEnd
+        }
+
+        let arguments = parseClosureArguments(at: closureIndex)
+        let argumentNames = closureLocalNames(arguments)
+        let bodyStart = (arguments?.inKeywordIndex ?? closureIndex) + 1
+
+        func bareNames(in range: Range<Int>) -> Set<String> {
+            var names = Set<String>()
+            for index in range {
+                guard case let .identifier(name) = tokens[index],
+                      !tokens[index].isLiteralIdentifier, name != "_", !name.hasPrefix("$"),
+                      last(.nonSpaceOrCommentOrLinebreak, before: index)?.isOperator(".") != true,
+                      !isLabel(at: index)
+                else { continue }
+                names.insert(tokens[index].unescaped())
+            }
+            return names
+        }
+
+        let closureNames = bareNames(in: bodyStart ..< closureEnd).subtracting(argumentNames)
+        guard !closureNames.isEmpty else { return false }
+        return !closureNames.isDisjoint(with: bareNames(in: callIndex + 1 ..< callEnd))
+    }
+
     /// The first parameter of the standard `reduce(into:_:)` closure is `inout`.
     func closureCapturesReduceIntoAccumulator(at start: Int, endingAt end: Int) -> Bool {
         let arguments = parseClosureArguments(at: start)

@@ -3961,11 +3961,15 @@ extension Formatter {
     }
 
     func makeSwiftUIDynamicPropertiesPrivate() {
+        // These wrappers are passed in by the parent view, so making them private
+        // would make the synthesized memberwise initializer private as well.
+        let parentInjectedWrappers = ["@Binding", "@ObservedObject"]
+
         parseDeclarations().forEachRecursiveDeclaration { declaration in
             guard declaration.isStoredInstanceProperty,
                   isViewType(declaration.parentType) || isViewModifierType(declaration.parentType),
                   let propertyWrapper = declaration.swiftUIPropertyWrapper,
-                  propertyWrapper != "@Binding" ||
+                  !parentInjectedWrappers.contains(propertyWrapper) ||
                   declaration.parentType?.visibility() == .public ||
                   declaration.parentType?.visibility() == .open
             else { return }

@@ -27,7 +27,7 @@ final class PrivateSwiftUIDynamicPropertiesTests: XCTestCase {
             @Binding var isPresented: Bool
             @Environment(\\.openURL) private var openURL
             @EnvironmentObject private var store: Store
-            @ObservedObject private var viewModel: ViewModel
+            @ObservedObject var viewModel: ViewModel
             @StateObject private var model: Model
         }
         """
@@ -60,6 +60,29 @@ final class PrivateSwiftUIDynamicPropertiesTests: XCTestCase {
 
         open class OpenContentView: View {
             @Binding private var text: String
+        }
+        """
+        testFormatting(for: input, output, rule: .privateSwiftUIDynamicProperties)
+    }
+
+    func testDoesNotMakeObservedObjectPrivateInInternalType() {
+        let input = """
+        struct ContentView: View {
+            @ObservedObject var viewModel: ViewModel
+        }
+        """
+        testFormatting(for: input, rule: .privateSwiftUIDynamicProperties)
+    }
+
+    func testMakesObservedObjectPrivateInPublicOrOpenType() {
+        let input = """
+        public struct PublicContentView: View {
+            @ObservedObject var viewModel: ViewModel
+        }
+        """
+        let output = """
+        public struct PublicContentView: View {
+            @ObservedObject private var viewModel: ViewModel
         }
         """
         testFormatting(for: input, output, rule: .privateSwiftUIDynamicProperties)

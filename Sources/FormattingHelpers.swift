@@ -3500,6 +3500,14 @@ extension Formatter {
                             || selfCapture == "unowned(safe) self"
                             || selfCapture == "unowned(unsafe) self"
                         {
+                            // Inside a `[weak self]` closure, this captures the unwrapped `self`
+                            // local rather than self itself. Before the Swift 6 language mode,
+                            // that doesn't enable implicit self in the nested closure.
+                            if options.languageMode < "6",
+                               closureStack.contains(where: { $0.selfCapture == "weak self" })
+                            {
+                                return false
+                            }
                             return true
                         }
 

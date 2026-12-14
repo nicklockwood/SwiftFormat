@@ -1709,7 +1709,7 @@ final class RedundantSelfTests: XCTestCase {
                         print(self.bar)
                     }
                     closure { [self] in
-                        print(bar)
+                        print(self.bar)
                     }
                     print(bar)
                 }
@@ -1735,6 +1735,116 @@ final class RedundantSelfTests: XCTestCase {
         let options = FormatOptions(swiftVersion: "5.8")
         testFormatting(for: input, output, rule: .redundantSelf,
                        options: options, exclude: [.redundantOptionalBinding, .blankLinesAfterGuardStatements])
+    }
+
+    func testRedundantSelfPreservesSelfInNestedClosureCapturingUnwrappedWeakSelfInSwift5Mode() {
+        // In the Swift 5 language mode, capturing a `self` that was unwrapped from an outer
+        // `[weak self]` capture doesn't enable implicit self in the nested closure.
+        let input = """
+        class Foo {
+            var bar = 0
+
+            func baaz() {
+                closure { [weak self] in
+                    guard let self else {
+                        return
+                    }
+
+                    self.bar += 1
+                    closure { [self] in
+                        self.bar += 1
+                    }
+                    closure { [unowned self] in
+                        self.bar += 1
+                    }
+                    closure { [weak self] in
+                        guard let self else {
+                            return
+                        }
+
+                        self.bar += 1
+                    }
+                }
+            }
+        }
+        """
+        let output = """
+        class Foo {
+            var bar = 0
+
+            func baaz() {
+                closure { [weak self] in
+                    guard let self else {
+                        return
+                    }
+
+                    bar += 1
+                    closure { [self] in
+                        self.bar += 1
+                    }
+                    closure { [unowned self] in
+                        self.bar += 1
+                    }
+                    closure { [weak self] in
+                        guard let self else {
+                            return
+                        }
+
+                        bar += 1
+                    }
+                }
+            }
+        }
+        """
+        let options = FormatOptions(swiftVersion: "6.2", languageMode: "5")
+        testFormatting(for: input, output, rule: .redundantSelf, options: options)
+    }
+
+    func testRedundantSelfRemovesSelfInNestedClosureCapturingUnwrappedWeakSelfInSwift6Mode() {
+        let input = """
+        class Foo {
+            var bar = 0
+
+            func baaz() {
+                closure { [weak self] in
+                    guard let self else {
+                        return
+                    }
+
+                    self.bar += 1
+                    closure { [self] in
+                        self.bar += 1
+                    }
+                    closure { [unowned self] in
+                        self.bar += 1
+                    }
+                }
+            }
+        }
+        """
+        let output = """
+        class Foo {
+            var bar = 0
+
+            func baaz() {
+                closure { [weak self] in
+                    guard let self else {
+                        return
+                    }
+
+                    bar += 1
+                    closure { [self] in
+                        bar += 1
+                    }
+                    closure { [unowned self] in
+                        bar += 1
+                    }
+                }
+            }
+        }
+        """
+        let options = FormatOptions(swiftVersion: "6.2", languageMode: "6")
+        testFormatting(for: input, output, rule: .redundantSelf, options: options)
     }
 
     func testWeakSelfNotRemovedIfNotUnwrapped() {

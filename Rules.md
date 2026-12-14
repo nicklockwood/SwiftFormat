@@ -2206,6 +2206,10 @@ Write tests that use `throws` instead of using `try!`.
 
 Use XCTUnwrap or #require in test cases, rather than force unwrapping.
 
+Option | Description
+--- | ---
+`--literal-force-unwraps` | Comma-delimited list of functions or types that may be force unwrapped when called with only literal arguments. Defaults to "URL,UnicodeScalar,Unicode.Scalar"
+
 <details>
 <summary>Examples</summary>
 
@@ -2229,6 +2233,7 @@ Use XCTUnwrap or #require in test cases, rather than force unwrapping.
 -         let value = foo.bar!.value
 +     func testMyFeature() throws {
 +         let value = try XCTUnwrap(foo.bar?.value)
+          let url = URL(string: "https://example.com")!
       }
   }
 ```

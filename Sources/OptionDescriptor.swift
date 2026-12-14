@@ -1726,6 +1726,13 @@ struct _Descriptors {
         help: "Boolean guards: \"preserve-xctest\" (default), \"preserve\" or \"convert\"",
         keyPath: \.booleanGuardsInTests
     )
+    let literalForceUnwraps = OptionDescriptor(
+        argumentName: "literal-force-unwraps",
+        displayName: "Literal Force Unwraps",
+        help: "Comma-delimited list of functions or types that may be force unwrapped when called with only literal arguments. Defaults to \"URL,UnicodeScalar,Unicode.Scalar\"",
+        keyPath: \.literalForceUnwraps,
+        mergeWithDefaults: true
+    )
 
     let redundantOptionalBinding = OptionDescriptor(
         argumentName: "redundant-optional-binding",

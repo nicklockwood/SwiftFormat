@@ -1117,6 +1117,7 @@ public struct FormatOptions: CustomStringConvertible {
     public var testCaseAccessControl: Visibility
     public var guardLikeIfStatements: Bool
     public var booleanGuardsInTests: BooleanGuardsInTests
+    public var literalForceUnwraps: Set<String>
     public var redundantOptionalBinding: RedundantOptionalBindingMode
     public var singleLineTernary: SingleLineTernary
     public var contentBuilder: ContentBuilderMode
@@ -1312,6 +1313,7 @@ public struct FormatOptions: CustomStringConvertible {
                 testCaseAccessControl: Visibility = .internal,
                 guardLikeIfStatements: Bool = false,
                 booleanGuardsInTests: BooleanGuardsInTests = .preserveXCTest,
+                literalForceUnwraps: Set<String> = ["URL", "UnicodeScalar", "Unicode.Scalar"],
                 redundantOptionalBinding: RedundantOptionalBindingMode = .sameNameOnly,
                 singleLineTernary: SingleLineTernary = .convert,
                 contentBuilder: ContentBuilderMode = .implicit,
@@ -1481,6 +1483,7 @@ public struct FormatOptions: CustomStringConvertible {
         self.testCaseAccessControl = testCaseAccessControl
         self.guardLikeIfStatements = guardLikeIfStatements
         self.booleanGuardsInTests = booleanGuardsInTests
+        self.literalForceUnwraps = literalForceUnwraps
         self.redundantOptionalBinding = redundantOptionalBinding
         self.singleLineTernary = singleLineTernary
         self.contentBuilder = contentBuilder

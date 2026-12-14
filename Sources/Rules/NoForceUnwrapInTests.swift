@@ -6,7 +6,8 @@ import Foundation
 public extension FormatRule {
     static let noForceUnwrapInTests = FormatRule(
         help: "Use XCTUnwrap or #require in test cases, rather than force unwrapping.",
-        orderAfter: [.urlMacro, .noForceTryInTests, .throwingTests]
+        orderAfter: [.urlMacro, .noForceTryInTests, .throwingTests],
+        options: ["literal-force-unwraps"]
     ) { formatter in
         guard let testFramework = formatter.detectTestingFramework() else {
             return
@@ -61,6 +62,12 @@ public extension FormatRule {
                     continue
                 }
 
+                // Preserve force unwraps like `URL(string: "https://example.com")!`. Since every
+                // argument is a literal, the result is the same each time the test runs.
+                if formatter.isLiteralForceUnwrap(at: forceUnwrapOperator.index) {
+                    continue
+                }
+
                 // Skip if this is an implicitly unwrapped optional type annotation (e.g., let foo: Foo!)
                 // Look for the pattern: (let|var) identifier : Type !
                 if let colonIndex = formatter.lastIndex(of: .delimiter(":"), in: 0 ..< forceUnwrapOperator.index),
@@ -100,7 +107,8 @@ public extension FormatRule {
                 // Convert all eligible ! operators in this expression to ? operators
                 convertForceUnwrapsInExpression: for i in expressionRange.range.reversed() {
                     guard formatter.tokens[i] == .operator("!", .postfix),
-                          formatter.tryKeywordSupported(at: i, in: functionDecl)
+                          formatter.tryKeywordSupported(at: i, in: functionDecl),
+                          !formatter.isLiteralForceUnwrap(at: i)
                     else { continue }
 
                     // Check if this force unwrap is in a function call or subscript call subexpression within this expression.
@@ -285,6 +293,7 @@ public extension FormatRule {
         -         let value = foo.bar!.value
         +     func testMyFeature() throws {
         +         let value = try XCTUnwrap(foo.bar?.value)
+                  let url = URL(string: "https://example.com")!
               }
           }
         ```
@@ -293,6 +302,60 @@ public extension FormatRule {
 }
 
 extension Formatter {
+    /// Whether the force unwrap at the given index unwraps a call to one of the `--literal-force-unwraps`
+    /// functions or types where every argument is a literal, like `URL(string: "https://example.com")!`.
+    func isLiteralForceUnwrap(at forceUnwrapIndex: Int) -> Bool {
+        guard let endOfCall = index(of: .nonSpaceOrCommentOrLinebreak, before: forceUnwrapIndex),
+              tokens[endOfCall] == .endOfScope(")"),
+              let startOfCall = startOfScope(at: endOfCall),
+              let nameIndex = index(of: .nonSpaceOrComment, before: startOfCall),
+              tokens[nameIndex].isIdentifier
+        else { return false }
+
+        // Include any qualifying names, like `Unicode.Scalar`
+        var name = tokens[nameIndex].string
+        var startOfName = nameIndex
+        while let dotIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: startOfName),
+              tokens[dotIndex] == .operator(".", .infix),
+              let qualifierIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: dotIndex),
+              tokens[qualifierIndex].isIdentifier
+        {
+            name = tokens[qualifierIndex].string + "." + name
+            startOfName = qualifierIndex
+        }
+
+        // A member of some other value, like `foo().URL(string: "...")`, is a different function
+        if let previousIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: startOfName),
+           [.operator(".", .infix), .operator(".", .prefix)].contains(tokens[previousIndex])
+        {
+            return false
+        }
+
+        guard options.literalForceUnwraps.contains(name) else { return false }
+
+        let arguments = parseFunctionCallArguments(startOfScope: startOfCall)
+        return !arguments.isEmpty && arguments.allSatisfy { isLiteral(in: $0.valueRange) }
+    }
+
+    /// Whether the given range is a single number, boolean or string literal without interpolation
+    func isLiteral(in range: ClosedRange<Int>) -> Bool {
+        let first = tokens[range.lowerBound]
+        if first.isNumber || first == .identifier("true") || first == .identifier("false") {
+            return range.count == 1
+        }
+        if first == .operator("-", .prefix) {
+            return range.count == 2 && tokens[range.upperBound].isNumber
+        }
+        guard first.isStartOfScope, first.isStringDelimiter,
+              endOfScope(at: range.lowerBound) == range.upperBound
+        else {
+            return false
+        }
+        return tokens[range.lowerBound + 1 ..< range.upperBound].allSatisfy {
+            $0.isStringBody || $0.isSpaceOrLinebreak
+        }
+    }
+
     /// Whether wrapping this expression would avoid nesting #require macros.
     func canInsertRequire(in range: ClosedRange<Int>) -> Bool {
         guard !tokens[range].contains(.keyword("#require")) else { return false }

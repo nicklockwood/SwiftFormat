@@ -2,6 +2,7 @@
 // Copyright © 2025 Airbnb Inc. All rights reserved.
 
 import XCTest
+@testable import SwiftFormat
 
 final class NoForceUnwrapInTestsTests: XCTestCase {
     func testNestedForceUnwrapsInAssignmentSubscript() {
@@ -26,7 +27,8 @@ final class NoForceUnwrapInTestsTests: XCTestCase {
             try source[Range(#require(sourceText.range(of: "@alice")), in: source)!].link = try #require(URL(string: "https://example.com/@alice"))
         }
         """
-        testFormatting(for: input, [output, hoistedOutput], rules: [.noForceUnwrapInTests])
+        let options = FormatOptions(literalForceUnwraps: [])
+        testFormatting(for: input, [output, hoistedOutput], rules: [.noForceUnwrapInTests], options: options)
     }
 
     func testForceUnwrapInsideExistingRequireUnchanged() {
@@ -1010,7 +1012,8 @@ final class NoForceUnwrapInTestsTests: XCTestCase {
             }
         }
         """
-        testFormatting(for: input, output, rule: .noForceUnwrapInTests, exclude: [.hoistTry])
+        let options = FormatOptions(literalForceUnwraps: [])
+        testFormatting(for: input, output, rule: .noForceUnwrapInTests, options: options, exclude: [.hoistTry])
     }
 
     func testForceUnwrapOnRightOfOperator() {
@@ -1163,5 +1166,174 @@ final class NoForceUnwrapInTestsTests: XCTestCase {
         }
         """
         testFormatting(for: input, [output], rules: [.noForceUnwrapInTests, .hoistTry])
+    }
+
+    func testLiteralForceUnwrapsPreserved() {
+        let input = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func testLiterals() {
+                let url = URL(string: "https://example.com")!
+                let scalar = UnicodeScalar("a")!
+                XCTAssertEqual(URL(string: "https://example.com/path")!.path, "/path")
+                XCTAssertEqual(Consumer<String>
+                    .character(in: UnicodeScalar(11)! ... UnicodeScalar(17)!).description, "U+000B – U+0011")
+            }
+        }
+        """
+        testFormatting(for: input, rule: .noForceUnwrapInTests)
+    }
+
+    func testLiteralForceUnwrapsPreservedInSwiftTesting() {
+        let input = """
+        import Testing
+
+        @Test func literals() {
+            let url = URL(string: "https://example.com")!
+            #expect(UnicodeScalar(0x1F600)!.properties.isEmoji)
+            #expect(Unicode.Scalar(0x1F600)!.properties.isEmoji)
+        }
+        """
+        testFormatting(for: input, rule: .noForceUnwrapInTests)
+    }
+
+    func testForceUnwrapOfCallWithNonLiteralArgumentsConverted() {
+        let input = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func testURLs() {
+                let first = URL(string: path)!
+                let second = URL(string: "https://\\(host)")!
+                let third = URL(string: "https://example.com" + path)!
+                let fourth = URL(string: "https://example.com")!.host!
+            }
+        }
+        """
+        let output = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func testURLs() throws {
+                let first = try XCTUnwrap(URL(string: path))
+                let second = try XCTUnwrap(URL(string: "https://\\(host)"))
+                let third = try XCTUnwrap(URL(string: "https://example.com" + path))
+                let fourth = try XCTUnwrap(URL(string: "https://example.com")!.host)
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .noForceUnwrapInTests)
+    }
+
+    func testForceUnwrapOfOtherCallWithLiteralArgumentsConverted() {
+        let input = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func testOtherCalls() {
+                let image = UIImage(named: "icon")!
+                let link = page.URL(string: "https://example.com")!
+                let value = makeValue().URL(string: "https://example.com")!
+            }
+        }
+        """
+        let output = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func testOtherCalls() throws {
+                let image = try XCTUnwrap(UIImage(named: "icon"))
+                let link = try XCTUnwrap(page.URL(string: "https://example.com"))
+                let value = try XCTUnwrap(makeValue().URL(string: "https://example.com"))
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .noForceUnwrapInTests)
+    }
+
+    func testLiteralForceUnwrapInsideLongerExpressionPreserved() {
+        let input = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func testHosts() {
+                let first = (URL(string: "https://example.com")!).host!
+                let second = [URL(string: "https://example.com")!][0].host!
+                let third = (URL(string: "https://example.com")! as URL).host!
+            }
+        }
+        """
+        let output = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func testHosts() throws {
+                let first = try XCTUnwrap((URL(string: "https://example.com")!).host)
+                let second = try XCTUnwrap([URL(string: "https://example.com")!][0].host)
+                let third = try XCTUnwrap((URL(string: "https://example.com")! as URL).host)
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .noForceUnwrapInTests)
+    }
+
+    func testLiteralForceUnwrapInsideLongerExpressionPreservedInSwiftTesting() {
+        let input = """
+        import Testing
+
+        @Test func hosts() {
+            let url = [URL(string: "https://example.com")!].first!
+        }
+        """
+        let output = """
+        import Testing
+
+        @Test func hosts() throws {
+            let url = try #require([URL(string: "https://example.com")!].first)
+        }
+        """
+        testFormatting(for: input, output, rule: .noForceUnwrapInTests)
+    }
+
+    func testCustomLiteralForceUnwraps() {
+        let input = #"""
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func testVersions() {
+                let a = Version("1.2.3")!
+                let b = Version(major: 1, minor: -2, beta: true)!
+                let c = Version(#"1.0"#, 0x1F, 1000, 1.5)!
+                let d = Version("""
+                1.0
+                """)!
+                let e = Unicode.Scalar(0x1F600)!
+                let f = Version()!
+                let g = Version(major: count)!
+                let h = Version(nil)!
+            }
+        }
+        """#
+        let output = #"""
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func testVersions() throws {
+                let a = Version("1.2.3")!
+                let b = Version(major: 1, minor: -2, beta: true)!
+                let c = Version(#"1.0"#, 0x1F, 1000, 1.5)!
+                let d = Version("""
+                1.0
+                """)!
+                let e = Unicode.Scalar(0x1F600)!
+                let f = try XCTUnwrap(Version())
+                let g = try XCTUnwrap(Version(major: count))
+                let h = try XCTUnwrap(Version(nil))
+            }
+        }
+        """#
+        let options = FormatOptions(literalForceUnwraps: ["Version", "Unicode.Scalar"])
+        testFormatting(for: input, output, rule: .noForceUnwrapInTests, options: options)
     }
 }

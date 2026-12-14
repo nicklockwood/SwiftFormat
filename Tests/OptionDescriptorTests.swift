@@ -422,7 +422,7 @@ final class OptionDescriptorTests: XCTestCase {
     func testBuiltInNamesArePreservedByCustomArguments() throws {
         let descriptors = [
             Descriptors.selfRequired, Descriptors.throwCapturing, Descriptors.trailingClosures,
-            Descriptors.neverTrailing, Descriptors.additionalXCTestSymbols,
+            Descriptors.neverTrailing, Descriptors.additionalXCTestSymbols, Descriptors.literalForceUnwraps,
         ]
         for descriptor in descriptors {
             let defaults = Set(parseCommaDelimitedList(descriptor.defaultArgument))
@@ -441,10 +441,12 @@ final class OptionDescriptorTests: XCTestCase {
             throwCapturing: ["customFunction"],
             trailingClosures: ["customFunction"],
             neverTrailing: ["customFunction"],
-            additionalXCTestSymbols: ["customFunction"]
+            additionalXCTestSymbols: ["customFunction"],
+            literalForceUnwraps: ["customFunction"]
         )
         let keyPaths: [WritableKeyPath<FormatOptions, Set<String>>] = [
             \.selfRequired, \.throwCapturing, \.trailingClosures, \.neverTrailing, \.additionalXCTestSymbols,
+            \.literalForceUnwraps,
         ]
         for keyPath in keyPaths {
             XCTAssertEqual(options[keyPath: keyPath], ["customFunction"])

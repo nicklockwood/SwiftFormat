@@ -2266,19 +2266,20 @@ extension Formatter {
     /// This helper returns whether or not the branch starting at the given `startOfScopeIndex`
     /// includes an `as?` operator, so wouldn't be permitted in a if/switch exprssion in Swift 5.9
     func conditionalBranchHasUnsupportedCastOperator(startOfScopeIndex: Int) -> Bool {
-        if options.swiftVersion == "5.9",
-           let asIndex = index(of: .keyword("as"), after: startOfScopeIndex),
-           let endOfScopeIndex = endOfScope(at: startOfScopeIndex),
-           asIndex < endOfScopeIndex,
-           next(.nonSpaceOrCommentOrLinebreak, after: asIndex)?.isUnwrapOperator == true,
-           // Make sure the as? is at the top level, not nested in some
-           // inner scope like a function call or closure
-           startOfScope(at: asIndex) == startOfScopeIndex
-        {
-            return true
-        }
+        guard options.swiftVersion == "5.9",
+              let endOfScopeIndex = endOfScope(at: startOfScopeIndex)
+        else { return false }
 
-        return false
+        return conditionalBranchHasUnsupportedCastOperator(in: startOfScopeIndex + 1 ..< endOfScopeIndex)
+    }
+
+    func conditionalBranchHasUnsupportedCastOperator(in range: Range<Int>) -> Bool {
+        // Only look for casts at the top level of the branch.
+        guard options.swiftVersion == "5.9",
+              let asIndex = index(of: .keyword("as"), in: range)
+        else { return false }
+
+        return next(.nonSpaceOrCommentOrLinebreak, after: asIndex)?.isUnwrapOperator == true
     }
 
     /// Performs a closure for each conditional branch in the given conditional statement,

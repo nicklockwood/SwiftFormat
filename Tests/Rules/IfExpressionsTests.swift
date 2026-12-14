@@ -555,6 +555,146 @@ final class IfExpressionsTests: XCTestCase {
         testFormatting(for: input, rule: .ifExpressions, options: options)
     }
 
+    func testConvertTernaryInTypedDeclaration() {
+        let input = """
+        let initial: Double = 0
+        let width: Double = isExpanded ? 10 : 20
+        let height: Double = isExpanded
+            ? 30
+            : 40
+        """
+        let output = """
+        let initial: Double = 0
+        let width: Double = if isExpanded { 10 } else { 20 }
+        let height: Double =
+            if isExpanded {
+                30
+            } else {
+                40
+            }
+        """
+        testFormatting(for: input, [output], rules: [.ifExpressions, .wrapMultilineConditionalAssignment, .indent],
+                       options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testConvertTernaryInAssignments() {
+        let input = """
+        func update() {
+            width = isExpanded ? 10 : 20
+            model.width = isExpanded ? 10 : 20
+            widths[0] = isExpanded ? 10 : 20
+        }
+        """
+        let output = """
+        func update() {
+            width = if isExpanded { 10 } else { 20 }
+            model.width = if isExpanded { 10 } else { 20 }
+            widths[0] = if isExpanded { 10 } else { 20 }
+        }
+        """
+        testFormatting(for: input, output, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testPreserveSingleLineTernaryInAssignment() {
+        let input = """
+        let width: Double = isExpanded ? 10 : 20
+        model.width = isExpanded ? 10 : 20
+        """
+        let options = FormatOptions(singleLineTernary: .preserve, swiftVersion: "5.9")
+        testFormatting(for: input, rule: .ifExpressions, options: options)
+    }
+
+    func testPreserveTernaryWithoutContextualType() {
+        let input = """
+        var width = isExpanded ? 10 : 20
+        let value: some Equatable = isExpanded ? 10 : 20
+        _ = isExpanded ? 10 : 20
+        (width, _) = isExpanded ? (10, 0) : (20, 0.5)
+        """
+        testFormatting(for: input, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testPreserveTernaryAssignmentWithConditionalCastInSwift5_9() {
+        let input = """
+        let value: String? = isEnabled ? object as? String : nil
+        """
+        testFormatting(for: input, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testPreserveTernaryInAssignmentsThatCannotUseIfExpressions() {
+        let input = """
+        var width: Double = isExpanded ? 10 : 20 {
+            didSet { update() }
+        }
+
+        if let width = isExpanded ? expandedWidth : nil {
+            update(width)
+        }
+
+        func update(width: Double = isExpanded ? 10 : 20) {
+            model.width = adjust(width, isExpanded ? 10 : 20)
+        }
+        """
+        testFormatting(for: input, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testConvertTernaryWithBlockComments() {
+        let input = """
+        model.height = isExpanded /* animation target */ ? /* expanded */ 30 /* points */ : /* collapsed */ 40 // Update height
+        """
+        let output = """
+        model.height = if isExpanded /* animation target */ { /* expanded */ 30 /* points */ } else { /* collapsed */ 40 } // Update height
+        """
+        testFormatting(for: input, output, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testConvertTernaryWithLineComments() {
+        let input = """
+        let width: Double = isExpanded // Use the animation target
+            ? // Expanded width
+            30 // Points
+            : // Collapsed width
+            40
+        """
+        let output = """
+        let width: Double =
+            if isExpanded // Use the animation target
+            {
+                // Expanded width
+                30 // Points
+            } else {
+                // Collapsed width
+                40
+            }
+        """
+        testFormatting(for: input, [output], rules: [.ifExpressions, .wrapMultilineConditionalAssignment, .indent],
+                       options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testConvertNestedTernaryWithComments() {
+        let input = """
+        func width() -> Double {
+            return /* points */ isExpanded
+                ? /* expanded */ isPortrait ? 30 : 40 /* rotating */
+                : 20
+        }
+        """
+        let output = """
+        func width() -> Double {
+            /* points */ if isExpanded {
+                /* expanded */ if isPortrait {
+                    30
+                } else {
+                    40
+                } /* rotating */
+            } else {
+                20
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
     func testConvertOptionalMapWithNamedParameter() {
         let input = """
         func cancellationHandler(for progress: Progress?) -> @Sendable () -> Bool {

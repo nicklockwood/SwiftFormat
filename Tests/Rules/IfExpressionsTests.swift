@@ -800,6 +800,33 @@ final class IfExpressionsTests: XCTestCase {
         testFormatting(for: input, output, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
     }
 
+    func testConvertOptionalMapWithFallbackOnMultipleLines() {
+        let input = """
+        let total: Int = count.map { $0 * 2 } ?? 0
+            + offset
+        let greeting: String = name.map { "Hello, \\($0)" } ?? "Hello"
+            .uppercased()
+        """
+        let output = """
+        let total: Int = if let count { count * 2 } else { 0
+            + offset }
+        let greeting: String = if let name { "Hello, \\(name)" } else { "Hello"
+            .uppercased() }
+        """
+        let output2 = """
+        let total: Int =
+            if let count { count * 2 } else { 0
+                + offset
+            }
+
+        let greeting: String =
+            if let name { "Hello, \\(name)" } else { "Hello"
+                .uppercased()
+            }
+        """
+        testFormatting(for: input, [output, output2], rules: [.ifExpressions], options: FormatOptions(swiftVersion: "5.9"))
+    }
+
     func testPreserveOptionalMapWithoutTypeAnnotation() {
         // Without a contextual type, each branch of an if expression is type checked on its own,
         // so `if let minutes { Double(minutes) * 60 } else { 60 * 5 }` wouldn't compile
@@ -862,16 +889,6 @@ final class IfExpressionsTests: XCTestCase {
         func update(total: Int = count.map { $0 * 2 } ?? 0) {
             print(total)
         }
-        """
-        testFormatting(for: input, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
-    }
-
-    func testPreserveOptionalMapWithFallbackOnMultipleLines() {
-        let input = """
-        let total: Int = count.map { $0 * 2 } ?? 0
-            + offset
-        let greeting: String = name.map { "Hello, \\($0)" } ?? "Hello"
-            .uppercased()
         """
         testFormatting(for: input, rule: .ifExpressions, options: FormatOptions(swiftVersion: "5.9"))
     }

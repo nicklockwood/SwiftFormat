@@ -14,7 +14,12 @@ public extension FormatRule {
         help: "Prefer shorthand syntax for Arrays, Dictionaries and Optionals.",
         options: ["short-optionals"]
     ) { formatter in
+        // Reuse the declaration while checking optionals in the same type body.
+        var enclosingType: TypeDeclaration?
         formatter.forEach(.startOfScope("<")) { i, _ in
+            if let type = enclosingType, i > type.range.upperBound {
+                enclosingType = nil
+            }
             guard let typeIndex = formatter.index(of: .nonSpaceOrLinebreak, before: i),
                   case let .identifier(identifier) = formatter.tokens[typeIndex],
                   let endIndex = formatter.index(of: .endOfScope(">"), after: i),
@@ -75,17 +80,16 @@ public extension FormatRule {
                 case .always:
                     break
                 case .preserveStructInits, .exceptPropertiesDeprecated:
-                    if let parentType = formatter.parseEnclosingType(containing: i),
-                       let property = parentType.body.declaration(containing: i),
-                       property.keyword == "var"
-                    {
-                        let inStructWithSynthesizedMemberwiseInit = parentType.keyword == "struct"
-                            && !parentType.body.contains(where: { $0.keyword == "init" })
-
-                        let isStoredInstanceProperty = property.isStoredInstanceProperty
-                        let hasNoDefaultValue = property.parsePropertyDeclaration()?.value == nil
-
-                        if inStructWithSynthesizedMemberwiseInit, isStoredInstanceProperty, hasNoDefaultValue {
+                    let declarations = enclosingType.map { [$0] }
+                    if let type = formatter.parseEnclosingType(containing: i, declarations: declarations) {
+                        enclosingType = type
+                        if type.keyword == "struct",
+                           !type.body.contains(where: { $0.keyword == "init" }),
+                           let property = type.body.declaration(containing: i),
+                           property.keyword == "var",
+                           property.isStoredInstanceProperty,
+                           property.parsePropertyDeclaration()?.value == nil
+                        {
                             return
                         }
                     }

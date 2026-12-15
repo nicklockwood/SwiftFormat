@@ -136,6 +136,35 @@ final class TypeSugarTests: XCTestCase {
         testFormatting(for: input, rule: .typeSugar)
     }
 
+    func testPreserveStructInitializerWithNestedEnum() {
+        let input = """
+        struct Material {
+            var name: Swift.Optional<String> = "default"
+            var opacity: Optional<Double>
+
+            enum Mode {
+                case opaque
+            }
+
+            var mode: Optional<Mode>
+        }
+        """
+        let output = """
+        struct Material {
+            var name: String? = "default"
+            var opacity: Optional<Double>
+
+            enum Mode {
+                case opaque
+            }
+
+            var mode: Optional<Mode>
+        }
+        """
+        testFormatting(for: input, output, rule: .typeSugar,
+                       options: FormatOptions(shortOptionals: .exceptPropertiesDeprecated))
+    }
+
     func testOptionalTypeConvertedToSugar() {
         let input = """
         struct Bar {

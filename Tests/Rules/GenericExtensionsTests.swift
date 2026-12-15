@@ -10,6 +10,29 @@ import XCTest
 @testable import SwiftFormat
 
 final class GenericExtensionsTests: XCTestCase {
+    func testWhereClauseBelongsToTheFollowingExtension() {
+        let input = """
+        extension Foo {
+            func bar() {}
+        }
+
+        extension Array where Element == Foo {
+            func baz() {}
+        }
+        """
+        let output = """
+        extension Foo {
+            func bar() {}
+        }
+
+        extension Array<Foo> {
+            func baz() {}
+        }
+        """
+        let options = FormatOptions(swiftVersion: "5.7")
+        testFormatting(for: input, output, rule: .genericExtensions, options: options, exclude: [.typeSugar])
+    }
+
     func testUpdatesArrayGenericExtensionToAngleBracketSyntax() {
         let input = """
         extension Array where Element == Foo {}

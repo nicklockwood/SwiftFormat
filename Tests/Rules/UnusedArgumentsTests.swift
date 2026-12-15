@@ -1136,6 +1136,67 @@ final class UnusedArgumentsTests: XCTestCase {
         testFormatting(for: input, rule: .unusedArguments)
     }
 
+    func testArgumentShadowedInsideIfDefUsedAfterEndif() {
+        let input = """
+        func foo(bar: Bool) -> Bool {
+            #if os(watchOS)
+                let bar = false
+            #endif
+            return bar
+        }
+        """
+        testFormatting(for: input, rule: .unusedArguments)
+    }
+
+    func testArgumentShadowedInsideIfDefUsedInElseBranch() {
+        let input = """
+        func foo(bar: Bool) {
+            #if os(watchOS)
+                let bar = false
+                print(bar)
+            #elseif os(tvOS)
+                print(bar)
+            #else
+                let bar = true
+                print(bar)
+            #endif
+        }
+        """
+        testFormatting(for: input, rule: .unusedArguments)
+    }
+
+    func testArgumentShadowedInsideIfDefAndNotUsedElsewhereIsUnused() {
+        let input = """
+        func foo(bar: Bool) {
+            #if os(watchOS)
+                let bar = false
+                print(bar)
+            #endif
+        }
+        """
+        let output = """
+        func foo(bar _: Bool) {
+            #if os(watchOS)
+                let bar = false
+                print(bar)
+            #endif
+        }
+        """
+        testFormatting(for: input, output, rule: .unusedArguments)
+    }
+
+    func testClosureArgumentShadowedInsideIfDefUsedAfterEndif() {
+        let input = """
+        foo { bar in
+            #if DEBUG
+                let bar = 5
+            #endif
+            print(bar)
+        }
+        """
+        testFormatting(for: input, rule: .unusedArguments)
+    }
+
     func testUsedConsumingArgument() {
         let input = """
         func close(file: consuming FileHandle) {

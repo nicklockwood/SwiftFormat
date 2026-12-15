@@ -109,6 +109,46 @@ private func readSnapshot(at url: URL) throws -> TestSnapshot {
 }
 
 final class CommandLineTests: XCTestCase {
+    func testReadSourceFilePreservesBytesAndHash() throws {
+        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString + ".swift")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let text = "let café = \"☕️\"\r\n"
+        let samples = [
+            Data(), Data(text.utf8), Data([0xEF, 0xBB, 0xBF]) + Data(text.utf8),
+            Data([0xFF, 0xFE, 0x61, 0]), Data([0xFF, 0xFE, 0, 0, 0x61, 0, 0, 0]),
+            Data([0x61, 0, 0x62]), Data([0xC0, 0x80]),
+        ]
+        for data in samples {
+            try data.write(to: url)
+            if let expected = try? String(contentsOf: url) {
+                let actual = try readSourceFile(at: url)
+                XCTAssertEqual(Array(actual.utf8), Array(expected.utf8))
+                XCTAssertEqual(computeHash(actual), computeHash(expected))
+            } else {
+                XCTAssertThrowsError(try readSourceFile(at: url))
+            }
+        }
+    }
+
+    #if os(macOS)
+        func testReadSourceFilePreservesEncodingMetadata() throws {
+            let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString + ".swift")
+            defer { try? FileManager.default.removeItem(at: url) }
+            // The same bytes are valid in both UTF-8 and ISO Latin 1.
+            try Data("let café = 1\n".utf8).write(to: url)
+            let result = "iso-8859-1;513".withCString {
+                setxattr(url.path, "com.apple.TextEncoding", $0, strlen($0), 0, 0)
+            }
+            if result != 0, errno == ENOTSUP {
+                throw XCTSkip("The temporary volume does not support extended attributes.")
+            }
+            XCTAssertEqual(result, 0)
+            let expected = try String(contentsOf: url)
+            let actual = try readSourceFile(at: url)
+            XCTAssertEqual(Array(actual.utf8), Array(expected.utf8))
+        }
+    #endif
+
     private let temporaryDirectory = URL(fileURLWithPath: NSTemporaryDirectory())
         .appendingPathComponent(UUID().uuidString)
 

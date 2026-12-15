@@ -1108,6 +1108,16 @@ func inferOptions(from inputURLs: [URL], options: FileOptions) -> (Int, FormatOp
     return (filesParsed, inferFormatOptions(from: tokens), errors)
 }
 
+/// Keeps Foundation's encoding detection and gives the formatter contiguous UTF-8 storage.
+func readSourceFile(at url: URL) throws -> String {
+    let source = try String(contentsOf: url)
+    // A bridged string can convert each byte on demand during hashing and tokenization.
+    guard !source.isContiguousUTF8, let data = source.data(using: .utf8) else {
+        return source
+    }
+    return String(decoding: data, as: UTF8.self)
+}
+
 func computeHash(_ source: String) -> String {
     var count = 0
     var hash: UInt64 = 5381
@@ -1579,7 +1589,7 @@ func processInput(_ inputURLs: [URL],
     var localFunctionReferencePaths = Set<String>()
     if projectIndexMode == .auto {
         let snapshotErrors = processFiles { index, inputURL, _, options in
-            guard let input = try? String(contentsOf: inputURL) else {
+            guard let input = try? readSourceFile(at: inputURL) else {
                 throw FormatError.reading("Failed to read file \(inputURL.path)")
             }
             var options = try applyOverrides(to: options, for: inputURL)
@@ -1645,7 +1655,7 @@ func processInput(_ inputURLs: [URL],
             var hashes = [String: String]()
             DispatchQueue.concurrentPerform(iterations: discoveredFiles.count) { i in
                 let url = discoveredFiles[i].0
-                guard let source = inputSourceSnapshots[url.path] ?? (try? String(contentsOf: url)) else { return }
+                guard let source = inputSourceSnapshots[url.path] ?? (try? readSourceFile(at: url)) else { return }
                 let hash = inputSourceHashes[url.path] ?? computeHash(source)
                 lock.lock()
                 sources[url.path] = source
@@ -1689,7 +1699,7 @@ func processInput(_ inputURLs: [URL],
         if inputURL == snapshotURL {
             return { outputFlags.filesSkipped += 1 }
         }
-        guard let input = inputSourceSnapshots[inputURL.path] ?? (try? String(contentsOf: inputURL)) else {
+        guard let input = inputSourceSnapshots[inputURL.path] ?? (try? readSourceFile(at: inputURL)) else {
             throw FormatError.reading("Failed to read file \(inputURL.path)")
         }
         let inputSnapshotKey: String?

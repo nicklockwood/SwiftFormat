@@ -29,10 +29,28 @@
 //  SOFTWARE.
 //
 
-import SwiftFormat
 import XCTest
+@testable import SwiftFormat
 
 final class FormatterTests: XCTestCase {
+    func testUnchangedIndentKeepsCachedTokenInformation() {
+        let formatter = Formatter([.space("    "), .identifier("value")], trackChanges: true)
+        let initial = formatter.mutationCount
+        XCTAssertEqual(formatter.insertSpace("    ", at: 0), 0)
+        XCTAssertEqual(formatter.mutationCount, initial)
+        XCTAssertTrue(formatter.changes.isEmpty)
+    }
+
+    func testChangingIndentInvalidatesCachedTokenInformation() {
+        let formatter = Formatter([.space("    "), .identifier("value")])
+        let initial = formatter.mutationCount
+        XCTAssertEqual(formatter.insertSpace("\t", at: 0), 0)
+        XCTAssertEqual(formatter.tokens[0], .space("\t"))
+        XCTAssertGreaterThan(formatter.mutationCount, initial)
+        XCTAssertEqual(formatter.insertSpace("", at: 0), -1)
+        XCTAssertEqual(formatter.tokens, [.identifier("value")])
+    }
+
     func testRemoveCurrentTokenWhileEnumerating() {
         let input: [Token] = [
             .identifier("foo"),

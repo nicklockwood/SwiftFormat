@@ -960,12 +960,14 @@ public extension Formatter {
     @discardableResult
     func insertSpace(_ space: String, at index: AnyIndex) -> Int {
         let index = index.index
-        if token(at: index)?.isSpace == true {
+        if case let .space(current)? = token(at: index) {
             if space.isEmpty {
                 removeToken(at: index)
                 return -1 // Removed 1 token
             }
-            replaceToken(at: index, with: .space(space))
+            if !current.utf8.elementsEqual(space.utf8) {
+                replaceToken(at: index, with: .space(space))
+            }
         } else if !space.isEmpty {
             insert(.space(space), at: index)
             return 1 // Inserted 1 token

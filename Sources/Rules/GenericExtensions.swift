@@ -26,8 +26,7 @@ public extension FormatRule {
                 // no work to do
                 formatter.next(.nonSpaceOrCommentOrLinebreak, after: typeNameIndex) != .startOfScope("<"),
                 let openBraceIndex = formatter.index(of: .startOfScope("{"), after: typeNameIndex),
-                let whereIndex = formatter.index(of: .keyword("where"), after: typeNameIndex),
-                whereIndex < openBraceIndex
+                let whereIndex = formatter.index(of: .keyword("where"), in: typeNameIndex + 1 ..< openBraceIndex)
             else { return }
 
             // Prepopulate a `Self` generic type, which is implicitly present in extension definitions

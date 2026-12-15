@@ -2162,19 +2162,32 @@ func projectRootSearchBoundaries(
 
 private let defaultProjectRootSearchBoundaries = projectRootSearchBoundaries()
 
+private func projectSearchDirectory(for inputURL: URL) -> URL {
+    var isDirectory: ObjCBool = false
+    let url = inputURL.standardizedFileURL
+    if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue {
+        return url
+    }
+    return url.deletingLastPathComponent()
+}
+
+/// Files in the same directory share a search through their ancestors.
+func findProjectRoots(for inputURLs: [URL]) -> Set<ProjectRoot> {
+    let directories = Set(inputURLs.map(projectSearchDirectory))
+    return Set(directories.map { projectRoot(startingIn: $0, stoppingAt: defaultProjectRootSearchBoundaries) })
+}
+
 /// Finds the project root containing an input using filesystem markers where possible.
 func projectRoot(
     for inputURL: URL,
     stoppingAt boundaries: [URL] = defaultProjectRootSearchBoundaries
 ) -> ProjectRoot {
+    projectRoot(startingIn: projectSearchDirectory(for: inputURL), stoppingAt: boundaries)
+}
+
+private func projectRoot(startingIn fallback: URL, stoppingAt boundaries: [URL]) -> ProjectRoot {
     let manager = FileManager.default
-    var isDirectory: ObjCBool = false
-    let standardizedURL = inputURL.standardizedFileURL
-    var directory = standardizedURL
-    if !manager.fileExists(atPath: standardizedURL.path, isDirectory: &isDirectory) || !isDirectory.boolValue {
-        directory.deleteLastPathComponent()
-    }
-    let fallback = directory
+    var directory = fallback
     func comparisonPath(_ url: URL) -> String {
         let path = url.standardizedFileURL.path
         #if os(Windows)

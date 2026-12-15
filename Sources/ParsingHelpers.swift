@@ -5347,6 +5347,9 @@ extension Formatter {
         var isGuard = false
         var locals = locals
         var tempLocals = Set<String>()
+        // Locals at the start of each enclosing `#if` block. A declaration in one branch
+        // isn't visible in the other branches, and may not be visible after the `#endif`.
+        var conditionalCompilationLocals = [Set<String>]()
         func pushLocals() {
             if isDeclaration, isConditional {
                 for name in tempLocals {
@@ -5495,6 +5498,15 @@ extension Formatter {
             case .delimiter(";"):
                 pushLocals()
                 wasDeclaration = false
+            case .startOfScope("#if"):
+                pushLocals()
+                conditionalCompilationLocals.append(locals)
+            case .keyword("#elseif"), .keyword("#else"):
+                pushLocals()
+                locals = conditionalCompilationLocals.last ?? locals
+            case .endOfScope("#endif"):
+                pushLocals()
+                locals = conditionalCompilationLocals.popLast() ?? locals
             default:
                 break
             }

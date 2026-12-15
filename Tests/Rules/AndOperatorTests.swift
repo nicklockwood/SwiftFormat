@@ -255,7 +255,7 @@ final class AndOperatorTests: XCTestCase {
     func testNoReplaceAndInViewBuilder2() {
         let input = """
         var body: some View {
-            ZStack {
+            ZStack { [self] in
                 if self.foo && self.bar {
                     self.closedPath
                 }

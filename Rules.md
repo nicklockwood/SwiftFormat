@@ -28,6 +28,7 @@
 * [emptyBraces](#emptyBraces)
 * [enumNamespaces](#enumNamespaces)
 * [environmentEntry](#environmentEntry)
+* [explicitSelfCapture](#explicitSelfCapture)
 * [extensionAccessControl](#extensionAccessControl)
 * [extensionAttributes](#extensionAttributes)
 * [fileHeader](#fileHeader)
@@ -1299,6 +1300,32 @@ Updates SwiftUI `EnvironmentValues` definitions to use the @Entry macro.
 +    @Entry var screenName: Identifier? = .init("undefined")
    }
 ```
+
+</details>
+<br/>
+
+## explicitSelfCapture
+
+Add `[self]` to closures that explicitly reference `self`.
+
+Option | Description
+--- | ---
+`--explicit-self-capture` | Add `[self]` for any explicit reference or only for multiple references: "always" or "multiple-only" (default)
+
+<details>
+<summary>Examples</summary>
+
+```diff
+- run { self.refresh(self.value) }
++ run { [self] in self.refresh(self.value) }
+```
+
+By default, the closure body must contain at least two explicit references to `self`.
+Use `--explicit-self-capture always` to add a capture for a single reference as well.
+The rule preserves existing captures and skips contexts
+where capturing a value would change how mutable `self` is accessed.
+
+On Swift 5.3 and later, the `redundantSelf` rule can remove `self.` from the body after capture.
 
 </details>
 <br/>

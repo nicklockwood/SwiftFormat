@@ -1573,7 +1573,7 @@ final class RedundantSelfTests: XCTestCase {
         }
         """
         let options = FormatOptions(swiftVersion: "5.3")
-        testFormatting(for: input, output, rule: .redundantSelf, options: options)
+        testFormatting(for: input, output, rule: .redundantSelf, options: options, exclude: [.explicitSelfCapture])
     }
 
     func testRedundantSelfKeepsSelfInNestedClosureWithNoExplicitStrongCapture() {
@@ -1623,7 +1623,7 @@ final class RedundantSelfTests: XCTestCase {
         }
         """
         let options = FormatOptions(swiftVersion: "5.3")
-        testFormatting(for: input, output, rule: .redundantSelf, options: options)
+        testFormatting(for: input, output, rule: .redundantSelf, options: options, exclude: [.explicitSelfCapture])
     }
 
     func testRedundantSelfRemovesSelfInClosureCapturingStruct() {
@@ -2049,7 +2049,7 @@ final class RedundantSelfTests: XCTestCase {
             }
         }
         """
-        testFormatting(for: input, rule: .redundantSelf)
+        testFormatting(for: input, rule: .redundantSelf, exclude: [.explicitSelfCapture])
     }
 
     func testSelfNotRemovedWhenPropertyIsKeyword() {
@@ -2210,7 +2210,8 @@ final class RedundantSelfTests: XCTestCase {
             func doB() {}
         }
         """
-        testFormatting(for: input, output, rule: .redundantSelf,
+        let outputWithCapture = output.replacingOccurrences(of: "B.method { mode in", with: "B.method { [self] mode in")
+        testFormatting(for: input, [output, outputWithCapture], rules: [.redundantSelf],
                        options: FormatOptions(swiftVersion: "5.8"))
     }
 

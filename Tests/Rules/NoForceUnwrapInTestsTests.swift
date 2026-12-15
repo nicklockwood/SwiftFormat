@@ -1336,4 +1336,92 @@ final class NoForceUnwrapInTestsTests: XCTestCase {
         let options = FormatOptions(literalForceUnwraps: ["Version", "Unicode.Scalar"])
         testFormatting(for: input, output, rule: .noForceUnwrapInTests, options: options)
     }
+
+    func testAwaitedForceUnwrapNotWrappedInXCTUnwrap() {
+        let input = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func test_something() async throws {
+                let value = await client!.fetch()
+                let response = try await middleware!.handle(request)
+            }
+        }
+        """
+        testFormatting(for: input, rule: .noForceUnwrapInTests)
+    }
+
+    func testAsyncLetForceUnwrapUnchanged() {
+        let input = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func test_something() async {
+                async let value = client!.fetch()
+                await print(value)
+            }
+        }
+        """
+        testFormatting(for: input, rule: .noForceUnwrapInTests)
+    }
+
+    func testAsyncLetForceUnwrapUnchangedInSwiftTesting() {
+        let input = """
+        import Testing
+
+        struct TestCase {
+            @Test func something() async {
+                async let value = client!.fetch()
+                await print(value)
+            }
+        }
+        """
+        testFormatting(for: input, rule: .noForceUnwrapInTests)
+    }
+
+    func testForceUnwrapNearAwaitConverted() {
+        let input = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func test_something() async {
+                await client!.run()
+                let value = await process(foo!.bar)
+            }
+        }
+        """
+        let output = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func test_something() async throws {
+                await client?.run()
+                let value = await process(try XCTUnwrap(foo?.bar))
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .noForceUnwrapInTests, exclude: [.hoistTry])
+    }
+
+    func testAwaitedForceUnwrapWrappedInRequire() {
+        let input = """
+        import Testing
+
+        struct TestCase {
+            @Test func something() async {
+                let value = await client!.fetch()
+            }
+        }
+        """
+        let output = """
+        import Testing
+
+        struct TestCase {
+            @Test func something() async throws {
+                let value = try #require(await client?.fetch())
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .noForceUnwrapInTests)
+    }
 }

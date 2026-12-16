@@ -23,6 +23,7 @@ public extension FormatRule {
 
         formatter.forEach(.startOfScope("{")) { start, _ in
             guard formatter.isStartOfClosure(at: start),
+                  formatter.indexOfAccessor(forBodyAt: start) == nil,
                   let end = formatter.endOfScope(at: start),
                   !checkingShadowing || !formatter.tokens[start ..< end].contains(.identifier("`self`"))
             else { return }
@@ -118,7 +119,8 @@ extension Formatter {
             index = scope
             guard tokens[scope] == .startOfScope("{") else { continue }
 
-            if isStartOfClosure(at: scope) {
+            let accessor = indexOfAccessor(forBodyAt: scope)
+            if accessor == nil, isStartOfClosure(at: scope) {
                 mightMutateSelf = mightMutateSelf || isInLazyInitializer(at: scope)
                 if let range = parseClosureArguments(at: scope)?.captureListRange,
                    let capture = parseClosureCaptures(in: range).first(where: { $0.name == "self" })
@@ -130,7 +132,7 @@ extension Formatter {
                 continue
             }
 
-            if let keyword = indexOfLastSignificantKeyword(at: scope, excluding: ["where"]) {
+            if let keyword = indexOfLastSignificantKeyword(at: scope, excluding: ["where", "throws", "rethrows"]) {
                 if Token.swiftTypeKeywords.contains(tokens[keyword].string) {
                     return !mightMutateSelf || [.keyword("class"), .keyword("actor")].contains(tokens[keyword])
                 }
@@ -146,10 +148,7 @@ extension Formatter {
                 }
             }
 
-            if let previous = self.index(of: .nonSpaceOrCommentOrLinebreak, before: scope),
-               let accessor = tokens[previous] == .endOfScope(")") ?
-               startOfScope(at: previous).flatMap({ self.index(of: .nonSpaceOrCommentOrLinebreak, before: $0) }) : previous,
-               isAccessorKeyword(at: accessor),
+            if let accessor,
                ["set", "willSet", "didSet", "_modify", "modify"].contains(tokens[accessor].string) ||
                modifiersForDeclaration(at: accessor, contains: "mutating")
             {
@@ -157,6 +156,34 @@ extension Formatter {
             }
         }
         return !mightMutateSelf && (!checkingShadowing || !hasShadowingSelf(in: 0 ..< index))
+    }
+
+    /// The accessor keyword for the body at the given index, or `nil` if it isn't an accessor body.
+    /// Unlike `isStartOfClosure`, this handles attributes and modifiers, e.g. `@inlinable mutating get`.
+    func indexOfAccessor(forBodyAt scope: Int) -> Int? {
+        guard var accessor = index(of: .nonSpaceOrCommentOrLinebreak, before: scope) else { return nil }
+        if tokens[accessor] == .identifier("async"),
+           let previous = index(of: .nonSpaceOrCommentOrLinebreak, before: accessor)
+        {
+            accessor = previous
+        } else if tokens[accessor] == .endOfScope(")"),
+                  let previous = startOfScope(at: accessor).flatMap({ index(of: .nonSpaceOrCommentOrLinebreak, before: $0) })
+        {
+            accessor = previous
+        }
+        guard tokens[accessor].isPropertyAccessorKeyword else { return nil }
+
+        let start = startOfModifiers(at: accessor, includingAttributes: true)
+        if isAccessorKeyword(at: start, checkKeyword: false) {
+            return accessor
+        }
+        // The previous accessor might have attributes or modifiers too
+        guard let previous = index(of: .nonSpaceOrCommentOrLinebreak, before: start),
+              tokens[previous] == .endOfScope("}"),
+              let previousScope = startOfScope(at: previous),
+              indexOfAccessor(forBodyAt: previousScope) != nil
+        else { return nil }
+        return accessor
     }
 
     func isMutableSelfBinding(at index: Int) -> Bool {

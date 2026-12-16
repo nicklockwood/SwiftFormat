@@ -903,4 +903,154 @@ final class PreferForLoopTests: XCTestCase {
         )
         XCTAssertEqual(sourceCode(for: result.tokens), input)
     }
+
+    func testForEachOnArrayLiteralOfImplicitlyUnwrappedOutletsNotConverted() {
+        let input = """
+        final class ViewController: UIViewController {
+            @IBOutlet private var oneLabel: UILabel!
+            @IBOutlet private weak var twoLabel: UILabel!
+            @IBOutlet private var threeLabel: UILabel!
+
+            func hideLabels() {
+                [oneLabel, twoLabel, threeLabel].forEach { label in
+                    label.isHidden = true
+                }
+
+                [self.oneLabel, self.twoLabel].forEach { label in
+                    label.isHidden = true
+                }
+            }
+        }
+        """
+        testFormatting(for: input, rule: .preferForLoop, exclude: [.strongOutlets, .redundantSelf])
+    }
+
+    func testForEachOnArrayLiteralOfImplicitlyUnwrappedVariablesNotConverted() {
+        let input = """
+        var a: String! = "a"
+        var b: String! = "b"
+
+        [a, b].forEach { str in
+            print(str.capitalized)
+        }
+
+        [a, "c"].reversed().forEach { str in
+            print(str.capitalized)
+        }
+
+        ["key": a].forEach { key, value in
+            print(key, value.capitalized)
+        }
+        """
+        testFormatting(for: input, rule: .preferForLoop)
+    }
+
+    func testForEachOnArrayLiteralOfImplicitlyUnwrappedParametersNotConverted() {
+        let input = """
+        func show(_ first: UIView!, _ second: UIView!) {
+            [first, second].forEach { view in
+                view.isHidden = false
+            }
+        }
+        """
+        testFormatting(for: input, rule: .preferForLoop)
+    }
+
+    func testForEachOnArrayLiteralOfImplicitlyUnwrappedPropertiesInOtherFileNotConverted() throws {
+        let declarations = """
+        final class ViewController: UIViewController {
+            @IBOutlet weak var oneLabel: UILabel!
+            @IBOutlet weak var twoLabel: UILabel!
+        }
+        """
+        let input = """
+        extension ViewController {
+            func hideLabels() {
+                [oneLabel, twoLabel].forEach { label in
+                    label.isHidden = true
+                }
+            }
+        }
+        """
+        _ = FormatRules.all
+        let fileURL = URL(fileURLWithPath: "/Project/ViewController+Labels.swift")
+        let project = ProjectIndex(files: [
+            "/Project/ViewController.swift": makeSourceFileIndex(from: declarations, moduleIdentifiers: ["App"]),
+            fileURL.path: makeSourceFileIndex(from: input, moduleIdentifiers: ["App"]),
+        ])
+        let result = try applyRules(
+            [.preferForLoop], to: tokenize(input), with: .default,
+            trackChanges: false, range: nil,
+            context: FormattingContext(currentFileURL: fileURL, projectIndex: project)
+        )
+        XCTAssertEqual(sourceCode(for: result.tokens), input)
+    }
+
+    func testForEachOnImplicitlyUnwrappedArrayConverted() {
+        let input = """
+        var labels: [UILabel]!
+        var a: String! = "a"
+        let b: String? = "b"
+
+        labels.forEach { label in
+            label.isHidden = true
+        }
+
+        [a!, b].forEach { str in
+            print(str)
+        }
+
+        [a.uppercased(), "c"].forEach { str in
+            print(str)
+        }
+
+        values[a].forEach { value in
+            print(value)
+        }
+        """
+        let output = """
+        var labels: [UILabel]!
+        var a: String! = "a"
+        let b: String? = "b"
+
+        for label in labels {
+            label.isHidden = true
+        }
+
+        for str in [a!, b] {
+            print(str)
+        }
+
+        for str in [a.uppercased(), "c"] {
+            print(str)
+        }
+
+        for value in values[a] {
+            print(value)
+        }
+        """
+        testFormatting(for: input, output, rule: .preferForLoop)
+    }
+
+    func testForEachOnArrayLiteralWithShadowedImplicitlyUnwrappedNameConverted() {
+        let input = """
+        var label: UILabel!
+
+        func hide(label: UILabel, other: UILabel) {
+            [label, other].forEach { view in
+                view.isHidden = true
+            }
+        }
+        """
+        let output = """
+        var label: UILabel!
+
+        func hide(label: UILabel, other: UILabel) {
+            for view in [label, other] {
+                view.isHidden = true
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .preferForLoop)
+    }
 }

@@ -16,10 +16,15 @@ public extension FormatRule {
         // Project types with their own `forEach` method, which may not conform to `Sequence`
         let project = formatter.tokens.contains(.identifier("forEach")) ? formatter.projectIndexOrCurrentFile() : nil
         let customForEachTypes = project.map(formatter.typesDeclaringForEach) ?? []
-        let bindings = customForEachTypes.isEmpty ? [:] : formatter.explicitBindingTypes()
+        // Bindings are also needed to find implicitly unwrapped optionals, like `var foo: Foo!`
+        let mayDeclareImplicitlyUnwrappedOptionals = project != nil && formatter.tokens.contains(.operator("!", .postfix))
+        let bindings = customForEachTypes.isEmpty && !mayDeclareImplicitlyUnwrappedOptionals
+            ? [:] : formatter.explicitBindingTypes()
         let customForEachProperties = project.map {
             formatter.properties(ofTypeIn: customForEachTypes, in: $0)
         } ?? []
+        // Computed on first use, since most files don't need them
+        var implicitlyUnwrappedProperties: [SourceFileIndex.PropertyDeclaration]?
         formatter.forEach(.identifier("forEach")) { forEachIndex, _ in
             // Make sure this is a function call preceded by a `.`
             guard let functionCallDotIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: forEachIndex),
@@ -144,6 +149,22 @@ public extension FormatRule {
                 bindings: bindings, properties: customForEachProperties
             ) {
                 return
+            }
+
+            // A collection literal of implicitly unwrapped optionals is inferred as an array
+            // of optionals in a for loop, but `forEach` unwraps the elements for its closure.
+            if formatter.tokens[forLoopSubjectRange].contains(.startOfScope("[")) {
+                if implicitlyUnwrappedProperties == nil {
+                    implicitlyUnwrappedProperties = project.map {
+                        $0.propertyDeclarations().filter { !$0.isStatic && $0.type?.hasSuffix("!") == true }
+                    } ?? []
+                }
+                if formatter.containsImplicitlyUnwrappedLiteralElement(
+                    in: forLoopSubjectRange, bindings: bindings,
+                    properties: implicitlyUnwrappedProperties ?? []
+                ) {
+                    return
+                }
             }
 
             // The names of the argument to the `forEach` closure.
@@ -357,6 +378,47 @@ extension Formatter {
               let enclosingType = parseEnclosingType(containing: subjectRange.lowerBound)?.fullyQualifiedName
         else { return false }
         return properties.contains { $0.name == name && $0.declaringType == enclosingType }
+    }
+
+    /// Whether the given range contains a collection literal with an element, key or value that is
+    /// a variable, parameter or property declared as an implicitly unwrapped optional, like `[a, b]`
+    /// for `var a: String!`. Only explicitly typed declarations are detected.
+    func containsImplicitlyUnwrappedLiteralElement(
+        in range: ClosedRange<Int>,
+        bindings: [String: [ExplicitBindingType]],
+        properties: [SourceFileIndex.PropertyDeclaration]
+    ) -> Bool {
+        range.contains { i in
+            guard case let .identifier(name) = tokens[i],
+                  let startOfLiteral = startOfScope(at: i), range.contains(startOfLiteral),
+                  tokens[startOfLiteral] == .startOfScope("["), !isSubscriptOrFunctionCall(at: startOfLiteral),
+                  let nextIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: i),
+                  [.delimiter(","), .delimiter(":"), .endOfScope("]")].contains(tokens[nextIndex]),
+                  var startOfElement = index(of: .nonSpaceOrCommentOrLinebreak, before: i)
+            else { return false }
+
+            // Allow `self.foo` as well as `foo`
+            if tokens[startOfElement] == .operator(".", .infix) {
+                guard let selfIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: startOfElement),
+                      tokens[selfIndex] == .identifier("self"),
+                      let previousIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: selfIndex)
+                else { return false }
+                startOfElement = previousIndex
+            }
+            guard [.startOfScope("["), .delimiter(","), .delimiter(":")].contains(tokens[startOfElement]) else {
+                return false
+            }
+
+            // A local, parameter or property in scope
+            if let binding = bindings[name]?.last(where: { $0.scope?.range.contains(range.lowerBound) != false }) {
+                return binding.type.hasSuffix("!")
+            }
+            // A property of the enclosing type, which can be declared in another extension or file
+            guard properties.contains(where: { $0.name == name }),
+                  let enclosingType = parseEnclosingType(containing: i)?.fullyQualifiedName
+            else { return false }
+            return properties.contains { $0.name == name && $0.declaringType == enclosingType }
+        }
     }
 
     /// The type name without ownership modifiers, generic arguments and optionality,

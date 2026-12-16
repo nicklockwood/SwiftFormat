@@ -88,6 +88,69 @@ final class PrivateSwiftUIDynamicPropertiesTests: XCTestCase {
         testFormatting(for: input, output, rule: .privateSwiftUIDynamicProperties)
     }
 
+    func testDoesNotMakeBindablePrivateInInternalType() {
+        let input = """
+        struct ContentView: View {
+            @Bindable var model: Model
+        }
+        """
+        testFormatting(for: input, rule: .privateSwiftUIDynamicProperties)
+    }
+
+    func testMakesBindablePrivateInPublicOrOpenType() {
+        let input = """
+        public struct PublicContentView: View {
+            @Bindable var model: Model
+        }
+        """
+        let output = """
+        public struct PublicContentView: View {
+            @Bindable private var model: Model
+        }
+        """
+        testFormatting(for: input, output, rule: .privateSwiftUIDynamicProperties)
+    }
+
+    func testDoesNotMakeFocusStateBindingPrivateInInternalType() {
+        let input = """
+        struct ContentView: View {
+            @FocusState.Binding var isFocused: Bool
+            @AccessibilityFocusState.Binding var isAccessibilityFocused: Bool
+        }
+        """
+        testFormatting(for: input, rule: .privateSwiftUIDynamicProperties)
+    }
+
+    func testMakesOwnedFocusStatePrivateNextToFocusStateBinding() {
+        let input = """
+        struct ContentView: View {
+            @FocusState.Binding var isFocused: Bool
+            @FocusState var isEditing: Bool
+        }
+        """
+        let output = """
+        struct ContentView: View {
+            @FocusState.Binding var isFocused: Bool
+            @FocusState private var isEditing: Bool
+        }
+        """
+        testFormatting(for: input, output, rule: .privateSwiftUIDynamicProperties)
+    }
+
+    func testMakesFocusStateBindingPrivateInPublicOrOpenType() {
+        let input = """
+        public struct PublicContentView: View {
+            @FocusState.Binding var isFocused: Bool
+        }
+        """
+        let output = """
+        public struct PublicContentView: View {
+            @FocusState.Binding private var isFocused: Bool
+        }
+        """
+        testFormatting(for: input, output, rule: .privateSwiftUIDynamicProperties)
+    }
+
     func testPreserveOptionSkipsListedWrapper() {
         let input = """
         struct ContentView: View {

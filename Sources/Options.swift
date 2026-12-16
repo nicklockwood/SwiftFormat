@@ -1207,7 +1207,10 @@ public struct FormatOptions: CustomStringConvertible {
                 throwCapturing: Set<String> = ["expect", "XCTUnwrap"],
                 asyncCapturing: Set<String> = [],
                 preserveSwiftUIPropertyWrapperAccessControl: Set<String> = [
+                    "@AccessibilityFocusState.Binding",
+                    "@Bindable",
                     "@Binding",
+                    "@FocusState.Binding",
                     "@ObservedObject",
                 ],
                 experimentalRules: Bool = false,

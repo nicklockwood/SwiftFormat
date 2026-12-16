@@ -182,6 +182,86 @@ final class ExplicitSelfCaptureTests: XCTestCase {
         testFormatting(for: input, output, rule: .explicitSelfCapture, options: alwaysCapture)
     }
 
+    func testIgnoresAccessorsWithAttributesAndModifiers() {
+        let input = """
+        struct Example {
+            var total: Int {
+                @inlinable get { self.first + self.second }
+                @inlinable set { self.first = newValue - self.second }
+            }
+
+            var values: [Int] {
+                mutating get { self.load(self.first) }
+                nonmutating set { self.store(newValue, self.first) }
+                @inline(__always) // comment
+                _modify {
+                    defer { self.update(self.first) }
+                    yield &self.storage
+                }
+            }
+
+            var loaded: Int {
+                @inlinable get async { await self.load(self.first) }
+            }
+
+            subscript(index: Int) -> Int {
+                @inlinable get { self.values[self.first + index] }
+                @inlinable set(value) { self.values[self.first + index] = value }
+            }
+        }
+        """
+        testFormatting(for: input, rule: .explicitSelfCapture)
+    }
+
+    func testCapturesSelfInClosureInsideAccessorWithAttribute() {
+        let input = """
+        struct Example {
+            var total: Int {
+                @inlinable get { run { self.first + self.second } }
+                @inlinable set { run { self.first = newValue; self.second = 0 } }
+            }
+
+            var count: Int {
+                mutating get { run { self.first += 1; self.second += 1 } }
+            }
+        }
+        """
+        let output = """
+        struct Example {
+            var total: Int {
+                @inlinable get { run { [self] in self.first + self.second } }
+                @inlinable set { run { self.first = newValue; self.second = 0 } }
+            }
+
+            var count: Int {
+                mutating get { run { self.first += 1; self.second += 1 } }
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .explicitSelfCapture)
+    }
+
+    func testDoesNotCaptureMutableSelfInThrowingMember() {
+        let input = """
+        struct Example {
+            init(values: [Int]) throws {
+                values.forEach { self.total += $0; self.count += 1 }
+            }
+
+            mutating func update(_ values: [Int]) throws -> Int {
+                values.forEach { self.total += $0; self.count += 1 }
+                return values.count
+            }
+
+            mutating func update(_ body: () throws -> Void) rethrows {
+                try body()
+                values.forEach { self.total += $0; self.count += 1 }
+            }
+        }
+        """
+        testFormatting(for: input, rule: .explicitSelfCapture)
+    }
+
     func testDoesNotInsertBeforeSwift53() {
         let input = """
         run { self.refresh() }

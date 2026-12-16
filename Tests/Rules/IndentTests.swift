@@ -7478,6 +7478,107 @@ final class IndentTests: XCTestCase {
 
     // indent expression after return
 
+    func testImplicitReturnBooleanExpressionLikeXcode() {
+        let input = """
+        var isEnabled: Bool {
+        \tsomeCondition &&
+        \totherCondition != nil &&
+        \tvalidationState == .valid
+        }
+        """
+        let options = FormatOptions(indent: "\t", xcodeIndentation: true, tabWidth: 4)
+        testFormatting(for: input, rule: .indent, options: options)
+    }
+
+    func testImplicitReturnExpressionsLikeXcode() {
+        for declaration in ["var value: Bool", "func value() -> Bool", "let value ="] {
+            for indent in ["    ", "\t"] {
+                let input = """
+                \(declaration) {
+                \(indent)first &&
+                \(indent)second ||
+                \(indent)third
+                }
+                """
+                let options = FormatOptions(indent: indent, xcodeIndentation: true, tabWidth: 4)
+                testFormatting(for: input, rule: .indent, options: options)
+            }
+        }
+    }
+
+    func testImplicitReturnExpressionDefaultIndentation() {
+        let input = """
+        var value: Bool {
+            first &&
+                second
+        }
+        """
+        testFormatting(for: input, rule: .indent)
+    }
+
+    func testWrappedStatementsLikeXcode() {
+        let input = """
+        func value() -> Bool {
+            let result = first &&
+                second
+            log(result)
+            return first &&
+                second
+        }
+        """
+        testFormatting(for: input, rule: .indent, options: FormatOptions(xcodeIndentation: true))
+    }
+
+    func testImplicitReturnWithWrappedArgumentLikeXcode() {
+        let input = """
+        var value: Bool {
+            evaluate(first &&
+                second)
+        }
+        """
+        testFormatting(for: input, rule: .indent, options: FormatOptions(xcodeIndentation: true))
+    }
+
+    func testImplicitReturnInGetterLikeXcode() {
+        let input = """
+        var value: Bool {
+            get {
+                first &&
+                second
+            }
+        }
+        """
+        testFormatting(for: input, rule: .indent, options: FormatOptions(xcodeIndentation: true),
+                       exclude: [.redundantGet])
+    }
+
+    func testImplicitReturnWithLeadingLogicalOperatorsLikeXcode() {
+        let input = """
+        var value: Bool {
+            first
+            && second
+            || third
+        }
+        """
+        testFormatting(for: input, rule: .indent, options: FormatOptions(xcodeIndentation: true))
+    }
+
+    func testWrapImplicitReturnLikeXcode() {
+        let input = """
+        var value: Bool {
+            firstCondition && secondCondition
+        }
+        """
+        let output = """
+        var value: Bool {
+            firstCondition &&
+            secondCondition
+        }
+        """
+        let options = FormatOptions(xcodeIndentation: true, maxWidth: 30)
+        testFormatting(for: input, [output], rules: [.wrap, .indent], options: options)
+    }
+
     func testIndentIdentifierAfterReturn() {
         let input = """
         if foo {

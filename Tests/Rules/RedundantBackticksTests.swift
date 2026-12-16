@@ -148,6 +148,14 @@ final class RedundantBackticksTests: XCTestCase {
         testFormatting(for: input, rule: .redundantBackticks, exclude: [.wrapFunctionBodies])
     }
 
+    func testNoRemoveBackticksAroundInoutArgument() {
+        let input = """
+        func foo(`inout`: Foo) { print(`inout`) }
+        foo(`inout`: bar)
+        """
+        testFormatting(for: input, rule: .redundantBackticks, exclude: [.wrapFunctionBodies])
+    }
+
     func testNoRemoveBackticksAroundTrueArgument() {
         let input = """
         func foo(`true`: Foo) { print(`true`) }

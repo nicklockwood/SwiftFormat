@@ -43,6 +43,7 @@ let ruleRegistry: [String: FormatRule] = [
     "emptyExtensions": .emptyExtensions,
     "enumNamespaces": .enumNamespaces,
     "environmentEntry": .environmentEntry,
+    "explicitSelfCapture": .explicitSelfCapture,
     "extensionAccessControl": .extensionAccessControl,
     "extensionAttributes": .extensionAttributes,
     "fileHeader": .fileHeader,

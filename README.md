@@ -638,6 +638,9 @@ You can disable rules individually using `--disable` followed by a list of one o
 --enable isEmpty
 ```
 
+The `explicitSelfCapture` rule adds `[self]` when a closure body contains at least two explicit `self` references.
+Use `--explicit-self-capture always` to add the capture for a single reference as well.
+
 If you prefer, you can use multiple `--enable`/`--disable` arguments instead of using commas:
 
 ```bash

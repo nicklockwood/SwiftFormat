@@ -585,6 +585,12 @@ public enum SelfMode: String, CaseIterable {
     case initOnly = "init-only"
 }
 
+/// When to add an explicit capture of self to a closure
+public enum ExplicitSelfCaptureMode: String, CaseIterable {
+    case always
+    case multipleOnly = "multiple-only"
+}
+
 /// Optionals mode
 public enum OptionalsMode: String, CaseIterable {
     case preserveStructInits = "preserve-struct-inits"
@@ -1005,6 +1011,7 @@ public struct FormatOptions: CustomStringConvertible {
     public var elsePosition: ElsePosition
     public var guardElsePosition: GuardElsePosition
     public var explicitSelf: SelfMode
+    public var explicitSelfCapture: ExplicitSelfCaptureMode
     public var selfRequired: Set<String>
     public var throwCapturing: Set<String>
     public var asyncCapturing: Set<String>
@@ -1191,6 +1198,7 @@ public struct FormatOptions: CustomStringConvertible {
                 elsePosition: ElsePosition = .sameLine,
                 guardElsePosition: GuardElsePosition = .auto,
                 explicitSelf: SelfMode = .remove,
+                explicitSelfCapture: ExplicitSelfCaptureMode = .multipleOnly,
                 selfRequired: Set<String> = [
                     "expect", // Autoclosure arguments in the Nimble framework
                     "os_log", // String interpolation inside os_log
@@ -1376,6 +1384,7 @@ public struct FormatOptions: CustomStringConvertible {
         self.elsePosition = elsePosition
         self.guardElsePosition = guardElsePosition
         self.explicitSelf = explicitSelf
+        self.explicitSelfCapture = explicitSelfCapture
         self.selfRequired = selfRequired
         self.throwCapturing = throwCapturing
         self.asyncCapturing = asyncCapturing

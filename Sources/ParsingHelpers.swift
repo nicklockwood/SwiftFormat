@@ -3763,7 +3763,7 @@ extension Formatter {
     struct ClosureArguments {
         /// The range of the capture list `[...]` if present
         let captureListRange: ClosedRange<Int>?
-        /// The index of any global actor attribute like `@MainActor`
+        /// The index of the last closure attribute, such as `@MainActor` or `@Sendable`
         let globalActorIndex: Int?
         /// The range of the parameters (either bare identifiers or parenthesized list)
         let parametersRange: ClosedRange<Int>?
@@ -3782,10 +3782,10 @@ extension Formatter {
 
         var currentIndex = closureStartIndex
 
-        // Check for global actor like @MainActor (can appear before capture list)
+        // Closure attributes can appear before the capture list.
         var globalActorIndex: Int?
-        if let nextToken = index(of: .nonSpaceOrCommentOrLinebreak, after: currentIndex),
-           tokens[nextToken].isAttribute
+        while let nextToken = index(of: .nonSpaceOrCommentOrLinebreak, after: currentIndex),
+              tokens[nextToken].isAttribute
         {
             globalActorIndex = nextToken
             currentIndex = nextToken
@@ -3801,10 +3801,9 @@ extension Formatter {
             currentIndex = captureListEnd
         }
 
-        // Check for global actor after capture list (if not found before)
-        if globalActorIndex == nil,
-           let nextToken = index(of: .nonSpaceOrCommentOrLinebreak, after: currentIndex),
-           tokens[nextToken].isAttribute
+        // Closure attributes can also appear after the capture list.
+        while let nextToken = index(of: .nonSpaceOrCommentOrLinebreak, after: currentIndex),
+              tokens[nextToken].isAttribute
         {
             globalActorIndex = nextToken
             currentIndex = nextToken

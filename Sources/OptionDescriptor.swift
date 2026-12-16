@@ -880,6 +880,12 @@ struct _Descriptors {
         help: "Explicit self:",
         keyPath: \.explicitSelf
     )
+    let explicitSelfCapture = OptionDescriptor(
+        argumentName: "explicit-self-capture",
+        displayName: "Explicit Self Capture",
+        help: "Add `[self]` for any explicit reference or only for multiple references:",
+        keyPath: \.explicitSelfCapture
+    )
     let selfRequired = OptionDescriptor(
         argumentName: "self-required",
         displayName: "Self Required",

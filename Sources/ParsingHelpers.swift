@@ -1704,7 +1704,7 @@ extension Formatter {
             // After :: (module selector), keywords are ordinary identifiers except for these
             return ["deinit", "init", "subscript"].contains(unescaped)
         }
-        guard !["let", "var"].contains(unescaped) else {
+        guard !["let", "var", "inout"].contains(unescaped) else {
             return true
         }
         return !isArgumentPosition(at: i)

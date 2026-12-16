@@ -126,6 +126,16 @@ public extension FormatRule {
                         argNames.append(name)
                         nameIndexes.append(index)
                     case .delimiter(":"):
+                        // In a tuple pattern the name before `:` is a label (e.g. `for (key: k, value: v) in`)
+                        if let scope = formatter.startOfScope(at: index), scope > i {
+                            if let lastIndex = nameIndexes.last,
+                               lastIndex == formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: index)
+                            {
+                                argNames.removeLast()
+                                nameIndexes.removeLast()
+                            }
+                            break
+                        }
                         // Skip type annotation after `:` (e.g. `for x: CGFloat? in`)
                         if let typeStart = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: index),
                            let type = formatter.parseType(at: typeStart)

@@ -3979,10 +3979,18 @@ extension Formatter {
         parseDeclarations().forEachRecursiveDeclaration { declaration in
             guard declaration.isStoredInstanceProperty,
                   isViewType(declaration.parentType) || isViewModifierType(declaration.parentType),
-                  let propertyWrapper = declaration.swiftUIPropertyWrapper,
-                  !preserved.contains(propertyWrapper) ||
-                  declaration.parentType?.visibility() == .public ||
-                  declaration.parentType?.visibility() == .open
+                  var propertyWrapper = declaration.swiftUIPropertyWrapper
+            else { return }
+
+            // `@FocusState.Binding` and `@AccessibilityFocusState.Binding` are bindings the parent passes in,
+            // unlike the `@FocusState` a view owns, so they can be preserved separately
+            if declaration.modifiers.contains("\(propertyWrapper).Binding") {
+                propertyWrapper += ".Binding"
+            }
+
+            guard !preserved.contains(propertyWrapper) ||
+                declaration.parentType?.visibility() == .public ||
+                declaration.parentType?.visibility() == .open
             else { return }
 
             let keywordIndex = declaration.keywordIndex

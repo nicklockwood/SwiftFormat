@@ -2971,7 +2971,8 @@ Option | Description
 + @Environment(\.colorScheme) private var colorScheme
 ```
 
-`@Binding` and `@ObservedObject` properties are preserved by default,
+`@Binding`, `@Bindable`, `@ObservedObject`, `@FocusState.Binding` and
+`@AccessibilityFocusState.Binding` properties are preserved by default,
 because the parent view provides them and making them `private` would
 also make the synthesized memberwise initializer private.
 

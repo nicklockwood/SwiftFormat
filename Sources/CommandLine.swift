@@ -1111,15 +1111,19 @@ func inferOptions(from inputURLs: [URL], options: FileOptions) -> (Int, FormatOp
 /// Reads a source file using Foundation's encoding detection.
 func readSourceFile(at url: URL) throws -> String {
     #if canImport(Darwin)
-        // Asking Foundation for the encoding lets it return native UTF-8 storage directly.
+        let byteOrderMark: Unicode.Scalar = "\u{FEFF}"
         var encoding = String.Encoding.utf8
+
+        // Asking Foundation for the encoding lets it return native UTF-8 directly.
+        // Older versions can leave the byte order mark in the decoded string.
+        // Fall back to the original reader in that case.
         if let source = try? String(contentsOf: url, usedEncoding: &encoding),
-           encoding == .utf8, source.unicodeScalars.first?.value != 0xFEFF
+           encoding == .utf8,
+           source.unicodeScalars.first != byteOrderMark
         {
             return contiguousUTF8(source)
         }
     #endif
-    // The two initializers can disagree on byte order marks and malformed input.
     return try contiguousUTF8(String(contentsOf: url))
 }
 

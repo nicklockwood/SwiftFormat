@@ -109,6 +109,14 @@ private func readSnapshot(at url: URL) throws -> TestSnapshot {
 }
 
 final class CommandLineTests: XCTestCase {
+    func testHasLeadingByteOrderMark() {
+        let bom = "\u{FEFF}"
+        XCTAssertTrue(bom.hasLeadingByteOrderMark)
+        XCTAssertTrue((bom + "let x = 1").hasLeadingByteOrderMark)
+        XCTAssertFalse(("x" + bom).hasLeadingByteOrderMark)
+        XCTAssertFalse("".hasLeadingByteOrderMark)
+    }
+
     func testReadSourceFileReturnsContiguousUTF8() throws {
         let text = String(repeating: "let word = \"café🎉\"\n", count: 64)
         let url = try createTestFile("Unicode.swift", contents: text)

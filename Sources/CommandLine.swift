@@ -1108,10 +1108,21 @@ func inferOptions(from inputURLs: [URL], options: FileOptions) -> (Int, FormatOp
     return (filesParsed, inferFormatOptions(from: tokens), errors)
 }
 
-/// Keeps Foundation's encoding detection and gives the formatter contiguous UTF-8 storage.
+/// Reads a source file using Foundation's encoding detection.
 func readSourceFile(at url: URL) throws -> String {
-    let source = try String(contentsOf: url)
-    // A bridged string can convert each byte on demand during hashing and tokenization.
+    #if canImport(Darwin)
+        // Asking Foundation for the encoding lets it return native UTF-8 storage directly.
+        var encoding = String.Encoding.utf8
+        if let source = try? String(contentsOf: url, usedEncoding: &encoding), encoding == .utf8 {
+            return contiguousUTF8(source)
+        }
+    #endif
+    // The two initializers can disagree on UTF-32 byte order marks and malformed input.
+    return try contiguousUTF8(String(contentsOf: url))
+}
+
+private func contiguousUTF8(_ source: String) -> String {
+    // Convert bridged strings in bulk before hashing or tokenizing them byte by byte.
     guard !source.isContiguousUTF8, let data = source.data(using: .utf8) else {
         return source
     }

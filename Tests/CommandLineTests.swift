@@ -109,6 +109,14 @@ private func readSnapshot(at url: URL) throws -> TestSnapshot {
 }
 
 final class CommandLineTests: XCTestCase {
+    func testReadSourceFileReturnsContiguousUTF8() throws {
+        let text = String(repeating: "let word = \"café🎉\"\n", count: 64)
+        let url = try createTestFile("Unicode.swift", contents: text)
+        let source = try readSourceFile(at: url)
+        XCTAssertTrue(source.isContiguousUTF8)
+        XCTAssertEqual(Array(source.utf8), Array(text.utf8))
+    }
+
     func testReadSourceFilePreservesBytesAndHash() throws {
         let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString + ".swift")
         defer { try? FileManager.default.removeItem(at: url) }
@@ -116,17 +124,21 @@ final class CommandLineTests: XCTestCase {
         let samples = [
             Data(), Data(text.utf8), Data([0xEF, 0xBB, 0xBF]) + Data(text.utf8),
             Data([0xFF, 0xFE, 0x61, 0]), Data([0xFF, 0xFE, 0, 0, 0x61, 0, 0, 0]),
-            Data([0x61, 0, 0x62]), Data([0xC0, 0x80]),
+            Data([0x61, 0, 0x62]), Data([0xC0, 0x80]), Data([0xA9]),
         ]
         for data in samples {
             try data.write(to: url)
-            if let expected = try? String(contentsOf: url) {
-                let actual = try readSourceFile(at: url)
-                XCTAssertEqual(Array(actual.utf8), Array(expected.utf8))
-                XCTAssertEqual(computeHash(actual), computeHash(expected))
-            } else {
-                XCTAssertThrowsError(try readSourceFile(at: url))
-            }
+            try assertSourceFileMatchesFoundation(at: url)
+        }
+    }
+
+    private func assertSourceFileMatchesFoundation(at url: URL) throws {
+        if let expected = try? String(contentsOf: url) {
+            let actual = try readSourceFile(at: url)
+            XCTAssertEqual(Array(actual.utf8), Array(expected.utf8))
+            XCTAssertEqual(computeHash(actual), computeHash(expected))
+        } else {
+            XCTAssertThrowsError(try readSourceFile(at: url))
         }
     }
 
@@ -134,18 +146,23 @@ final class CommandLineTests: XCTestCase {
         func testReadSourceFilePreservesEncodingMetadata() throws {
             let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString + ".swift")
             defer { try? FileManager.default.removeItem(at: url) }
-            // The same bytes are valid in both UTF-8 and ISO Latin 1.
-            try Data("let café = 1\n".utf8).write(to: url)
-            let result = "iso-8859-1;513".withCString {
-                setxattr(url.path, "com.apple.TextEncoding", $0, strlen($0), 0, 0)
+            let samples = [
+                // The same bytes are valid in both UTF-8 and ISO Latin 1.
+                (Data("let café = 1\n".utf8), "iso-8859-1;513"),
+                // The encoding attribute conflicts with the UTF-16 byte order mark.
+                (Data([0xFF, 0xFE, 0x61, 0]), "utf-8;134217984"),
+            ]
+            for (data, encoding) in samples {
+                try data.write(to: url, options: .atomic)
+                let result = encoding.withCString {
+                    setxattr(url.path, "com.apple.TextEncoding", $0, strlen($0), 0, 0)
+                }
+                if result != 0, errno == ENOTSUP {
+                    throw XCTSkip("The temporary volume does not support extended attributes.")
+                }
+                XCTAssertEqual(result, 0)
+                try assertSourceFileMatchesFoundation(at: url)
             }
-            if result != 0, errno == ENOTSUP {
-                throw XCTSkip("The temporary volume does not support extended attributes.")
-            }
-            XCTAssertEqual(result, 0)
-            let expected = try String(contentsOf: url)
-            let actual = try readSourceFile(at: url)
-            XCTAssertEqual(Array(actual.utf8), Array(expected.utf8))
         }
     #endif
 

@@ -1108,10 +1108,14 @@ func inferOptions(from inputURLs: [URL], options: FileOptions) -> (Int, FormatOp
     return (filesParsed, inferFormatOptions(from: tokens), errors)
 }
 
+extension Unicode.Scalar {
+    static let byteOrderMark: Self = "\u{FEFF}"
+}
+
 extension String {
     /// Whether the first Unicode scalar is U+FEFF.
     var hasLeadingByteOrderMark: Bool {
-        unicodeScalars.first == "\u{FEFF}"
+        unicodeScalars.first == .byteOrderMark
     }
 }
 

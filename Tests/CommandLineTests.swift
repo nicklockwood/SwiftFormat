@@ -109,8 +109,12 @@ private func readSnapshot(at url: URL) throws -> TestSnapshot {
 }
 
 final class CommandLineTests: XCTestCase {
+    func testByteOrderMark() {
+        XCTAssertEqual(Unicode.Scalar.byteOrderMark, "\u{FEFF}")
+    }
+
     func testHasLeadingByteOrderMark() {
-        let bom = "\u{FEFF}"
+        let bom = String(Unicode.Scalar.byteOrderMark)
         XCTAssertTrue(bom.hasLeadingByteOrderMark)
         XCTAssertTrue((bom + "let x = 1").hasLeadingByteOrderMark)
         XCTAssertFalse(("x" + bom).hasLeadingByteOrderMark)
@@ -129,10 +133,10 @@ final class CommandLineTests: XCTestCase {
         let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString + ".swift")
         defer { try? FileManager.default.removeItem(at: url) }
         let text = "let café = \"☕️\"\r\n"
-        let bom = Data([0xEF, 0xBB, 0xBF])
+        let utf8BOM = Data([0xEF, 0xBB, 0xBF])
         let samples = [
-            Data(), Data(text.utf8), bom, bom + Data(text.utf8),
-            bom + bom + Data(text.utf8),
+            Data(), Data(text.utf8), utf8BOM, utf8BOM + Data(text.utf8),
+            utf8BOM + utf8BOM + Data(text.utf8),
             Data([0xFF, 0xFE, 0x61, 0]), Data([0xFF, 0xFE, 0, 0, 0x61, 0, 0, 0]),
             Data([0x61, 0, 0x62]), Data([0xC0, 0x80]), Data([0xA9]),
         ]

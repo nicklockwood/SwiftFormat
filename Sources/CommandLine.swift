@@ -1113,11 +1113,13 @@ func readSourceFile(at url: URL) throws -> String {
     #if canImport(Darwin)
         // Asking Foundation for the encoding lets it return native UTF-8 storage directly.
         var encoding = String.Encoding.utf8
-        if let source = try? String(contentsOf: url, usedEncoding: &encoding), encoding == .utf8 {
+        if let source = try? String(contentsOf: url, usedEncoding: &encoding),
+           encoding == .utf8, source.unicodeScalars.first?.value != 0xFEFF
+        {
             return contiguousUTF8(source)
         }
     #endif
-    // The two initializers can disagree on UTF-32 byte order marks and malformed input.
+    // The two initializers can disagree on byte order marks and malformed input.
     return try contiguousUTF8(String(contentsOf: url))
 }
 

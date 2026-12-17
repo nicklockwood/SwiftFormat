@@ -121,8 +121,10 @@ final class CommandLineTests: XCTestCase {
         let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString + ".swift")
         defer { try? FileManager.default.removeItem(at: url) }
         let text = "let café = \"☕️\"\r\n"
+        let bom = Data([0xEF, 0xBB, 0xBF])
         let samples = [
-            Data(), Data(text.utf8), Data([0xEF, 0xBB, 0xBF]) + Data(text.utf8),
+            Data(), Data(text.utf8), bom, bom + Data(text.utf8),
+            bom + bom + Data(text.utf8),
             Data([0xFF, 0xFE, 0x61, 0]), Data([0xFF, 0xFE, 0, 0, 0x61, 0, 0, 0]),
             Data([0x61, 0, 0x62]), Data([0xC0, 0x80]), Data([0xA9]),
         ]

@@ -529,16 +529,6 @@ extension Formatter {
         }
     }
 
-    /// Whether the token at the given index refers to a variable with the given name,
-    /// rather than being a member like `.name` or an argument label like `name:`
-    func isReference(to name: String, at index: Int) -> Bool {
-        guard tokens[index] == .identifier(name),
-              last(.nonSpaceOrCommentOrLinebreak, before: index)?.isOperator(".") != true
-        else { return false }
-
-        return !isLabel(at: index) || startOfScope(at: index).map { tokens[$0] } != .startOfScope("(")
-    }
-
     /// Whether all of the infix operators at the root of the given fallback expression
     /// have a higher precedence than `??`, or are another `??`, which is right associative.
     func fallbackOperatorsBindTighterThanNilCoalescing(in range: ClosedRange<Int>) -> Bool {

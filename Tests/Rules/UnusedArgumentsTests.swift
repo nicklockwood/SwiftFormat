@@ -1915,6 +1915,43 @@ final class UnusedArgumentsTests: XCTestCase {
         testFormatting(for: input, rule: .unusedArguments)
     }
 
+    func testUsedForLoopLabeledTupleVariables() {
+        let input = """
+        for (key: name, value: (first, last)) in dictionary {
+            print(name, first, last)
+        }
+        """
+        testFormatting(for: input, rule: .unusedArguments)
+    }
+
+    func testUnusedForLoopLabeledTupleVariables() {
+        let input = """
+        for (key: name, value: (first, last)) in dictionary {
+            print(key, value, last)
+        }
+        """
+        let output = """
+        for (key: _, value: (_, last)) in dictionary {
+            print(key, value, last)
+        }
+        """
+        testFormatting(for: input, output, rule: .unusedArguments)
+    }
+
+    func testForLoopTupleVariablesWithTypeAnnotation() {
+        let input = """
+        for (key, value): (String, Int) in dictionary {
+            print(key)
+        }
+        """
+        let output = """
+        for (key, _): (String, Int) in dictionary {
+            print(key)
+        }
+        """
+        testFormatting(for: input, output, rule: .unusedArguments)
+    }
+
     func testForLoopVariableAlreadyUnderscore() {
         let input = """
         for _ in array {

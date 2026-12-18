@@ -5515,6 +5515,16 @@ extension Formatter {
 }
 
 extension Formatter {
+    /// The trailing while of a repeat loop has no body of its own.
+    func isRepeatWhileCondition(at index: Int) -> Bool {
+        guard tokens[index] == .keyword("while"),
+              let end = self.index(of: .nonSpaceOrCommentOrLinebreak, before: index),
+              tokens[end] == .endOfScope("}"),
+              let start = startOfScope(at: end)
+        else { return false }
+        return last(.nonSpaceOrCommentOrLinebreak, before: start) == .keyword("repeat")
+    }
+
     /// Returns the first token of a for loop pattern, skipping iteration effects.
     func startOfForLoopPattern(after index: Int) -> Int? {
         guard let nextIndex = self.index(of: .nonSpaceOrCommentOrLinebreak, after: index) else {

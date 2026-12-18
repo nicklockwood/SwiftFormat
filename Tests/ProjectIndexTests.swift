@@ -1002,6 +1002,23 @@ final class ProjectIndexTests: XCTestCase {
         XCTAssertEqual(buildCount, 1)
     }
 
+    func testProjectRootsForFilesAndNestedPackages() throws {
+        try withProjectIndexTmpDirectory([
+            "Package.swift": "",
+            "Sources/A.swift": "",
+            "Sources/B.swift": "",
+            "Nested/Package.swift": "",
+            "Nested/File.swift": "",
+        ]) { directory in
+            let inputs = ["Sources/A.swift", "Sources/B.swift", "Sources", "Nested/File.swift", "Nested"]
+                .map { directory.appendingPathComponent($0) }
+            let expected = Set(inputs.map { projectRoot(for: $0) })
+            XCTAssertEqual(expected.count, 2)
+            XCTAssertEqual(findProjectRoots(for: inputs), expected)
+            XCTAssertEqual(findProjectRoots(for: []), [])
+        }
+    }
+
     func testProjectRootStopsAtFilesystemRoot() {
         let root = projectRoot(for: URL(fileURLWithPath: "/", isDirectory: true))
 

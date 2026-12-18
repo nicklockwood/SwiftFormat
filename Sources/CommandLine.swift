@@ -1108,6 +1108,44 @@ func inferOptions(from inputURLs: [URL], options: FileOptions) -> (Int, FormatOp
     return (filesParsed, inferFormatOptions(from: tokens), errors)
 }
 
+extension Unicode.Scalar {
+    static let byteOrderMark: Self = "\u{FEFF}"
+}
+
+extension String {
+    /// Whether the first Unicode scalar is U+FEFF.
+    var hasLeadingByteOrderMark: Bool {
+        unicodeScalars.first == .byteOrderMark
+    }
+}
+
+/// Reads a source file using Foundation's encoding detection.
+func readSourceFile(at url: URL) throws -> String {
+    #if canImport(Darwin)
+        var encoding = String.Encoding.utf8
+
+        // Asking Foundation for the encoding lets it return native UTF-8 directly.
+        // Older versions can leave the byte order mark in the decoded string.
+        // Fall back to the original reader in that case.
+        if let source = try? String(contentsOf: url, usedEncoding: &encoding),
+           encoding == .utf8,
+           !source.hasLeadingByteOrderMark
+        {
+            return contiguousUTF8(source)
+        }
+    #endif
+    return try contiguousUTF8(String(contentsOf: url))
+}
+
+private func contiguousUTF8(_ source: String) -> String {
+    // Convert bridged strings in bulk before hashing or tokenizing them byte by byte.
+    // On Darwin, Data round trip is ~7x faster than makeContiguousUTF8() for a bridged Unicode string.
+    guard !source.isContiguousUTF8, let data = source.data(using: .utf8) else {
+        return source
+    }
+    return String(decoding: data, as: UTF8.self)
+}
+
 func computeHash(_ source: String) -> String {
     var count = 0
     var hash: UInt64 = 5381
@@ -1579,7 +1617,7 @@ func processInput(_ inputURLs: [URL],
     var localFunctionReferencePaths = Set<String>()
     if projectIndexMode == .auto {
         let snapshotErrors = processFiles { index, inputURL, _, options in
-            guard let input = try? String(contentsOf: inputURL) else {
+            guard let input = try? readSourceFile(at: inputURL) else {
                 throw FormatError.reading("Failed to read file \(inputURL.path)")
             }
             var options = try applyOverrides(to: options, for: inputURL)
@@ -1645,7 +1683,7 @@ func processInput(_ inputURLs: [URL],
             var hashes = [String: String]()
             DispatchQueue.concurrentPerform(iterations: discoveredFiles.count) { i in
                 let url = discoveredFiles[i].0
-                guard let source = inputSourceSnapshots[url.path] ?? (try? String(contentsOf: url)) else { return }
+                guard let source = inputSourceSnapshots[url.path] ?? (try? readSourceFile(at: url)) else { return }
                 let hash = inputSourceHashes[url.path] ?? computeHash(source)
                 lock.lock()
                 sources[url.path] = source
@@ -1689,7 +1727,7 @@ func processInput(_ inputURLs: [URL],
         if inputURL == snapshotURL {
             return { outputFlags.filesSkipped += 1 }
         }
-        guard let input = inputSourceSnapshots[inputURL.path] ?? (try? String(contentsOf: inputURL)) else {
+        guard let input = inputSourceSnapshots[inputURL.path] ?? (try? readSourceFile(at: inputURL)) else {
             throw FormatError.reading("Failed to read file \(inputURL.path)")
         }
         let inputSnapshotKey: String?

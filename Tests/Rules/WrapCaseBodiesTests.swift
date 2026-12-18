@@ -10,6 +10,22 @@ import XCTest
 @testable import SwiftFormat
 
 final class WrapCaseBodiesTests: XCTestCase {
+    func testPreserveSwitchInSingleLineInterpolation() {
+        let input = #"""
+        let text = "\({ switch value { case 1, 2: return true; default: return false } }())"
+        """#
+        testFormatting(for: input, rule: .wrapCaseBodies, options: FormatOptions(wrapStringInterpolation: true))
+    }
+
+    func testPreserveSwitchWhenInterpolationWrappingDisabled() {
+        let input = #"""
+        let text = """
+        \({ switch value { case 1, 2: return true; default: return false } }())
+        """
+        """#
+        testFormatting(for: input, rule: .wrapCaseBodies, options: FormatOptions(wrapStringInterpolation: false))
+    }
+
     func testWrapSingleLineCaseBody() {
         let input = """
         switch foo {

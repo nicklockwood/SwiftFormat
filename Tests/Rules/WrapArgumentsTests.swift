@@ -4536,6 +4536,25 @@ final class WrapArgumentsTests: XCTestCase {
         testFormatting(for: input, [output, allRulesOutput], rules: [.wrapArguments], options: options)
     }
 
+    func testUnwrapLongArgumentWithWrappableScopeAfterEmptyCall() {
+        let input = """
+        register(
+            description:
+                make()[firstLongIndex, secondLongIndex]
+        )
+        """
+        let output = """
+        register(
+            description: make()[
+                firstLongIndex,
+                secondLongIndex
+            ]
+        )
+        """
+        let options = FormatOptions(wrapCollections: .beforeFirst, maxWidth: 40)
+        testFormatting(for: input, [output], rules: [.wrapArguments, .indent], options: options)
+    }
+
     func testWrapArgumentsBeforeFirstDoesntWrapSingleMultilineExpressionInBareParens() {
         let input = """
         guard

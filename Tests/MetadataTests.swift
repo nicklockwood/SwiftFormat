@@ -281,7 +281,7 @@ final class MetadataTests: XCTestCase {
                             Descriptors.wrapEffects, Descriptors.wrapConditions, Descriptors.wrapTypealiases,
                             Descriptors.wrapGenericRequirements, Descriptors.wrapWhereClause,
                             Descriptors.wrapTernaryOperators, Descriptors.wrapStringInterpolation,
-                            Descriptors.allowPartialWrapping,
+                            Descriptors.allowPartialWrapping, Descriptors.noWrapOperators,
                         ]
                     case .identifier("convertIfCaseToSwitch"):
                         referencedOptions += [

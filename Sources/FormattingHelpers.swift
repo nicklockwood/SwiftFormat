@@ -783,17 +783,22 @@ extension Formatter {
                         let argumentEnd = candidate.index(of: .delimiter(","), in: candidateValue ..< candidate.endOfLine(at: candidateValue))
                             ?? candidate.endOfLine(at: candidateValue)
                         let breakpoint = candidate.indexWhereLineShouldWrap(from: candidateLabel, upTo: argumentEnd + 1)
-                        let scope = candidate.index(in: candidateValue ..< argumentEnd) {
-                            $0 == .startOfScope("(") || $0 == .startOfScope("[")
-                        }
-                        let canWrapScope = scope.map { scopeIndex in
-                            guard candidate.lineLength(upTo: scopeIndex + 1) <= maxWidth,
-                                  let end = candidate.endOfScope(at: scopeIndex),
-                                  candidate.index(of: .nonSpaceOrCommentOrLinebreak, in: scopeIndex + 1 ..< end) != nil
-                            else { return false }
-                            return candidate.tokens[scopeIndex] == .startOfScope("(")
+                        var scopeSearchStart = candidateValue
+                        var canWrapScope = false
+                        while let scopeIndex = candidate.index(in: scopeSearchStart ..< argumentEnd, where: {
+                                  $0 == .startOfScope("(") || $0 == .startOfScope("[")
+                              }),
+                              candidate.lineLength(upTo: scopeIndex + 1) <= maxWidth,
+                              let end = candidate.endOfScope(at: scopeIndex)
+                        {
+                            let enabled = candidate.tokens[scopeIndex] == .startOfScope("(")
                                 ? options.wrapArguments != .disabled : options.wrapCollections != .disabled
-                        } ?? false
+                            if enabled, candidate.index(of: .nonSpaceOrCommentOrLinebreak, in: scopeIndex + 1 ..< end) != nil {
+                                canWrapScope = true
+                                break
+                            }
+                            scopeSearchStart = min(end + 1, argumentEnd)
+                        }
                         if !canWrapScope, breakpoint.map({ $0 >= candidateValue && $0 < argumentEnd }) != true {
                             continue
                         }

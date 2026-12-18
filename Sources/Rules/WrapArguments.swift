@@ -17,7 +17,8 @@ public extension FormatRule {
                   "wrap-return-type", "wrap-conditions", "wrap-type-aliases", "wrap-generic-requirements",
                   "wrap-where-clause", "wrap-effects", "wrap-string-interpolation", "allow-partial-wrapping"],
         sharedOptions: ["indent", "trim-whitespace", "linebreaks",
-                        "tab-width", "max-width", "list-wrap-threshold", "smart-tabs", "asset-literals", "wrap-ternary"]
+                        "tab-width", "max-width", "list-wrap-threshold", "smart-tabs", "asset-literals", "wrap-ternary",
+                        "no-wrap-operators"]
     ) { formatter in
         formatter.wrapCollectionsAndArguments(completePartialWrapping: true,
                                               wrapSingleArguments: true)

@@ -20,6 +20,13 @@ public extension FormatRule {
             .keyword("while"),
             .keyword("repeat"),
         ].contains($0) }) { i, token in
+            // A pack expansion or the condition of a repeat loop would pick up the next statement's brace.
+            if token == .keyword("repeat"), formatter.next(.nonSpaceOrCommentOrLinebreak, after: i) != .startOfScope("{") {
+                return
+            }
+            if formatter.isRepeatWhileCondition(at: i) {
+                return
+            }
             if let startIndex = formatter.index(of: .startOfScope("{"), after: i) {
                 formatter.wrapStatementBody(at: startIndex)
             } else if token == .keyword("for") {

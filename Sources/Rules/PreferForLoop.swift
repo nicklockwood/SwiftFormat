@@ -502,16 +502,7 @@ extension Formatter {
             case .keyword("for"):
                 bodyStart = self.index(of: .keyword("in"), after: index).flatMap { startOfForLoopBody(after: $0) }
             case .keyword("while"):
-                // The `while` of a `repeat { ... } while` loop has no body of its own
-                if let previousIndex = self.index(of: .nonSpaceOrCommentOrLinebreak, before: index),
-                   tokens[previousIndex] == .endOfScope("}"),
-                   let previousScopeStart = startOfScope(at: previousIndex),
-                   last(.nonSpaceOrCommentOrLinebreak, before: previousScopeStart) == .keyword("repeat")
-                {
-                    bodyStart = nil
-                } else {
-                    bodyStart = self.index(of: .startOfScope("{"), after: index)
-                }
+                bodyStart = isRepeatWhileCondition(at: index) ? nil : self.index(of: .startOfScope("{"), after: index)
             case .keyword("repeat"):
                 bodyStart = self.index(of: .nonSpaceOrCommentOrLinebreak, after: index)
             default:

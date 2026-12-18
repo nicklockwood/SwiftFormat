@@ -1938,6 +1938,35 @@ final class UnusedArgumentsTests: XCTestCase {
         testFormatting(for: input, output, rule: .unusedArguments)
     }
 
+    func testUsedForLoopLabeledTupleVariablesWithTrailingClosure() {
+        let input = """
+        for (key: name, value: score) in scores.filter { key, value in
+            key.count > value
+        } {
+            print(name, score)
+        }
+        """
+        testFormatting(for: input, rule: .unusedArguments)
+    }
+
+    func testUnusedForLoopLabeledTupleVariableWithTrailingClosure() {
+        let input = """
+        for (key: name, value: score) in scores.filter { key, value in
+            key.count > value
+        } {
+            print(name)
+        }
+        """
+        let output = """
+        for (key: name, value: _) in scores.filter { key, value in
+            key.count > value
+        } {
+            print(name)
+        }
+        """
+        testFormatting(for: input, output, rule: .unusedArguments)
+    }
+
     func testForLoopTupleVariablesWithTypeAnnotation() {
         let input = """
         for (key, value): (String, Int) in dictionary {

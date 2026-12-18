@@ -151,7 +151,7 @@ public extension FormatRule {
                 guard !argNames.isEmpty else { return }
 
                 // Find the loop body
-                guard let bodyStart = formatter.index(of: .startOfScope("{"), after: inIndex),
+                guard let bodyStart = formatter.startOfForLoopBody(after: inIndex),
                       let bodyEnd = formatter.endOfScope(at: bodyStart) else { return }
 
                 // Check usage in the body

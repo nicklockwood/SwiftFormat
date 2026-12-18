@@ -24,7 +24,10 @@ public extension FormatRule {
                let closeIndex = formatter.index(of: .endOfScope("}"), after: openIndex),
                let nextIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: closeIndex, if: {
                    $0 == .endOfScope("}")
-               })
+               }),
+               // Removing the accessor would also remove any comments around it
+               !formatter.tokens[prevIndex + 1 ... openIndex].contains(where: \.isComment),
+               !formatter.tokens[closeIndex ..< nextIndex].contains(where: \.isComment)
             {
                 formatter.removeTokens(in: closeIndex ..< nextIndex)
                 formatter.removeTokens(in: prevIndex + 1 ... openIndex)

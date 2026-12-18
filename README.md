@@ -160,7 +160,7 @@ Another option is to include the binary artifactbundle in your `Package.swift`:
 ```swift
 .binaryTarget(
     name: "swiftformat",
-    url: "https://github.com/nicklockwood/SwiftFormat/releases/download/0.64.0/swiftformat-macos.artifactbundle.zip",
+    url: "https://github.com/nicklockwood/SwiftFormat/releases/download/0.64.0/swiftformat.artifactbundle.zip",
     checksum: "CHECKSUM"
 ),
 ``` 

@@ -761,6 +761,44 @@ extension Formatter {
                       !tokens[valueIndex].isComment, !tokens[valueIndex].isEndOfScope
                 else { continue }
                 let range = colonIndex + 1 ..< valueIndex
+                if maxWidth > 0 {
+                    let valueLineEnd = endOfLine(at: valueIndex)
+                    let argumentEnd = index(of: .delimiter(","), in: valueIndex ..< valueLineEnd).map { $0 + 1 }
+                        ?? valueLineEnd
+                    let prefixWidth = onSameLine(i, labelIndex)
+                        ? tokenLength(.space(currentIndentForLine(at: i) + options.indent))
+                        : lineLength(upTo: labelIndex)
+                    let joinedWidth = prefixWidth + lineLength(from: labelIndex, upTo: colonIndex + 1) + 1
+                        + lineLength(from: valueIndex, upTo: argumentEnd)
+                    if joinedWidth > maxWidth {
+                        let candidate = Formatter(tokens, options: options)
+                        candidate.replaceTokens(in: range, with: .space(" "))
+                        var candidateLabel = labelIndex
+                        if onSameLine(i, labelIndex) {
+                            candidate.insertLinebreak(at: labelIndex)
+                            candidate.insert(.space(currentIndentForLine(at: i) + options.indent), at: labelIndex + 1)
+                            candidateLabel += 2
+                        }
+                        let candidateValue = candidateLabel + (colonIndex - labelIndex) + 2
+                        let argumentEnd = candidate.index(of: .delimiter(","), in: candidateValue ..< candidate.endOfLine(at: candidateValue))
+                            ?? candidate.endOfLine(at: candidateValue)
+                        let breakpoint = candidate.indexWhereLineShouldWrap(from: candidateLabel, upTo: argumentEnd + 1)
+                        let scope = candidate.index(in: candidateValue ..< argumentEnd) {
+                            $0 == .startOfScope("(") || $0 == .startOfScope("[")
+                        }
+                        let canWrapScope = scope.map { scopeIndex in
+                            guard candidate.lineLength(upTo: scopeIndex + 1) <= maxWidth,
+                                  let end = candidate.endOfScope(at: scopeIndex),
+                                  candidate.index(of: .nonSpaceOrCommentOrLinebreak, in: scopeIndex + 1 ..< end) != nil
+                            else { return false }
+                            return candidate.tokens[scopeIndex] == .startOfScope("(")
+                                ? options.wrapArguments != .disabled : options.wrapCollections != .disabled
+                        } ?? false
+                        if !canWrapScope, breakpoint.map({ $0 >= candidateValue && $0 < argumentEnd }) != true {
+                            continue
+                        }
+                    }
+                }
                 replaceTokens(in: range, with: .space(" "))
                 endOfScope -= range.count - 1
             }
@@ -1513,7 +1551,7 @@ extension Formatter {
         indexWhereLineShouldWrap(from: startOfLine(at: index, excludingIndent: true))
     }
 
-    func indexWhereLineShouldWrap(from index: Int) -> Int? {
+    func indexWhereLineShouldWrap(from index: Int, upTo limit: Int? = nil) -> Int? {
         var lineLength = lineLength(upTo: index)
         var stringLiteralDepth = 0
         var currentPriority = 0
@@ -1523,7 +1561,7 @@ extension Formatter {
         let maxWidth = options.maxWidth
         guard maxWidth > 0, !isInConditionalCompilationDirective(at: index) else { return nil }
 
-        let endIndex = endOfLine(at: index)
+        let endIndex = min(endOfLine(at: index), limit ?? tokens.count)
         var remainingWidth = maxWidth - lineLength
         // Asset literals can extend beyond this line and need the full width calculation below.
         if tokens[index ..< endIndex].allSatisfy({ token in

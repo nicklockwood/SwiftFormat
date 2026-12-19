@@ -1251,4 +1251,82 @@ final class WrapTests: XCTestCase {
         let options = FormatOptions(maxWidth: 40)
         testFormatting(for: input, rule: .wrap, options: options)
     }
+
+    func testWrapAssignmentToMemberAfterEquals() {
+        let input = """
+        final class AppDelegate {
+          func setUpSentry() {
+            SentrySDK.start { options in
+              options.tracesSampleRate = NSNumber(value: Double(Config.sentryTracesSampleRate)!)
+            }
+          }
+        }
+        """
+        let output = """
+        final class AppDelegate {
+          func setUpSentry() {
+            SentrySDK.start { options in
+              options.tracesSampleRate =
+                NSNumber(value: Double(Config.sentryTracesSampleRate)!)
+            }
+          }
+        }
+        """
+        let options = FormatOptions(indent: "  ", maxWidth: 80)
+        testFormatting(for: input, output, rule: .wrap, options: options)
+    }
+
+    func testWrapAssignmentToOptionalChainAfterEquals() {
+        let input = """
+        cell.textLabel?.text = localizedTitle(for: item)
+        """
+        let output = """
+        cell.textLabel?.text =
+            localizedTitle(for: item)
+        """
+        let options = FormatOptions(maxWidth: 30)
+        testFormatting(for: input, output, rule: .wrap, options: options)
+    }
+
+    func testWrapAssignmentToMemberBeforeMemberIfValueFits() {
+        let input = """
+        options.sampleRate = NSNumber(value: rate)
+        """
+        let output = """
+        options
+            .sampleRate = NSNumber(value: rate)
+        """
+        let options = FormatOptions(maxWidth: 40)
+        testFormatting(for: input, output, rule: .wrap, options: options)
+    }
+
+    func testWrapAssignedMemberChainBeforeMember() {
+        let input = """
+        options.sampleRate = configuration.sampleRate(for: environment)
+        """
+        let output = """
+        options.sampleRate = configuration
+            .sampleRate(for: environment)
+        """
+        let options = FormatOptions(maxWidth: 50)
+        testFormatting(for: input, output, rule: .wrap, options: options)
+    }
+
+    func testNoWrapAfterEqualsThatExceedsMaxWidth() {
+        let input = """
+        func testAnimatedImage() {
+            defer { imageView.image = nil }
+        }
+        """
+        let output = """
+        func testAnimatedImage() {
+            defer {
+                imageView
+                    .image = nil
+            }
+        }
+        """
+        let options = FormatOptions(maxWidth: 24)
+        testFormatting(for: input, [output], rules: [.wrap, .indent, .braces], options: options)
+    }
 }

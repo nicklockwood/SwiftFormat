@@ -13,10 +13,12 @@ public extension FormatRule {
     static let wrapSwitchCases = FormatRule(
         help: "Wrap comma-delimited switch cases onto multiple lines.",
         disabledByDefault: true,
-        sharedOptions: ["linebreaks", "tab-width", "indent", "smart-tabs"]
+        sharedOptions: ["linebreaks", "tab-width", "indent", "smart-tabs", "wrap-string-interpolation"]
     ) { formatter in
         formatter.forEach(.endOfScope("case")) { i, _ in
-            guard var endIndex = formatter.index(of: .startOfScope(":"), after: i) else { return }
+            guard !formatter.isInStringLiteralWithWrappingDisabled(at: i),
+                  var endIndex = formatter.index(of: .startOfScope(":"), after: i)
+            else { return }
             let lineStart = formatter.startOfLine(at: i)
             let indent = formatter.spaceEquivalentToTokens(from: lineStart, upTo: i + 2)
 

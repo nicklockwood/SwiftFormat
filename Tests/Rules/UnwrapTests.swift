@@ -523,6 +523,37 @@ final class UnwrapTests: XCTestCase {
         testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 130))
     }
 
+    func testPreserveSingleArgumentCallExceedingListWrapThreshold() {
+        let input = """
+        send(
+            message: result
+        )
+        """
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 100, listWrapThreshold: 15))
+    }
+
+    func testPreserveSingleParameterDeclarationExceedingListWrapThreshold() {
+        let input = """
+        func send(
+            message: String
+        ) {
+            print(message)
+        }
+        """
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 100, listWrapThreshold: 20))
+    }
+
+    func testUnwrapAssignmentWithoutListAtZeroListWrapThreshold() {
+        let input = """
+        let value =
+            1234
+        """
+        let output = """
+        let value = 1234
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 100, listWrapThreshold: 0))
+    }
+
     func testPreserveWrappedArgumentListThatFitsOnOneLine() {
         let input = """
         let solarSystem = SolarSystem(

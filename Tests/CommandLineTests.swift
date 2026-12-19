@@ -3241,10 +3241,11 @@ final class CommandLineTests: XCTestCase {
             }
         }
 
-        try withTmpFiles([
-            "foo/bar/baz.swift": "",
-        ]) { url in
-            _ = processArguments(["", url.path, "--trailing-commas", "collections-only", "--swift-version", "6.0", "--project-index", "disabled"], in: "")
+        try withTmpFiles(["foo/bar/baz.swift": ""]) { url in
+            _ = processArguments([
+                "", url.path, "--trailing-commas", "collections-only", "--swift-version", "6.0",
+                "--project-index", "disabled", "--cache", "ignore",
+            ], in: "")
         }
 
         // Should not contain the deprecation warning about --commas

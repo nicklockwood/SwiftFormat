@@ -1617,6 +1617,16 @@ extension Formatter {
             case .delimiter(","):
                 addBreakPoint(at: i, relativePriority: 0)
             case .operator("=", .infix) where self.token(at: i + 1)?.isSpace == true:
+                // Wrapping the member chain being assigned to only helps if the rest of the
+                // line then fits, otherwise prefer to wrap after the `=` instead
+                if let breakPoint = lastBreakPoint,
+                   next(.nonSpace, after: breakPoint) == .operator(".", .infix),
+                   lineLength + tokenLength(token) <= maxWidth,
+                   self.lineLength(upTo: index) + tokenLength(.space(options.indent)) + self.lineLength(from: breakPoint + 1, upTo: endIndex) > maxWidth,
+                   parseExpressionRange(startingAt: index)?.upperBound == self.index(of: .nonSpaceOrComment, before: i)
+                {
+                    lastBreakPointPriority = .min
+                }
                 addBreakPoint(at: i, relativePriority: -9)
             case .operator(".", .infix), .operator("::", .infix):
                 addBreakPoint(at: i - 1, relativePriority: -2)

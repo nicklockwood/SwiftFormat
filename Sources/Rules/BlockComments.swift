@@ -152,7 +152,7 @@ extension Formatter {
                 }
             }
             let prefix = isDocComment ? "/" : ""
-            if !prefix.isEmpty || !body.isEmpty, !body.hasPrefix(" ") {
+            if !body.isEmpty, !body.hasPrefix(" ") {
                 space += " "
             }
             replaceToken(

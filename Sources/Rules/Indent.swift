@@ -733,6 +733,7 @@ public extension FormatRule {
                             indent += formatter.linewrapIndent(at: i)
                         }
                     } else if !formatter.isWrappedFunctionName(at: i),
+                              !formatter.options.xcodeIndentation || !formatter.isWrappedImplicitBooleanReturn(at: i),
                               !formatter.options.xcodeIndentation || !formatter.isWrappedDeclaration(at: i),
                               !formatter.isInClosureArguments(at: i)
                               || (lineIndex - 1) == scopeStartLineIndexes.last
@@ -1190,6 +1191,21 @@ extension Formatter {
         else { return nil }
 
         return spaceEquivalentToTokens(from: startOfLine(at: first.index), upTo: first.index)
+    }
+
+    /// Xcode aligns logical continuations in an implicit return with its first line.
+    func isWrappedImplicitBooleanReturn(at index: Int) -> Bool {
+        let adjacent = [last(.nonSpaceOrCommentOrLinebreak, before: index),
+                        next(.nonSpaceOrCommentOrLinebreak, after: index)]
+        guard adjacent.contains(where: { $0 == .operator("&&", .infix) || $0 == .operator("||", .infix) }),
+              let scope = startOfScope(at: index),
+              tokens[scope] == .startOfScope("{"),
+              let first = self.index(of: .nonSpaceOrCommentOrLinebreak,
+                                     after: startOfBody(atStartOfScope: scope)),
+              first < index, !onSameLine(scope, first),
+              scopeBodyIsSingleExpression(at: scope)
+        else { return false }
+        return true
     }
 
     func isWrappedDeclaration(at i: Int) -> Bool {

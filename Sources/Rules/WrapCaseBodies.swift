@@ -30,24 +30,3 @@ public extension FormatRule {
         """
     }
 }
-
-extension Formatter {
-    func wrapCaseBody(at caseIndex: Int) {
-        guard let colonIndex = index(of: .startOfScope(":"), after: caseIndex),
-              var firstTokenIndex = index(of: .nonSpaceOrComment, after: colonIndex),
-              !tokens[firstTokenIndex].isLinebreak,
-              !tokens[firstTokenIndex].isEndOfScope
-        else { return }
-
-        insertLinebreak(at: firstTokenIndex)
-
-        if tokens[firstTokenIndex - 1].isSpace {
-            removeToken(at: firstTokenIndex - 1)
-            firstTokenIndex -= 1
-        }
-
-        let movedTokenIndex = firstTokenIndex + 1
-        let indent = currentIndentForLine(at: caseIndex) + options.indent
-        insertSpace(indent, at: movedTokenIndex)
-    }
-}

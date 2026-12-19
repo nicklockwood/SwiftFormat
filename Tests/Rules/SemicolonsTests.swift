@@ -74,6 +74,62 @@ final class SemicolonsTests: XCTestCase {
         testFormatting(for: input, output, rule: .semicolons, options: options)
     }
 
+    func testReplaceInlineSemicolonInSwitchCase() {
+        let input = """
+        switch foo {
+        case .bar: bar()
+        default: baz(); quux(); quuz()
+        }
+        """
+        let output = """
+        switch foo {
+        case .bar: bar()
+        default:
+            baz()
+            quux()
+            quuz()
+        }
+        """
+        let options = FormatOptions(semicolons: .never)
+        testFormatting(for: input, output, rule: .semicolons, options: options)
+    }
+
+    func testReplaceInlineSemicolonInBracedBody() {
+        let input = """
+        if foo { bar(); baz() }
+        """
+        let output = """
+        if foo {
+            bar()
+            baz()
+        }
+        """
+        let options = FormatOptions(semicolons: .never)
+        testFormatting(for: input, output, rule: .semicolons, options: options)
+    }
+
+    func testReplaceInlineSemicolonInClosureBody() {
+        let input = """
+        foo { value in bar(value); baz(value) }
+        """
+        let output = """
+        foo { value in
+            bar(value)
+            baz(value)
+        }
+        """
+        let options = FormatOptions(semicolons: .never)
+        testFormatting(for: input, output, rule: .semicolons, options: options)
+    }
+
+    func testPreserveInlineSemicolonInSingleLineStringInterpolation() {
+        let input = #"""
+        let string = "\(foo { bar(); baz() })"
+        """#
+        let options = FormatOptions(semicolons: .never)
+        testFormatting(for: input, rule: .semicolons, options: options)
+    }
+
     func testReplaceSemicolonFollowedByComment() {
         let input = """
         print(\"hello\"); // comment

@@ -13,7 +13,7 @@ public extension FormatRule {
     static let semicolons = FormatRule(
         help: "Remove semicolons.",
         options: ["semicolons"],
-        sharedOptions: ["linebreaks"]
+        sharedOptions: ["linebreaks", "indent", "indent-case", "wrap-string-interpolation"]
     ) { formatter in
         formatter.forEach(.delimiter(";")) { i, _ in
             if let nextToken = formatter
@@ -34,13 +34,37 @@ public extension FormatRule {
                 } else if formatter.next(.nonSpaceOrComment, after: i)?.isLinebreak == true {
                     // Safe to remove
                     formatter.removeToken(at: i)
-                } else if formatter.options.semicolons == .never {
+                } else if formatter.options.semicolons == .never,
+                          !formatter.isInStringLiteralWithWrappingDisabled(at: i)
+                {
                     // Replace with a linebreak
+                    var indent = formatter.currentIndentForLine(at: i)
+                    var inlineBodyIndex: Int?
+                    if let scopeIndex = formatter.startOfScope(at: i) {
+                        switch formatter.tokens[scopeIndex] {
+                        case .startOfScope("{") where formatter.onSameLine(formatter.startOfBody(atStartOfScope: scopeIndex), i):
+                            inlineBodyIndex = scopeIndex
+                        case .startOfScope(":") where !nextToken.isSwitchCaseOrDefault && formatter.onSameLine(scopeIndex, i):
+                            inlineBodyIndex = formatter.index(before: scopeIndex, where: \.isSwitchCaseOrDefault)
+                        default:
+                            break
+                        }
+                    }
+                    if let inlineBodyIndex {
+                        indent = formatter.currentIndentForLine(at: inlineBodyIndex) + formatter.options.indent
+                    }
                     if formatter.token(at: i + 1)?.isSpace == true {
                         formatter.removeToken(at: i + 1)
                     }
-                    formatter.insertSpace(formatter.currentIndentForLine(at: i), at: i + 1)
+                    formatter.insertSpace(indent, at: i + 1)
                     formatter.replaceToken(at: i, with: formatter.linebreakToken(for: i))
+                    if let inlineBodyIndex {
+                        if formatter.tokens[inlineBodyIndex] == .startOfScope("{") {
+                            formatter.wrapMultilineBraceBody(at: inlineBodyIndex)
+                        } else {
+                            formatter.wrapCaseBody(at: inlineBodyIndex)
+                        }
+                    }
                 }
             } else {
                 // Safe to remove

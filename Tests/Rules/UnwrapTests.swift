@@ -1065,6 +1065,53 @@ final class UnwrapTests: XCTestCase {
         testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 65))
     }
 
+    func testUnwrapAssignmentTargetBeforeMultilineArray() {
+        let input = """
+        material
+            .properties["opacity"] =
+            [
+                (material.properties["opacity"]?.first ?? 1) *
+                    (material.properties["opacityTextureFactor"]?.first ?? 1),
+            ]
+        """
+        let output = """
+        material.properties["opacity"] = [
+            (material.properties["opacity"]?.first ?? 1) *
+                (material.properties["opacityTextureFactor"]?.first ?? 1),
+        ]
+        """
+        let options = FormatOptions(wrapArguments: .beforeFirst, wrapCollections: .beforeFirst, maxWidth: 96)
+        testFormatting(for: input, [output], rules: [.unwrap, .indent], options: options)
+    }
+
+    func testPreserveMultilineArrayWhenOpeningBracketExceedsMaximumWidth() {
+        let input = """
+        some.longMember =
+            [
+                first,
+                second,
+            ]
+        """
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 17))
+    }
+
+    func testUnwrapAssignmentBeforeMultilineCall() {
+        let input = """
+        result =
+            calculate(
+                first: value,
+                second: other
+            )
+        """
+        let output = """
+        result = calculate(
+            first: value,
+            second: other
+        )
+        """
+        testFormatting(for: input, [output], rules: [.unwrap, .indent], options: FormatOptions(maxWidth: 40))
+    }
+
     func testUnwrapSelfQualifiedAssignmentTargetWithLongValue() {
         let input = """
         init(trailingAccessoryViewShouldAffectAdditionalSubtitleViewConstraints: Bool) {

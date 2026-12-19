@@ -282,8 +282,17 @@ extension Formatter {
                 return
             }
         }
-        if let wrappedValue {
-            unwrapLines(in: equals ... wrappedValue.upperBound)
+        if let wrappedValue, !unwrapLines(in: equals ... wrappedValue.upperBound),
+           let endOfFirstLine = index(of: .nonSpaceOrComment, before: endOfLine(at: value)),
+           [.startOfScope("["), .startOfScope("(")].contains(tokens[endOfFirstLine]),
+           let endOfScope = endOfScope(at: endOfFirstLine),
+           wrappedValue.contains(endOfScope),
+           !onSameLine(endOfFirstLine, endOfScope),
+           !containsCallWithWrappedArgumentChain(in: wrappedValue)
+        {
+            // The opening delimiter of a multiline value can fit on the assignment line
+            // even when the contents of the scope need to remain wrapped.
+            unwrapLines(in: equals ... endOfFirstLine)
         }
     }
 

@@ -770,7 +770,7 @@ extension Formatter {
         }
 
         // If the code is in a string, then it could be inside a string interpolation
-        if tokens[startOfScopeIndex] == .startOfScope("\"") || tokens[startOfScopeIndex] == .startOfScope("\"\"\"") {
+        if tokens[startOfScopeIndex].isStringDelimiter {
             return true
         }
 

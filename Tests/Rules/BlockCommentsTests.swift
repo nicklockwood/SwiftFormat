@@ -339,4 +339,22 @@ final class BlockCommentsTests: XCTestCase {
         """
         testFormatting(for: input, output, rule: .blockComments, exclude: [.docComments])
     }
+
+    func testBlockDocCommentsWithBlankLineBetweenAsteriskLines() {
+        let input = """
+        /**
+         * foo
+         *
+         * bar
+         */
+        func foo() {}
+        """
+        let output = """
+        /// foo
+        ///
+        /// bar
+        func foo() {}
+        """
+        testFormatting(for: input, output, rule: .blockComments)
+    }
 }

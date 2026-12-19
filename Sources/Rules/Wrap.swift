@@ -46,7 +46,7 @@ public extension FormatRule {
                 indent = formatter.currentIndentForLine(at: i + 1)
                 alreadyLinewrapped = isLinewrapToken(formatter.last(.nonSpaceOrComment, before: i))
                 currentIndex = i + 1
-            } else if let breakPoint = formatter.indexWhereLineShouldWrapInLine(at: i) {
+            } else if let breakPoint = formatter.indexWhereLineShouldWrapInLine(at: i, alreadyLinewrapped: alreadyLinewrapped) {
                 if !alreadyLinewrapped {
                     indent += formatter.linewrapIndent(at: breakPoint)
                 }

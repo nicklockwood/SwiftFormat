@@ -1276,6 +1276,32 @@ final class WrapTests: XCTestCase {
         testFormatting(for: input, output, rule: .wrap, options: options)
     }
 
+    func testWrapExpressionWithinAssignedArray() {
+        let input = """
+        material.properties["opacity"] = [(material.properties["opacity"]?.first ?? 1) * (material.properties["opacityTextureFactor"]?.first ?? 1)]
+        """
+        let output = """
+        material.properties["opacity"] = [
+            (material.properties["opacity"]?.first ?? 1) *
+                (material.properties["opacityTextureFactor"]?.first ?? 1),
+        ]
+        """
+        let options = FormatOptions(wrapArguments: .beforeFirst, wrapCollections: .beforeFirst, maxWidth: 96)
+        testFormatting(for: input, [output], rules: [.wrap, .indent, .trailingCommas], options: options)
+    }
+
+    func testWrapExpressionWithinAssignedArrayWithCollectionWrappingDisabled() {
+        let input = """
+        material.properties["opacity"] = [(material.properties["opacity"]?.first ?? 1) * (material.properties["opacityTextureFactor"]?.first ?? 1)]
+        """
+        let output = """
+        material.properties["opacity"] = [(material.properties["opacity"]?.first ?? 1) *
+            (material.properties["opacityTextureFactor"]?.first ?? 1)]
+        """
+        let options = FormatOptions(wrapArguments: .beforeFirst, wrapCollections: .disabled, maxWidth: 96)
+        testFormatting(for: input, [output], rules: [.wrap, .indent], options: options)
+    }
+
     func testWrapAssignmentToOptionalChainAfterEquals() {
         let input = """
         cell.textLabel?.text = localizedTitle(for: item)

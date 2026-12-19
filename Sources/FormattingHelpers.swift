@@ -1552,51 +1552,74 @@ extension Formatter {
     ///
     /// - Note: This checks the entire line from the start of the line, the linebreak may be an index preceding the
     ///         `index` passed to the function.
-    func indexWhereLineShouldWrapInLine(at index: Int) -> Int? {
-        indexWhereLineShouldWrap(from: startOfLine(at: index, excludingIndent: true))
+    func indexWhereLineShouldWrapInLine(at index: Int, alreadyLinewrapped: Bool = false) -> Int? {
+        indexWhereLineShouldWrap(from: startOfLine(at: index, excludingIndent: true),
+                                 alreadyLinewrapped: alreadyLinewrapped)
     }
 
-    func indexWhereLineShouldWrap(from index: Int, upTo limit: Int? = nil) -> Int? {
+    func indexWhereLineShouldWrap(from index: Int, upTo limit: Int? = nil, alreadyLinewrapped: Bool = false) -> Int? {
         var lineLength = lineLength(upTo: index)
         var stringLiteralDepth = 0
         var currentPriority = 0
         var lastBreakPoint: Int?
         var lastBreakPointPriority = Int.min
+        var fittingBreakPoint: Int?
+        var fittingBreakPointPriority = Int.min
 
         let maxWidth = options.maxWidth
         guard maxWidth > 0, !isInConditionalCompilationDirective(at: index) else { return nil }
 
         let endIndex = min(endOfLine(at: index), limit ?? tokens.count)
-        var remainingWidth = maxWidth - lineLength
-        // Asset literals can extend beyond this line and need the full width calculation below.
-        if tokens[index ..< endIndex].allSatisfy({ token in
-            guard token != .keyword("#colorLiteral"), token != .keyword("#imageLiteral") else {
-                return false
+        func fitsWithinWidth(_ width: Int, from start: Int) -> Bool {
+            var remainingWidth = width
+            // Asset literals can extend beyond this line and need the full width calculation below.
+            return remainingWidth >= 0 && tokens[start ..< endIndex].allSatisfy { token in
+                guard token != .keyword("#colorLiteral"), token != .keyword("#imageLiteral") else {
+                    return false
+                }
+                let width = tokenLength(token)
+                guard width <= remainingWidth else { return false }
+                remainingWidth -= width
+                return true
             }
-            let width = tokenLength(token)
-            guard width <= remainingWidth else { return false }
-            remainingWidth -= width
-            return true
-        }) {
+        }
+        if fitsWithinWidth(maxWidth - lineLength, from: index) {
             return nil
         }
 
-        func addBreakPoint(at i: Int, relativePriority: Int) {
-            guard stringLiteralDepth == 0, currentPriority + relativePriority >= lastBreakPointPriority,
-                  !isInClosureArguments(at: i + 1),
-                  next(.nonSpace, after: i + 1) != .startOfScope("//")
+        let lineIndent = currentIndentForLine(at: index)
+        var i = index
+        func addBreakPoint(at candidate: Int, relativePriority: Int) {
+            let priority = currentPriority + relativePriority
+            guard stringLiteralDepth == 0, priority >= min(lastBreakPointPriority, fittingBreakPointPriority),
+                  !isInClosureArguments(at: candidate + 1),
+                  next(.nonSpace, after: candidate + 1) != .startOfScope("//")
             else {
                 return
             }
-            let i = self.index(of: .nonSpace, before: i + 1) ?? i
-            if token(at: i + 1)?.isLinebreak == true || token(at: i)?.isLinebreak == true {
+            let breakPoint = self.index(of: .nonSpace, before: candidate + 1) ?? candidate
+            if token(at: breakPoint + 1)?.isLinebreak == true || token(at: breakPoint)?.isLinebreak == true {
                 return
             }
-            lastBreakPoint = i
-            lastBreakPointPriority = currentPriority + relativePriority
+
+            // Prefer a break that makes both lines fit, even if a higher priority break
+            // would require wrapping the continuation line again.
+            if priority >= fittingBreakPointPriority, lineLength <= maxWidth,
+               breakPoint < i || tokenLength(tokens[breakPoint]) <= maxWidth - lineLength
+            {
+                let indent = lineIndent + (alreadyLinewrapped ? "" : linewrapIndent(at: breakPoint))
+                let start = breakPoint + (token(at: breakPoint + 1)?.isSpace == true ? 2 : 1)
+                if start < endIndex, fitsWithinWidth(maxWidth - tokenLength(.space(indent)), from: start) {
+                    fittingBreakPoint = breakPoint
+                    fittingBreakPointPriority = priority
+                }
+            }
+            if priority >= lastBreakPointPriority {
+                lastBreakPoint = breakPoint
+                lastBreakPointPriority = priority
+            }
         }
 
-        var i = index
         while i < endIndex {
             var token = tokens[i]
             switch token {
@@ -1681,8 +1704,17 @@ extension Formatter {
                 break
             }
             lineLength += tokenLength(token)
-            if lineLength > maxWidth, let breakPoint = lastBreakPoint, breakPoint < i, !isInStringLiteralWithWrappingDisabled(at: i) {
-                return breakPoint
+            if lineLength > maxWidth, !isInStringLiteralWithWrappingDisabled(at: i) {
+                if let breakPoint = fittingBreakPoint, breakPoint < i {
+                    // Keep a break after an opening brace rather than creating a partially wrapped body.
+                    if let lastBreakPoint, lastBreakPoint < breakPoint, tokens[lastBreakPoint] == .startOfScope("{") {
+                        return lastBreakPoint
+                    }
+                    return breakPoint
+                }
+                if let breakPoint = lastBreakPoint, breakPoint < i {
+                    return breakPoint
+                }
             }
             i += 1
         }

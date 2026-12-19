@@ -1505,7 +1505,7 @@ final class IndentTests: XCTestCase {
             }
         }
         """
-        testFormatting(for: input, rule: .indent)
+        testFormatting(for: input, rule: .indent, exclude: [.wrapMultilineBodies])
     }
 
     // indentCase = true
@@ -1756,7 +1756,7 @@ final class IndentTests: XCTestCase {
         }
         """
         let options = FormatOptions(indentCase: true)
-        testFormatting(for: input, rule: .indent, options: options)
+        testFormatting(for: input, rule: .indent, options: options, exclude: [.wrapMultilineBodies])
     }
 
     // indent wrapped lines
@@ -1945,7 +1945,14 @@ final class IndentTests: XCTestCase {
             let baz = 5
         }
         """
-        testFormatting(for: input, output, rule: .indent)
+        let output2 = """
+        {
+            foo
+                as Bar
+            let baz = 5
+        }
+        """
+        testFormatting(for: input, [output, output2], rules: [.indent])
     }
 
     func testWrappedLineBeforeOperator() {
@@ -2712,7 +2719,13 @@ final class IndentTests: XCTestCase {
         foobar(baz: { a &&
                 b })
         """
-        testFormatting(for: input, output, rule: .indent, exclude: [.braces])
+        let output2 = """
+        foobar(baz: {
+            a &&
+                b
+        })
+        """
+        testFormatting(for: input, [output, output2], rules: [.indent])
     }
 
     func testIndentWrappedFunctionWithClosureArgument() {

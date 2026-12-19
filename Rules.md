@@ -120,6 +120,7 @@
 * [wrap](#wrap)
 * [wrapArguments](#wrapArguments)
 * [wrapAttributes](#wrapAttributes)
+* [wrapMultilineBodies](#wrapMultilineBodies)
 * [wrapMultilineStatementBraces](#wrapMultilineStatementBraces)
 * [wrapSingleLineComments](#wrapSingleLineComments)
 * [yodaConditions](#yodaConditions)
@@ -5543,6 +5544,39 @@ Wrap the bodies of inline loop statements onto a new line.
 + while let foo = bar.next() {
 +     print(foo)
 + }
+```
+
+</details>
+<br/>
+
+## wrapMultilineBodies
+
+Wrap inline portions of multiline statement, declaration, closure and switch case bodies onto their own lines.
+
+<details>
+<summary>Examples</summary>
+
+```diff
+- if foo { bar()
++ if foo {
++     bar()
+      baz()
+  }
+```
+
+```diff
+- values.map { value in bar(value)
++ values.map { value in
++     bar(value)
+      baz(value)
+  }
+```
+
+```diff
+- case .foo: bar()
++ case .foo:
++     bar()
+      baz()
 ```
 
 </details>

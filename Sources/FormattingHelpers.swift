@@ -2178,12 +2178,24 @@ extension Formatter {
     }
 
     /// Wrap the inline beginning of a switch case body onto its own line.
-    func wrapCaseBody(at caseIndex: Int) {
+    func wrapCaseBody(at caseIndex: Int, multilineOnly: Bool = false) {
         guard let colonIndex = index(of: .startOfScope(":"), after: caseIndex),
               let firstTokenIndex = index(of: .nonSpaceOrComment, after: colonIndex),
               !tokens[firstTokenIndex].isLinebreak,
               !tokens[firstTokenIndex].isEndOfScope
         else { return }
+
+        if multilineOnly {
+            guard onSameLine(colonIndex, firstTokenIndex),
+                  !isInStringLiteralWithWrappingDisabled(at: caseIndex),
+                  let (_, endOfBody) = parseSwitchStatementCase(caseOrDefaultIndex: caseIndex),
+                  let lastTokenIndex = index(
+                      of: .nonSpaceOrCommentOrLinebreak,
+                      before: firstIfdefBoundary(after: colonIndex, before: endOfBody) ?? endOfBody
+                  ),
+                  !onSameLine(colonIndex, lastTokenIndex)
+            else { return }
+        }
 
         let indent = currentIndentForLine(at: caseIndex) + options.indent
         wrapLine(before: firstTokenIndex, indent: indent)

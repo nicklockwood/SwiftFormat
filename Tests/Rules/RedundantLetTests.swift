@@ -210,7 +210,13 @@ final class RedundantLetTests: XCTestCase {
             let _ = try await baz()
         }
         """
-        testFormatting(for: input, rule: .redundantLet)
+        let output = """
+        let foo = bar {
+            @MainActor
+            let _ = try await baz()
+        }
+        """
+        testFormatting(for: input, [input, output], rules: [.redundantLet])
     }
 
     func testNoRemoveLetImmediatelyAfterSendableAttribute() {
@@ -219,7 +225,13 @@ final class RedundantLetTests: XCTestCase {
             let _ = try await baz()
         }
         """
-        testFormatting(for: input, rule: .redundantLet)
+        let output = """
+        let foo = bar {
+            @Sendable
+            let _ = try await baz()
+        }
+        """
+        testFormatting(for: input, [input, output], rules: [.redundantLet])
     }
 
     func testPreserveLetInPreviewMacro() {

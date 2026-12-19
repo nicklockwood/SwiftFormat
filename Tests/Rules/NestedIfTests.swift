@@ -652,7 +652,12 @@ final class NestedIfTests: XCTestCase {
         if isValid, isEnabled { performAction() // End validation.
         }
         """
-        testFormatting(for: input, output, rule: .nestedIf)
+        let output2 = """
+        if isValid, isEnabled {
+            performAction() // End validation.
+        }
+        """
+        testFormatting(for: input, [output, output2], rules: [.nestedIf])
     }
 
     func testMergesIfConditionsThatRedeclareBinding() {

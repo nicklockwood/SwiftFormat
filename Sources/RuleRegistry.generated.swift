@@ -188,6 +188,7 @@ let ruleRegistry: [String: FormatRule] = [
     "wrapIfExpressionBodies": .wrapIfExpressionBodies,
     "wrapIfStatementBodies": .wrapIfStatementBodies,
     "wrapLoopBodies": .wrapLoopBodies,
+    "wrapMultilineBodies": .wrapMultilineBodies,
     "wrapMultilineConditionalAssignment": .wrapMultilineConditionalAssignment,
     "wrapMultilineFunctionChains": .wrapMultilineFunctionChains,
     "wrapMultilineStatementBraces": .wrapMultilineStatementBraces,

@@ -1339,6 +1339,7 @@ private struct Inference {
             guard let openBraceIndex = formatter.index(of: .startOfScope("{"), after: i),
                   let caseIndex = formatter.index(of: .endOfScope("case"), after: openBraceIndex) ??
                   formatter.index(of: .endOfScope("default"), after: openBraceIndex),
+                  !formatter.onSameLine(openBraceIndex, caseIndex),
                   let indentToken = formatter.token(at: caseIndex - 1)
             else {
                 return

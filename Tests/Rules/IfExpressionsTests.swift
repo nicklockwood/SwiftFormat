@@ -955,13 +955,15 @@ final class IfExpressionsTests: XCTestCase {
         """
         let output2 = """
         let total: Int =
-            if let count { count * 2 } else { 0
-                + offset
+            if let count { count * 2 } else {
+                0
+                    + offset
             }
 
         let greeting: String =
-            if let name { "Hello, \\(name)" } else { "Hello"
-                .uppercased()
+            if let name { "Hello, \\(name)" } else {
+                "Hello"
+                    .uppercased()
             }
         """
         testFormatting(for: input, [output, output2], rules: [.ifExpressions], options: FormatOptions(swiftVersion: "5.9"))

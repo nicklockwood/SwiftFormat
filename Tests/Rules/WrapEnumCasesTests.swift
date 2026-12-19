@@ -576,7 +576,14 @@ final class WrapEnumCasesTests: XCTestCase {
         case desc(String)
         }
         """
-        testFormatting(for: input, output, rule: .wrapEnumCases, exclude: [.indent])
+        let output2 = """
+        enum SortOrder {
+            case
+                asc(String)
+            case desc(String)
+        }
+        """
+        testFormatting(for: input, [output, output2], rules: [.wrapEnumCases])
     }
 
     func testNoWrapSingleLineEnumCases() {

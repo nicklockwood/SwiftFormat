@@ -983,6 +983,107 @@ final class UnwrapTests: XCTestCase {
         testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 130))
     }
 
+    func testUnwrapSingleIfCondition() {
+        let input = #"""
+        if transform !=
+            identityTextureTransform
+        {
+            options += "-o \(transform[4]) \(transform[5]) -s \(transform[0]) \(transform[3]) "
+        }
+        """#
+        let output = #"""
+        if transform != identityTextureTransform {
+            options += "-o \(transform[4]) \(transform[5]) -s \(transform[0]) \(transform[3]) "
+        }
+        """#
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 120))
+    }
+
+    func testUnwrapSingleIfConditionWithAllmanBrace() {
+        let input = """
+        if transform !=
+            identityTextureTransform
+        {
+            refresh()
+        }
+        """
+        let output = """
+        if transform != identityTextureTransform
+        {
+            refresh()
+        }
+        """
+        let options = FormatOptions(allmanBraces: true, maxWidth: 80)
+        testFormatting(for: input, output, rule: .unwrap, options: options)
+    }
+
+    func testUnwrapSingleGuardCondition() {
+        let input = """
+        guard transform !=
+            identityTextureTransform
+        else {
+            return
+        }
+        """
+        let output = """
+        guard transform != identityTextureTransform else {
+            return
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 80))
+    }
+
+    func testUnwrapSingleWhileCondition() {
+        let input = """
+        while count <
+            maximum
+        {
+            count += 1
+        }
+        """
+        let output = """
+        while count < maximum {
+            count += 1
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 80))
+    }
+
+    func testPreserveSingleConditionExceedingMaximumWidth() {
+        let input = """
+        if transform !=
+            identityTextureTransform
+        {
+            refresh()
+        }
+        """
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 30))
+    }
+
+    func testPreserveWrappedConditionList() {
+        let input = """
+        if isValid,
+           transform != identityTextureTransform
+        {
+            refresh()
+        }
+        """
+        let options = FormatOptions(wrapConditions: .afterFirst, maxWidth: 100)
+        testFormatting(for: input, rule: .unwrap, options: options)
+    }
+
+    func testPreserveWrappedOperatorInConditionArgument() {
+        let input = """
+        if isValid(
+            first +
+                second
+        ) {
+            refresh()
+        }
+        """
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 100))
+    }
+
     func testUnwrapAssignmentToSingleLineOperatorExpression() {
         let input = """
         let total =

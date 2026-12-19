@@ -35,6 +35,8 @@ public extension FormatRule {
                 formatter.unwrapType(at: i)
             case .operator("=", .infix):
                 formatter.unwrapAssignment(at: i)
+            case .keyword("if"), .keyword("guard"), .keyword("while"):
+                formatter.unwrapCondition(at: i)
             case .identifier, .keyword:
                 formatter.unwrapType(at: i)
             default:
@@ -296,7 +298,33 @@ extension Formatter {
         }
     }
 
-    func containsWrappedOperatorExpression(in range: ClosedRange<Int>, unwrappingType: Bool) -> Bool {
+    func unwrapCondition(at keyword: Int) {
+        guard !isRepeatWhileCondition(at: keyword),
+              let start = index(of: .nonSpaceOrCommentOrLinebreak, after: keyword),
+              let body = startOfConditionalBranchBody(after: keyword),
+              let headerEnd = index(of: .nonSpaceOrCommentOrLinebreak, before: body)
+        else { return }
+
+        var conditionEnd = headerEnd
+        if tokens[keyword] == .keyword("guard") {
+            guard tokens[headerEnd] == .keyword("else"),
+                  let end = index(of: .nonSpaceOrCommentOrLinebreak, before: headerEnd)
+            else { return }
+            conditionEnd = end
+        }
+
+        // Only unwrap a single boolean expression, preserving condition lists and bindings.
+        guard !onSameLine(keyword, conditionEnd),
+              parseExpressionRange(startingAt: start)?.upperBound == conditionEnd
+        else { return }
+
+        if !options.allmanBraces, unwrapLines(in: keyword ... body, unwrappingCondition: true) {
+            return
+        }
+        unwrapLines(in: keyword ... headerEnd, unwrappingCondition: true)
+    }
+
+    func containsWrappedOperatorExpression(in range: ClosedRange<Int>, unwrappingType: Bool, unwrappingCondition: Bool) -> Bool {
         zip(range, tokens[range]).contains { operation, token in
             guard case let .operator(name, .infix) = token,
                   !["=", ".", "::", "->"].contains(name),
@@ -304,6 +332,10 @@ extension Formatter {
                   let left = index(of: .nonSpaceOrCommentOrLinebreak, before: operation),
                   let right = index(of: .nonSpaceOrCommentOrLinebreak, after: operation)
             else { return false }
+
+            if unwrappingCondition, startOfScope(at: operation).map({ $0 < range.lowerBound }) ?? true {
+                return false
+            }
 
             let start = parseExpressionRange(endingAt: left)?.lowerBound ?? left
             let end = parseExpressionRange(startingAt: right)?.upperBound ?? right
@@ -340,14 +372,14 @@ extension Formatter {
 
     /// Joins a range of code only when its complete line fits and every break can be removed safely.
     @discardableResult
-    func unwrapLines(in range: ClosedRange<Int>, unwrappingType: Bool = false) -> Bool {
+    func unwrapLines(in range: ClosedRange<Int>, unwrappingType: Bool = false, unwrappingCondition: Bool = false) -> Bool {
         guard !onSameLine(range.lowerBound, range.upperBound),
               isEnabled(at: range.lowerBound), isEnabled(at: range.upperBound),
               !tokens[range].contains(where: {
                   $0.isComment || $0.isMultilineStringDelimiter ||
                       ["#if", "#elseif", "#else", "#endif"].contains($0.string)
               }),
-              !containsWrappedOperatorExpression(in: range, unwrappingType: unwrappingType),
+              !containsWrappedOperatorExpression(in: range, unwrappingType: unwrappingType, unwrappingCondition: unwrappingCondition),
               !containsCallWithWrappedArgumentChain(in: range)
         else { return false }
 

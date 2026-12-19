@@ -288,8 +288,11 @@ final class MetadataTests: XCTestCase {
                             Descriptors.exhaustiveOnly, Descriptors.indent, Descriptors.indentCase,
                             Descriptors.linebreak, Descriptors.wrapStringInterpolation,
                         ]
-                    case .identifier("wrapStatementBody"):
+                    case .identifier("wrapStatementBody"), .identifier("wrapCaseBody"):
                         referencedOptions += [Descriptors.indent, Descriptors.linebreak]
+                    case .identifier("wrapMultilineBraceBody"):
+                        referencedOptions += [Descriptors.indent, Descriptors.indentCase,
+                                              Descriptors.linebreak, Descriptors.wrapStringInterpolation]
                     case .identifier("indexWhereLineShouldWrapInLine"), .identifier("indexWhereLineShouldWrap"):
                         referencedOptions += [
                             Descriptors.indent, Descriptors.tabWidth, Descriptors.assetLiteralWidth,

@@ -2103,13 +2103,38 @@ extension Formatter {
     /// The token before the body of the scope following the given `startOfScopeIndex`.
     /// If this is a closure, the body starts after any `in` clause that may exist.
     func startOfBody(atStartOfScope startOfScopeIndex: Int) -> Int {
-        // If this is a closure that has an `in` clause, the body scope starts after that
-        if isStartOfClosure(at: startOfScopeIndex),
+        // An `in` clause identifies a closure signature even when the surrounding call
+        // cannot be recognized by isStartOfClosure.
+        if token(at: startOfScopeIndex) == .startOfScope("{"),
            let inKeywordIndex = parseClosureArguments(at: startOfScopeIndex)?.inKeywordIndex
         {
             return inKeywordIndex
         } else {
             return startOfScopeIndex
+        }
+    }
+
+    /// Wrap the inline portions of a braced body that extends across multiple lines.
+    func wrapMultilineBraceBody(at index: Int) {
+        guard let end = endOfScope(at: index), !onSameLine(index, end) else { return }
+
+        let bodyStart = startOfBody(atStartOfScope: index)
+        guard !onSameLine(bodyStart, end),
+              let first = self.index(of: .nonSpaceOrComment, after: bodyStart),
+              first < end
+        else { return }
+
+        let startsInline = !tokens[first].isLinebreak && onSameLine(bodyStart, first)
+        let endsInline = last(.nonSpaceOrComment, before: end)?.isLinebreak == false
+        guard startsInline || endsInline, !isInStringLiteralWithWrappingDisabled(at: index) else { return }
+
+        let indent = currentIndentForLine(at: index)
+        if endsInline {
+            wrapLine(before: end, indent: indent)
+        }
+        if startsInline {
+            let bodyIndent = tokens[first].isSwitchCaseOrDefault && !options.indentCase ? indent : indent + options.indent
+            wrapLine(before: first, indent: bodyIndent)
         }
     }
 
@@ -2182,6 +2207,18 @@ extension Formatter {
         }
 
         return startOfBody
+    }
+
+    /// Wrap the inline beginning of a switch case body onto its own line.
+    func wrapCaseBody(at caseIndex: Int) {
+        guard let colonIndex = index(of: .startOfScope(":"), after: caseIndex),
+              let firstTokenIndex = index(of: .nonSpaceOrComment, after: colonIndex),
+              !tokens[firstTokenIndex].isLinebreak,
+              !tokens[firstTokenIndex].isEndOfScope
+        else { return }
+
+        let indent = currentIndentForLine(at: caseIndex) + options.indent
+        wrapLine(before: firstTokenIndex, indent: indent)
     }
 
     /// Finds all of the branch bodies in a switch statement.

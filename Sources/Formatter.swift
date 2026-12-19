@@ -994,8 +994,14 @@ public extension Formatter {
     /// Indents before the token with the appropriate amount of indentation. Returns difference in tokens.
     @discardableResult
     func wrapLine(before tokenIndex: Int) -> Int {
+        wrapLine(before: tokenIndex, indent: currentIndentForLine(at: tokenIndex))
+    }
+
+    /// Wraps before the token using the specified indentation. Returns difference in tokens.
+    @discardableResult
+    internal func wrapLine(before tokenIndex: Int, indent: String) -> Int {
         var result = 0
-        result += insertSpace(currentIndentForLine(at: tokenIndex), at: tokenIndex)
+        result += insertSpace(indent, at: tokenIndex)
         insertLinebreak(at: tokenIndex)
         result += 1
 

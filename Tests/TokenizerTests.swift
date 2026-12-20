@@ -189,6 +189,11 @@ final class TokenizerTests: XCTestCase {
         XCTAssertEqual(input.unescaped(), output)
     }
 
+    func testUnescapeTabAndCarriageReturn() {
+        let input = Token.stringBody("a\\tb\\rc")
+        XCTAssertEqual(input.unescaped(), "a\tb\rc")
+    }
+
     func testUnescapeQuotedString() {
         let input = Token.stringBody("\\\"Hello World\\\"")
         let output = "\"Hello World\""

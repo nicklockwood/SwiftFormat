@@ -618,12 +618,14 @@ extension Formatter {
     /// Elements are left as-is if the last scope opened on the first line closes on the same line
     /// as the closing paren, like `foo(bar(` / `))` or `foo({` / `})`.
     func shouldWrapSingleMultilineElement(startOfScope i: Int, endOfScope: Int) -> Bool {
+        guard !onSameLine(i, endOfScope) else { return false }
         switch tokens[i] {
         case .startOfScope("("):
             // Don't wrap bare parens like `(a && b)` or closure arguments, only calls and parameter lists
             guard let prevToken = last(.nonSpaceOrCommentOrLinebreak, before: i),
                   prevToken.isIdentifier || prevToken == .keyword("init") || prevToken.isEndOfScope
                   || prevToken == .operator("?", .postfix) || prevToken == .operator("!", .postfix),
+                  index(of: .delimiter(","), in: i + 1 ..< endOfScope) == nil,
                   !isInClosureArguments(at: i)
             else { return false }
             let mode = isParameterList(at: i) && options.wrapParameters != .default
@@ -632,14 +634,12 @@ extension Formatter {
                 ? options.callSiteClosingParenPosition : options.closingParenPosition
             guard mode == .beforeFirst, closingParenPosition == .balanced else { return false }
         case .startOfScope("["):
-            guard options.wrapCollections == .beforeFirst else { return false }
+            guard options.wrapCollections == .beforeFirst,
+                  index(of: .delimiter(","), in: i + 1 ..< endOfScope) == nil
+            else { return false }
         default:
             return false
         }
-
-        guard !onSameLine(i, endOfScope),
-              index(of: .delimiter(","), in: i + 1 ..< endOfScope) == nil
-        else { return false }
 
         // Find the last scope opened on the first line
         guard let lastTokenOnLine = index(of: .nonSpaceOrComment, before: endOfLine(at: i)),

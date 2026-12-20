@@ -1342,8 +1342,11 @@ struct ProjectIndex {
         visibleFrom fileURL: URL,
         declarations: [Declaration]? = nil
     ) -> FunctionCallReceiver? {
-        let enclosingType = formatter.parseEnclosingType(containing: identifierIndex, declarations: declarations)
-        let enclosingTypeName = enclosingType?.fullyQualifiedName
+        // Parsing the enclosing type re-parses its whole body, and calls with an explicit
+        // receiver other than `self` or `Self` don't need it.
+        func parsedEnclosingTypeName() -> String? {
+            formatter.parseEnclosingType(containing: identifierIndex, declarations: declarations)?.fullyQualifiedName
+        }
         if let dotIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: identifierIndex),
            formatter.tokens[dotIndex] == .operator(".", .infix)
         {
@@ -1353,9 +1356,9 @@ struct ProjectIndex {
             ) else { return nil }
             switch formatter.tokens[receiverIndex].string {
             case "self":
-                return enclosingTypeName.map(FunctionCallReceiver.instance(type:))
+                return parsedEnclosingTypeName().map(FunctionCallReceiver.instance(type:))
             case "Self":
-                return enclosingTypeName.map(FunctionCallReceiver.type)
+                return parsedEnclosingTypeName().map(FunctionCallReceiver.type)
             case let typeName where containsType(named: typeName, visibleFrom: fileURL):
                 return .type(typeName)
             default:
@@ -1363,9 +1366,10 @@ struct ProjectIndex {
             }
         }
 
-        guard let enclosingType else {
+        guard let enclosingType = formatter.parseEnclosingType(containing: identifierIndex, declarations: declarations) else {
             return .unqualified(declaringType: nil, isStatic: false)
         }
+        let enclosingTypeName = enclosingType.fullyQualifiedName
         let containingDeclaration = enclosingType.body.declaration(containing: identifierIndex)
         let parentDeclarations = containingDeclaration.map {
             Array($0.parentDeclarations.reversed())
@@ -1622,6 +1626,26 @@ private extension SourceFileIndex.FunctionDeclaration {
             return nil
         }
         return match(callIndex: 0, parameterIndex: 0, parameterIndices: [])
+    }
+}
+
+extension Formatter {
+    /// Cached because `propertyTypes` and `implicitMemberExpressions` both need it,
+    /// and building it re-tokenizes the whole file.
+    func currentFileProjectIndex(path: String) -> ProjectIndex {
+        if let cached = derivedCaches.currentFileProjectIndex,
+           cached.mutationCount == mutationCount, cached.path == path
+        {
+            return cached.value
+        }
+        let project = ProjectIndex(files: [
+            path: makeSourceFileIndex(
+                from: sourceCode(for: tokens), moduleIdentifiers: ["SwiftFormat.CurrentFile"],
+                includeFunctionReferences: false, includeSymbolReferences: false
+            ),
+        ])
+        derivedCaches.currentFileProjectIndex = (mutationCount, path, project)
+        return project
     }
 }
 

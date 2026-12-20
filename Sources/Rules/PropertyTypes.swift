@@ -374,12 +374,7 @@ extension Formatter {
         let indexed = projectIndex(requiring: [.declarations]).flatMap { project in
             project.files[filePath]?.moduleIdentifiers.isEmpty == false ? project : nil
         }
-        let project = indexed ?? ProjectIndex(files: [
-            filePath: makeSourceFileIndex(
-                from: sourceCode(for: tokens), moduleIdentifiers: ["SwiftFormat.CurrentFile"],
-                includeFunctionReferences: false, includeSymbolReferences: false
-            ),
-        ])
+        let project = indexed ?? currentFileProjectIndex(path: filePath)
         return PropertyTypeContext(project: project, fileURL: fileURL)
     }
 

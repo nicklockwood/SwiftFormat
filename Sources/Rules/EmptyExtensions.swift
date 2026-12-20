@@ -15,7 +15,7 @@ public extension FormatRule {
         disabledByDefault: true,
         orderAfter: [.unusedDeclarations]
     ) { formatter in
-        var emptyExtensions = [TypeDeclaration]()
+        var removalRanges = [ClosedRange<Int>]()
 
         for declaration in formatter.parseDeclarations() {
             guard declaration.keyword == "extension",
@@ -43,12 +43,20 @@ public extension FormatRule {
                 guard range.contains(startIndex), range.contains(endOfScope) else { continue }
             }
 
-            emptyExtensions.append(extensionDeclaration)
+            // The last declaration can include top-level statements or comments after its closing brace.
+            let range = extensionDeclaration.range
+            guard range.contains(endOfScope) else { continue }
+            let trailing = (endOfScope + 1) ..< (range.upperBound + 1)
+            if let next = formatter.index(in: trailing, where: { !$0.isSpaceOrLinebreak && $0 != .delimiter(";") }) {
+                let lineStart = formatter.startOfLine(at: next)
+                let end = lineStart > endOfScope ? lineStart : next
+                removalRanges.append(range.lowerBound ... end - 1)
+            } else {
+                removalRanges.append(range)
+            }
         }
 
-        for emptyExtension in emptyExtensions {
-            emptyExtension.remove()
-        }
+        formatter.removeTokens(in: removalRanges)
     } examples: {
         """
         ```diff

@@ -13,6 +13,7 @@ public extension FormatRule {
         help: "Prefer `lazy.map` over `map` before single-pass operations like `min()`.",
         disabledByDefault: true
     ) { formatter in
+        let bindings = formatter.tokens.contains(.identifier("map")) ? formatter.explicitBindingTypes() : [:]
         formatter.forEach(.identifier("map")) { mapIndex, _ in
             // Require a member call with a trailing closure: something `.map { ... }`.
             // `.map(transform)` is left alone — detecting where to insert `.lazy` safely across
@@ -97,6 +98,11 @@ public extension FormatRule {
             // `AsyncSequence` has `map` and async versions of these consumers, but no `lazy`. Calls to
             // them have to be awaited, so leave an awaited chain alone: its receiver may be one.
             guard !formatter.isAwaited(at: mapIndex) else { return }
+
+            // Combine publishers also have `map` and these consumers, but no `lazy`. Leave the chain
+            // alone when the receiver is a publisher or has an explicit non-collection type.
+            guard !formatter.memberCallReceiverIsPublisherOrNonCollection(endingAt: dotBeforeMap, bindings: bindings)
+            else { return }
 
             formatter.insert([.identifier("lazy"), .operator(".", .infix)], at: mapIndex)
         }
@@ -274,6 +280,27 @@ extension Formatter {
             end = previous
         }
         return false
+    }
+
+    /// Whether the receiver of the member call at `dotIndex` may not be a `Sequence`: Combine's
+    /// `Sequence.publisher`, or a name declared in this file with an explicit type other than an array,
+    /// dictionary or set. Any other receiver's type can't be determined from the tokens.
+    func memberCallReceiverIsPublisherOrNonCollection(
+        endingAt dotIndex: Int,
+        bindings: [String: [ExplicitBindingType]]
+    ) -> Bool {
+        guard let receiver = index(of: .nonSpaceOrCommentOrLinebreak, before: dotIndex),
+              case let .identifier(name) = tokens[receiver]
+        else { return false }
+        if last(.nonSpaceOrCommentOrLinebreak, before: receiver)?.isOperator(".") == true {
+            return name == "publisher"
+        }
+        guard let types = bindings[name], types.count == 1,
+              let binding = types.first, !binding.type.isEmpty,
+              binding.scope?.range.contains(receiver) != false,
+              let type = Formatter(tokenize(binding.type)).parseType(at: 0)
+        else { return false }
+        return !type.isArray && !type.isDictionary && !type.isSet
     }
 
     /// Whether the token at `index` is part of an awaited expression: the operand of an `await`, or

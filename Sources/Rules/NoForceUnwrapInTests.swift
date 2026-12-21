@@ -164,6 +164,12 @@ public extension FormatRule {
                     }
                 }
 
+                // Removing the `!` from an implicit member like `.init(rawValue: "foo")!` doesn't compile,
+                // since the member is resolved against the non-optional type from the context.
+                if !needsUnwrapMethod, formatter.tokens[expressionRange.lowerBound] == .operator(".", .prefix) {
+                    continue
+                }
+
                 // Don't move an async call into the unwrap method, like `try XCTUnwrap(await foo?.bar())`,
                 // which doesn't compile.
                 if needsUnwrapMethod, formatter.unwrapWouldContainAsyncCall(in: expressionRange.range, for: testFramework) {

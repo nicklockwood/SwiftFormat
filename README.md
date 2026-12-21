@@ -731,6 +731,8 @@ Another option is to add a `.swift-version` file to your project directory. This
 
 Both the `.swift-version` file and the `--swift-version` option in a `.swiftformat` file are applied hierarchically; If you have submodules in your project that use a different Swift version, you can add separate swift version configurations for those directories.
 
+If you don't specify a Swift version in either of these ways, SwiftFormat will use the `swift-tools-version` declared in your `Package.swift` file, if your project has one. If the package also has version-specific manifests such as `Package@swift-5.9.swift`, the lowest version is used.
+
 Swift language mode
 -------------------
 

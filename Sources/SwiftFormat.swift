@@ -457,6 +457,28 @@ private func processDirectory(_ inputURL: URL, with options: inout Options, logg
         }
     }
     try options.addArguments(baseArgs, in: inputURL.path, logger: logger)
+
+    // Use the package manifest's Swift version, unless a version was specified. The nearest manifest wins.
+    if (options.formatOptions ?? .default).swiftVersion == .undefined || options.swiftVersionIsInferred,
+       !options.shouldSkipFile(inputURL),
+       let version = configQueue.sync(execute: { swiftToolsVersion(inPackageAt: inputURL, logger: logger) })
+    {
+        options.formatOptions?.swiftVersion = version
+        options.swiftVersionIsInferred = true
+    }
+}
+
+private var swiftToolsVersionCache = [URL: Version?]()
+private func swiftToolsVersion(inPackageAt directory: URL, logger: Logger?) -> Version? {
+    if let version = swiftToolsVersionCache[directory] {
+        return version
+    }
+    let result = minimumSwiftToolsVersion(inPackageAt: directory)
+    if let result {
+        logger?.info("Reading swift-tools-version from \(result.manifest.path) (version \(result.version))")
+    }
+    swiftToolsVersionCache[directory] = .some(result?.version)
+    return result?.version
 }
 
 private func parseConfigArguments(in inputURL: URL, options: Options, logger: Logger?) throws -> [[String: String]] {
@@ -498,6 +520,42 @@ private func parseConfigArguments(in inputURL: URL, options: Options, logger: Lo
         }
     }
     return args
+}
+
+/// The lowest `swift-tools-version` declared by the package manifests in the specified directory.
+/// Version-specific manifests like `Package@swift-5.9.swift` let older compilers build the package.
+func minimumSwiftToolsVersion(inPackageAt directory: URL) -> (version: Version, manifest: URL)? {
+    let manager = FileManager.default
+    guard manager.fileExists(atPath: directory.appendingPathComponent("Package.swift").path) else {
+        return nil
+    }
+    let names = (try? manager.contentsOfDirectory(atPath: directory.path))?.filter { name in
+        name == "Package.swift" || (name.hasPrefix("Package@swift-") && name.hasSuffix(".swift"))
+    } ?? []
+    return names.compactMap { name in
+        let url = directory.appendingPathComponent(name)
+        return (try? String(contentsOf: url, encoding: .utf8)).flatMap(parseSwiftToolsVersion).map { ($0, url) }
+    }.min { $0.version < $1.version }
+}
+
+/// Parses the `// swift-tools-version:x.y` comment at the start of a package manifest
+func parseSwiftToolsVersion(_ manifest: String) -> Version? {
+    let line = manifest.drop(while: \.isWhitespace).prefix(while: { !$0.isNewline })
+    guard line.hasPrefix("//") else {
+        return nil
+    }
+    let comment = line.dropFirst(2).drop(while: \.isWhitespace)
+    let label = "swift-tools-version"
+    guard comment.lowercased().hasPrefix(label) else {
+        return nil
+    }
+    let value = comment.dropFirst(label.count).drop(while: \.isWhitespace)
+    guard value.first == ":" else {
+        return nil
+    }
+    let versionString = value.dropFirst().drop(while: \.isWhitespace)
+        .prefix(while: { $0 == "." || ("0" ... "9").contains($0) })
+    return Version(rawValue: String(versionString))
 }
 
 /// Line and column offset in source

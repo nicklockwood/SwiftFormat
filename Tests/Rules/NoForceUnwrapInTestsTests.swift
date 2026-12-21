@@ -999,6 +999,30 @@ final class NoForceUnwrapInTestsTests: XCTestCase {
         testFormatting(for: input, output, rule: .noForceUnwrapInTests)
     }
 
+    func testXCTAssertEqualWithCast_RequiresXCTUnwrap() {
+        let input = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func test_something() {
+                XCTAssertEqual(buffer.readInteger()! as UInt8, 1)
+                XCTAssertEqual(NSData.fromDatabaseValue(value)! as Data, data)
+            }
+        }
+        """
+        let output = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func test_something() throws {
+                XCTAssertEqual(try XCTUnwrap(buffer.readInteger()) as UInt8, 1)
+                XCTAssertEqual(try XCTUnwrap(NSData.fromDatabaseValue(value)) as Data, data)
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .noForceUnwrapInTests)
+    }
+
     func testForceUnwrapWithOperatorFollowing_RequiresXCTUnwrap() {
         let input = """
         import Testing

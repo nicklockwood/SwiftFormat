@@ -124,14 +124,14 @@ public extension FormatRule {
                 }
 
                 // If this expression is within XCTAssertEqual or XCTAssertNil, changing `foo!.bar` to `foo?.bar` is a safe change as-is,
-                // as long as this isn't a subexpression within a parent operator expression.
+                // as long as the expression is the whole argument, not part of an operator or `as` / `is` expression.
                 if !isOperatorRHS,
                    let containingParenScope = formatter.startOfScope(at: expressionRange.lowerBound),
                    formatter.tokens[containingParenScope] == .startOfScope("("),
                    let functionNameIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: containingParenScope),
                    formatter.tokens[functionNameIndex].isIdentifier,
                    let tokenAfterExpression = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: expressionRange.upperBound),
-                   !formatter.tokens[tokenAfterExpression].isOperator
+                   [.delimiter(","), .endOfScope(")")].contains(formatter.tokens[tokenAfterExpression])
                 {
                     let functionName = formatter.tokens[functionNameIndex].string
                     if functionName == "XCTAssertNil" {

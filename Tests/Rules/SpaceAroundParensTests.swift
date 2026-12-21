@@ -516,6 +516,26 @@ final class SpaceAroundParensTests: XCTestCase {
                        options: FormatOptions(swiftVersion: "6.1"))
     }
 
+    func testNoRemoveSpaceBetweenParenAndUnsafeForSwiftLessThan6_2() {
+        let input = """
+        let pair = unsafe (a, b)
+        _ = unsafe (["sudo"] + args).map { unsafe strdup($0) }
+        """
+        testFormatting(for: input, rule: .spaceAroundParens,
+                       options: FormatOptions(swiftVersion: "6.0"))
+    }
+
+    func testRemoveSpaceBetweenParenAndUnsafeMemberForSwiftLessThan6_2() {
+        let input = """
+        foo.unsafe (x)
+        """
+        let output = """
+        foo.unsafe(x)
+        """
+        testFormatting(for: input, output, rule: .spaceAroundParens,
+                       options: FormatOptions(swiftVersion: "6.0"))
+    }
+
     func testRemoveSpaceBetweenParenAndConsume() {
         let input = """
         let foo = consume (bar)

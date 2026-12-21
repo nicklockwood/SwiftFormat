@@ -267,14 +267,22 @@ extension Formatter {
     func unwrapAssignment(at equals: Int) {
         guard lastSignificantKeyword(at: equals) != "typealias",
               let target = index(of: .nonSpaceOrCommentOrLinebreak, before: equals),
-              let value = index(of: .nonSpaceOrCommentOrLinebreak, after: equals),
-              !isInClosure(at: equals),
+              let value = index(of: .nonSpaceOrCommentOrLinebreak, after: equals)
+        else { return }
+
+        let targetStart = parseExpressionRange(endingAt: target)?.lowerBound ?? target
+        let valueIsOnSameLine = onSameLine(equals, value)
+        // Nothing below can unwrap an assignment that's already on one line. Checking that first
+        // skips the scope checks, which scan back through every enclosing scope.
+        if valueIsOnSameLine, onSameLine(targetStart, equals) {
+            return
+        }
+        guard !isInClosure(at: equals),
               !isInMultipleElementList(at: equals, includingArguments: false),
               !isInCollectionLiteral(at: equals)
         else { return }
 
-        let targetStart = parseExpressionRange(endingAt: target)?.lowerBound ?? target
-        let wrappedValue = onSameLine(equals, value) ? nil :
+        let wrappedValue = valueIsOnSameLine ? nil :
             parseExpressionRange(startingAt: value, allowConditionalExpressions: true)
         if !onSameLine(targetStart, equals) {
             if let wrappedValue, unwrapLines(in: targetStart ... wrappedValue.upperBound) {

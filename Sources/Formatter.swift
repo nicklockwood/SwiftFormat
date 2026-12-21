@@ -94,6 +94,7 @@ public final class Formatter: NSObject {
         var declarationsAreStale = false
         var imports: (mutationCount: Int, value: [[ImportRange]])?
         var enclosingStringDelimiters: (mutationCount: Int, value: [Int?])?
+        var currentFileProjectIndex: (mutationCount: Int, path: String, value: ProjectIndex)?
     }
 
     /// Whether `parseDeclarations()` would produce the same result for every rule.

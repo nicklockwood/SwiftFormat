@@ -256,6 +256,15 @@ final class SpaceAroundBracketsTests: XCTestCase {
                        options: FormatOptions(swiftVersion: "5.7"))
     }
 
+    func testNoAddSpaceBetweenBracketAndUnsafeMember() {
+        let input = """
+        foo.unsafe[0]
+        foo?.unsafe[0]
+        """
+        testFormatting(for: input, rule: .spaceAroundBrackets,
+                       options: FormatOptions(swiftVersion: "6.2"))
+    }
+
     func testSpacePreservedBetweenGlobalActorAndCaptureList() {
         let input = """
         Task { @MainActor [capturedProperty] in

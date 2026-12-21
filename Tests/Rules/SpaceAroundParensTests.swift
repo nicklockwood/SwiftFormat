@@ -536,6 +536,15 @@ final class SpaceAroundParensTests: XCTestCase {
                        options: FormatOptions(swiftVersion: "6.0"))
     }
 
+    func testNoAddSpaceBetweenParenAndUnsafeMember() {
+        let input = """
+        foo.unsafe(x)
+        foo?.unsafe(x)
+        """
+        testFormatting(for: input, rule: .spaceAroundParens,
+                       options: FormatOptions(swiftVersion: "6.2"))
+    }
+
     func testRemoveSpaceBetweenParenAndConsume() {
         let input = """
         let foo = consume (bar)

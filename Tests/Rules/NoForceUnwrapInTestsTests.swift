@@ -579,6 +579,20 @@ final class NoForceUnwrapInTestsTests: XCTestCase {
         testFormatting(for: input, rule: .noForceUnwrapInTests)
     }
 
+    func testForceUnwrapInDeferIsNotModified() {
+        let input = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func test_defer() {
+                // Can't be try since errors can't be thrown out of a defer body
+                defer { let result = myOptional! }
+            }
+        }
+        """
+        testFormatting(for: input, rule: .noForceUnwrapInTests)
+    }
+
     func testAlreadyThrowingFunction() {
         let input = """
         import XCTest

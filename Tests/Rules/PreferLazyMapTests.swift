@@ -1163,4 +1163,46 @@ final class PreferLazyMapTests: XCTestCase {
         """
         testFormatting(for: input, output, rule: .preferLazyMap)
     }
+
+    func testNoLazyOnSequencePublisher() {
+        let input = """
+        import Combine
+
+        let a = [1, 2, 3].publisher.map { $0 * 2 }.reduce(0, +)
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenReceiverIsDeclaredAsPublisher() {
+        let input = """
+        import Combine
+
+        let somePublisher: AnyPublisher<Int, Never> = Just(1).eraseToAnyPublisher()
+        let b = somePublisher.map { $0 * 2 }.min()
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenParameterIsDeclaredAsPublisher() {
+        let input = """
+        func doubledMin(_ values: AnyPublisher<Int, Never>) -> some Publisher {
+            values.map { $0 * 2 }.min()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testInsertsLazyWhenReceiverIsDeclaredAsCollection() {
+        let input = """
+        func largest(_ values: [Int], _ ids: Set<Int>, _ counts: [String: Int]) -> Int? {
+            values.map { $0 * 2 }.max() ?? ids.map { $0 * 2 }.max() ?? counts.map { $0.value }.max()
+        }
+        """
+        let output = """
+        func largest(_ values: [Int], _ ids: Set<Int>, _ counts: [String: Int]) -> Int? {
+            values.lazy.map { $0 * 2 }.max() ?? ids.lazy.map { $0 * 2 }.max() ?? counts.lazy.map { $0.value }.max()
+        }
+        """
+        testFormatting(for: input, output, rule: .preferLazyMap)
+    }
 }

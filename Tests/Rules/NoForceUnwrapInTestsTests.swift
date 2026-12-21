@@ -129,6 +129,54 @@ final class NoForceUnwrapInTestsTests: XCTestCase {
         testFormatting(for: input, output, rule: .noForceUnwrapInTests)
     }
 
+    func testForceUnwrapOfImplicitMemberNotConverted() {
+        let input = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func test_implicitMembers() {
+                XCTAssertEqual(.init(rawValue: "foo")!, Kind.foo)
+                XCTAssertEqual(.shared!, Kind.foo)
+                XCTAssertEqual(Kind(rawValue: "foo")!, Kind.foo)
+                XCTAssertEqual(Kind.shared!, Kind.foo)
+            }
+        }
+        """
+        let output = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func test_implicitMembers() {
+                XCTAssertEqual(.init(rawValue: "foo")!, Kind.foo)
+                XCTAssertEqual(.shared!, Kind.foo)
+                XCTAssertEqual(Kind(rawValue: "foo"), Kind.foo)
+                XCTAssertEqual(Kind.shared, Kind.foo)
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .noForceUnwrapInTests)
+    }
+
+    func testForceUnwrapOfImplicitMemberNotConvertedInSwiftTesting() {
+        let input = """
+        import Testing
+
+        @Test func implicitMembers() {
+            #expect(.init(rawValue: "foo")! == Kind.foo)
+            #expect(Kind.shared! == Kind.foo)
+        }
+        """
+        let output = """
+        import Testing
+
+        @Test func implicitMembers() {
+            #expect(.init(rawValue: "foo")! == Kind.foo)
+            #expect(Kind.shared == Kind.foo)
+        }
+        """
+        testFormatting(for: input, output, rule: .noForceUnwrapInTests)
+    }
+
     func testForceUnwrapOfLiteralInAssignmentInSwiftTesting() {
         let input = """
         import Testing

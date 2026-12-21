@@ -498,14 +498,27 @@ final class SpaceAroundParensTests: XCTestCase {
                        options: FormatOptions(swiftVersion: "5.4.9"))
     }
 
-    func testAddSpaceBetweenParenAndUnsafe() {
+    func testNoAddSpaceBetweenParenAndUnsafe() {
         let input = """
         unsafe(["sudo"] + args).map { unsafe strdup($0) }
         """
-        let output = """
-        unsafe (["sudo"] + args).map { unsafe strdup($0) }
+        testFormatting(for: input, rule: .spaceAroundParens)
+    }
+
+    func testNoAddSpaceBetweenParenAndUnsafeNamedDeclaration() {
+        let input = """
+        enum Risk {
+            case unsafe(Int)
+            case safe
+
+            static func make() -> Risk {
+                unsafe(1)
+            }
+        }
         """
-        testFormatting(for: input, output, rule: .spaceAroundParens)
+        testFormatting(for: input, rule: .spaceAroundParens)
+        testFormatting(for: input, rule: .spaceAroundParens,
+                       options: FormatOptions(swiftVersion: "6.2"))
     }
 
     func testNoAddSpaceBetweenParenAndAwaitForSwiftLessThan6_2() {

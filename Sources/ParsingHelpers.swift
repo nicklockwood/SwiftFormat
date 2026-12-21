@@ -783,6 +783,23 @@ extension Formatter {
         isInFunctionBody(of: functionDecl, at: index)
             // String interpolation is a non-throwing autoclosure, so can't use `try`
             && !isInStringInterpolation(at: index)
+            // Errors can't be thrown out of a defer body
+            && !isInDeferBody(at: index)
+    }
+
+    /// Whether or not the given index is within the body of a `defer` statement
+    func isInDeferBody(at index: Int) -> Bool {
+        guard let startOfScopeIndex = startOfScope(at: index) else {
+            return false
+        }
+
+        if tokens[startOfScopeIndex] == .startOfScope("{"),
+           last(.nonSpaceOrCommentOrLinebreak, before: startOfScopeIndex) == .keyword("defer")
+        {
+            return true
+        }
+
+        return isInDeferBody(at: startOfScopeIndex)
     }
 
     /// Whether or not this index the start of scope of a closure literal, eg `{` but not some other type of scope.

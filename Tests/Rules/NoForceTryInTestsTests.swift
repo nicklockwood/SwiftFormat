@@ -211,4 +211,21 @@ final class NoForceTryInTestsTests: XCTestCase {
         """
         testFormatting(for: input, rule: .noForceTryInTests)
     }
+
+    func testCaseIsNotUpdated_for_try_exclamationMark_in_defer() {
+        let input = """
+        import Testing
+
+        @Test func something() throws {
+            try setUp()
+            defer { try! tearDown() }
+            defer {
+                if condition {
+                    try! somethingThatThrows()
+                }
+            }
+        }
+        """
+        testFormatting(for: input, rule: .noForceTryInTests)
+    }
 }

@@ -783,7 +783,16 @@ public extension FormatRule {
                      .startOfScope("#if") where formatter.options.ifdefIndent != .indent:
                     break
                 case .startOfScope("/*"), .commentBody, .endOfScope("*/"):
-                    nextNonSpaceIndex = formatter.endOfScope(at: nextNonSpaceIndex) ?? nextNonSpaceIndex
+                    let endIndex = formatter.endOfScope(at: nextNonSpaceIndex) ?? nextNonSpaceIndex
+                    // A tab can span the one-space margin before */. Keep those tab
+                    // stops in lists, but still normalize a uniformly indented block.
+                    if case .commentBody = nextToken, indent.hasSuffix(" "),
+                       formatter.currentIndentForLine(at: nextNonSpaceIndex).hasPrefix(indent.dropLast() + "\t"),
+                       formatter.currentIndentForLine(at: endIndex) == indent
+                    {
+                        break
+                    }
+                    nextNonSpaceIndex = endIndex
                     fallthrough
                 case .startOfScope("//"):
                     nextNonSpaceIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak,

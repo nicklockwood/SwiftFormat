@@ -4328,6 +4328,57 @@ final class IndentTests: XCTestCase {
         testFormatting(for: input, output, rule: .indent)
     }
 
+    func testBlockCommentListWithTabsAfterMarginSpace() {
+        let input = """
+        func plan() {
+        \t/*
+        \t Steps:
+        \t \t- First
+        \t \t\t- Detail
+        \t \t- Second
+        \t */
+        }
+        """
+        let options = FormatOptions(indent: "\t", tabWidth: 4)
+        testFormatting(for: input, rule: .indent, options: options)
+    }
+
+    func testBlockCommentListWithTabStops() {
+        let input = """
+        func plan() {
+        \t/*
+        \t Steps:
+        \t\t- First
+        \t\t\t- Detail
+        \t\t- Second
+        \t */
+        }
+        """
+        let options = FormatOptions(indent: "\t", tabWidth: 4)
+        testFormatting(for: input, rule: .indent, options: options)
+    }
+
+    func testBlockCommentListWithUniformTabIndent() {
+        let input = """
+        func plan() {
+        \t/*
+        \t\tSteps:
+        \t\t\t- First
+        \t\t*/
+        }
+        """
+        let output = """
+        func plan() {
+        \t/*
+        \t Steps:
+        \t \t- First
+        \t */
+        }
+        """
+        let options = FormatOptions(indent: "\t", tabWidth: 4)
+        testFormatting(for: input, output, rule: .indent, options: options)
+    }
+
     func testNestedCommentIndenting() {
         let input = """
         /*

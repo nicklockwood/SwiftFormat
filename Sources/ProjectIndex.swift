@@ -1342,8 +1342,9 @@ struct ProjectIndex {
         visibleFrom fileURL: URL,
         declarations: [Declaration]? = nil
     ) -> FunctionCallReceiver? {
-        // Parsing the enclosing type re-parses its whole body, and calls with an explicit
-        // receiver other than `self` or `Self` don't need it.
+        /// Lazily parse the enclosing type.
+        /// Parsing the enclosing type re-parses its whole body, and calls with an explicit
+        /// receiver other than `self` or `Self` don't need it.
         func parsedEnclosingTypeName() -> String? {
             formatter.parseEnclosingType(containing: identifierIndex, declarations: declarations)?.fullyQualifiedName
         }

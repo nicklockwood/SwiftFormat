@@ -944,6 +944,63 @@ final class SinglePropertyPerLineTests: XCTestCase {
         testFormatting(for: input, rule: .singlePropertyPerLine, exclude: [.redundantParens])
     }
 
+    func testPreserveTupleDestructuringThatSwapsValues() {
+        let input = """
+        func swapped(_ a: Int, _ b: Int) -> (Int, Int) {
+            let (a, b) = (b, a)
+            return (a, b)
+        }
+        """
+        testFormatting(for: input, rule: .singlePropertyPerLine)
+    }
+
+    func testPreserveTupleDestructuringWithValueReferencingEarlierName() {
+        let input = """
+        func ordered(_ start: Int, _ end: Int) -> (Int, Int) {
+            let (start, end) = (min(start, end), max(start, end))
+            return (start, end)
+        }
+        """
+        testFormatting(for: input, rule: .singlePropertyPerLine)
+    }
+
+    func testTupleDestructuringWithMemberNamedLikeOtherProperty() {
+        let input = """
+        func rotated(_ size: CGSize) {
+            let (width, height) = (size.height, size.width)
+        }
+        """
+        let output = """
+        func rotated(_ size: CGSize) {
+            let width = size.height
+            let height = size.width
+        }
+        """
+        testFormatting(for: input, output, rule: .singlePropertyPerLine)
+    }
+
+    func testTupleDestructuringWithArgumentLabelNamedLikeOtherProperty() {
+        let input = """
+        let (x, y) = (0, offset(x: 3))
+        """
+        let output = """
+        let x = 0
+        let y = offset(x: 3)
+        """
+        testFormatting(for: input, output, rule: .singlePropertyPerLine)
+    }
+
+    func testTupleDestructuringWithValueReferencingLaterName() {
+        let input = """
+        let (x, b) = (b, 1)
+        """
+        let output = """
+        let x = b
+        let b = 1
+        """
+        testFormatting(for: input, output, rule: .singlePropertyPerLine)
+    }
+
     func testPreserveTupleDestructuringWithMethodCall() {
         let input = """
         let (x, y) = point.coordinates()

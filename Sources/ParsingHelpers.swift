@@ -1766,6 +1766,16 @@ extension Formatter {
         return next(.nonSpaceOrCommentOrLinebreak, after: i) == .delimiter(":")
     }
 
+    /// Whether the token at the given index refers to a variable with the given name,
+    /// rather than being a member like `.name` or an argument label like `name:`
+    func isReference(to name: String, at index: Int) -> Bool {
+        guard tokens[index] == .identifier(name),
+              last(.nonSpaceOrCommentOrLinebreak, before: index)?.isOperator(".") != true
+        else { return false }
+
+        return !isLabel(at: index) || startOfScope(at: index).map { tokens[$0] } != .startOfScope("(")
+    }
+
     /// Returns true if the token at the specified index is the opening delimiter of a parameter list
     /// (i.e. either the `(` for a function, or the `<` for some generic parameters)
     func isParameterList(at i: Int) -> Bool {

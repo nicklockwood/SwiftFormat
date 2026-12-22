@@ -130,6 +130,20 @@ public extension FormatRule {
                     return
                 }
 
+                // All values are evaluated before any name is bound, so a value that
+                // refers to an earlier name, like `a` in `let (a, b) = (b, a)`, would
+                // read the new variable instead once the declaration is split.
+                if let values = tupleDecl.value?.tupleValueRanges {
+                    for (index, valueRange) in values.enumerated() {
+                        let earlierNames = tupleDecl.identifiers[..<index].map(\.name)
+                        if earlierNames.contains(where: { name in
+                            valueRange.contains { formatter.isReference(to: name, at: $0) }
+                        }) {
+                            return
+                        }
+                    }
+                }
+
                 // Build replacement tokens for all declarations
                 var allReplacementTokens: [Token] = []
 

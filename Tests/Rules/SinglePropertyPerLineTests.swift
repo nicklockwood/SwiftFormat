@@ -549,6 +549,125 @@ final class SinglePropertyPerLineTests: XCTestCase {
         testFormatting(for: input, output, rule: .singlePropertyPerLine)
     }
 
+    func testMultipleSharedTypeAnnotations() {
+        let input = """
+        struct Item {
+            let x, y: Int, name, label: String
+        }
+        """
+        let output = """
+        struct Item {
+            let x: Int
+            let y: Int
+            let name: String
+            let label: String
+        }
+        """
+        testFormatting(for: input, output, rule: .singlePropertyPerLine)
+    }
+
+    func testSharedTypeAnnotationBetweenInitializers() {
+        let input = """
+        final class Position {
+            var score = 1, x, y: Double?, scale: Double = 1
+        }
+        """
+        let output = """
+        final class Position {
+            var score = 1
+            var x: Double?
+            var y: Double?
+            var scale: Double = 1
+        }
+        """
+        testFormatting(for: input, output, rule: .singlePropertyPerLine)
+    }
+
+    func testPreservePartiallyParsedSharedTypes() {
+        let input = """
+        struct Example {
+            var x, y: Double, a, b: Int?.Type
+            var width, height: Double, first, second: @convention(c) (Int32) -> Int32
+            var left, right: Int, load, save: () async -> [Int?.Type]
+            var start, end: Int, get, set: () throws -> [Int?.Type]
+        }
+        """
+        testFormatting(for: input, rule: .singlePropertyPerLine)
+    }
+
+    func testPreserveCommentsInSharedDeclarations() {
+        let input = """
+        struct Example {
+            var a, /* keep */ b: Int, c, d: String
+            var x, y: Int, first, second: [String: /* value */ Bool]
+        }
+        """
+        testFormatting(for: input, rule: .singlePropertyPerLine)
+    }
+
+    func testSharedTypeFollowedByAttributedDeclaration() {
+        let input = """
+        struct Example {
+            let x, y: Int
+            @available(*, deprecated) var legacy = 0
+        }
+        """
+        let output = """
+        struct Example {
+            let x: Int
+            let y: Int
+            @available(*, deprecated) var legacy = 0
+        }
+        """
+        testFormatting(for: input, output, rule: .singlePropertyPerLine)
+    }
+
+    func testSharedTypesAroundConditionalCompilationDirectives() {
+        let input = """
+        struct Example {
+            let x, y: Int
+            #if DEBUG
+                let a, b: Bool
+            #else
+                let p, q: String
+            #endif
+        }
+        """
+        let output = """
+        struct Example {
+            let x: Int
+            let y: Int
+            #if DEBUG
+                let a: Bool
+                let b: Bool
+            #else
+                let p: String
+                let q: String
+            #endif
+        }
+        """
+        testFormatting(for: input, output, rule: .singlePropertyPerLine)
+    }
+
+    func testSplitSharedTypesOnlyWhenEntireDeclarationIsInLineRange() throws {
+        let input = """
+        struct Example {
+            let a, b: Int,
+                c, d: Double
+        }
+        """
+        let output = """
+        struct Example {
+            let a: Int
+            let b: Int
+            let c: Double
+            let d: Double
+        }
+        """
+        XCTAssertEqual(try format(input, rules: [.singlePropertyPerLine], lineRange: 2 ... 2).output, input)
+        XCTAssertEqual(try format(input, rules: [.singlePropertyPerLine], lineRange: 2 ... 3).output, output)
+    }
+
     func testSharedTypeAnnotationWithModifiers() {
         let input = """
         private let width, height, depth: Double

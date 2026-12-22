@@ -999,7 +999,7 @@ final class NoForceUnwrapInTestsTests: XCTestCase {
         testFormatting(for: input, output, rule: .noForceUnwrapInTests)
     }
 
-    func testXCTAssertEqualWithCast_RequiresXCTUnwrap() {
+    func testXCTAssertEqualWithCast_makesCastOptional() {
         let input = """
         import XCTest
 
@@ -1007,6 +1007,37 @@ final class NoForceUnwrapInTestsTests: XCTestCase {
             func test_something() {
                 XCTAssertEqual(buffer.readInteger()! as UInt8, 1)
                 XCTAssertEqual(NSData.fromDatabaseValue(value)! as Data, data)
+                XCTAssertEqual(foo!.bars[index]! as Set<Bar>, bars)
+                XCTAssertEqual(foo! as Bar?, bar)
+                XCTAssertNil(foo!.bar as Bar)
+            }
+        }
+        """
+        let output = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func test_something() {
+                XCTAssertEqual(buffer.readInteger() as UInt8?, 1)
+                XCTAssertEqual(NSData.fromDatabaseValue(value) as Data?, data)
+                XCTAssertEqual(foo?.bars[index] as Set<Bar>?, bars)
+                XCTAssertEqual(foo as Bar?, bar)
+                XCTAssertNil(foo?.bar as Bar?)
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .noForceUnwrapInTests)
+    }
+
+    func testXCTAssertEqualWithCastInLargerExpression_RequiresXCTUnwrap() {
+        let input = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func test_something() {
+                XCTAssertEqual(buffer.readInteger()! as Int + 1, 2)
+                XCTAssertEqual(value! as Double, 1, accuracy: 0.1)
+                XCTAssertNil(foo! as any Fooable)
             }
         }
         """
@@ -1015,8 +1046,9 @@ final class NoForceUnwrapInTestsTests: XCTestCase {
 
         class TestCase: XCTestCase {
             func test_something() throws {
-                XCTAssertEqual(try XCTUnwrap(buffer.readInteger()) as UInt8, 1)
-                XCTAssertEqual(try XCTUnwrap(NSData.fromDatabaseValue(value)) as Data, data)
+                XCTAssertEqual(try XCTUnwrap(buffer.readInteger()) as Int + 1, 2)
+                XCTAssertEqual(try XCTUnwrap(value) as Double, 1, accuracy: 0.1)
+                XCTAssertNil(try XCTUnwrap(foo) as any Fooable)
             }
         }
         """

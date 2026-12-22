@@ -124,14 +124,16 @@ public extension FormatRule {
                 }
 
                 // If this expression is within XCTAssertEqual or XCTAssertNil, changing `foo!.bar` to `foo?.bar` is a safe change as-is,
-                // as long as the expression is the whole argument, not part of an operator or `as` / `is` expression.
+                // as long as the expression is the whole argument, not part of an operator or `is` expression.
+                // If the argument ends with a cast, `foo! as Bar` becomes `foo as Bar?`.
+                let castType = formatter.parseTypeOfCastEndingArgument(after: expressionRange.upperBound)
                 if !isOperatorRHS,
                    let containingParenScope = formatter.startOfScope(at: expressionRange.lowerBound),
                    formatter.tokens[containingParenScope] == .startOfScope("("),
                    let functionNameIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: containingParenScope),
                    formatter.tokens[functionNameIndex].isIdentifier,
                    let tokenAfterExpression = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: expressionRange.upperBound),
-                   [.delimiter(","), .endOfScope(")")].contains(formatter.tokens[tokenAfterExpression])
+                   castType != nil || [.delimiter(","), .endOfScope(")")].contains(formatter.tokens[tokenAfterExpression])
                 {
                     let functionName = formatter.tokens[functionNameIndex].string
                     if functionName == "XCTAssertNil" {
@@ -174,6 +176,10 @@ public extension FormatRule {
                 // which doesn't compile.
                 if needsUnwrapMethod, formatter.unwrapWouldContainAsyncCall(in: expressionRange.range, for: testFramework) {
                     continue
+                }
+
+                if !needsUnwrapMethod, let castType, !castType.isOptionalType {
+                    formatter.insert(.operator("?", .postfix), at: castType.range.upperBound + 1)
                 }
 
                 // Convert all eligible ! operators in this expression to ? operators
@@ -409,6 +415,22 @@ extension Formatter {
             }
             return true
         }
+    }
+
+    /// If the expression is followed by an `as` cast that ends the function call argument, like `foo! as Bar,`,
+    /// returns the type in that cast. Excludes types that need parens before they can be made optional.
+    func parseTypeOfCastEndingArgument(after endOfExpression: Int) -> TypeName? {
+        guard let asIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: endOfExpression),
+              tokens[asIndex] == .keyword("as"),
+              let typeIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: asIndex),
+              let type = parseType(at: typeIndex),
+              !type.isClosure,
+              !type.tokens.contains(where: { ["&", "any", "some"].contains($0.string) }),
+              let tokenAfterType = index(of: .nonSpaceOrCommentOrLinebreak, after: type.range.upperBound),
+              [.delimiter(","), .endOfScope(")")].contains(tokens[tokenAfterType])
+        else { return nil }
+
+        return type
     }
 
     /// Parses the expression range containing the given force unwrap index

@@ -150,6 +150,7 @@
 * [preferFinalClasses](#preferFinalClasses)
 * [preferFirstWhere](#preferFirstWhere)
 * [preferFlatMap](#preferFlatMap)
+* [preferIfElseExpressions](#preferIfElseExpressions)
 * [preferLazyMap](#preferLazyMap)
 * [preferMinOverSorted](#preferMinOverSorted)
 * [preferNonfailableStringConversions](#preferNonfailableStringConversions)
@@ -2740,6 +2741,27 @@ Option | Description
       .filter { $0.style == .fooBar }
       .map { $0.uppercased() }
       .forEach { print($0) }
+```
+
+</details>
+<br/>
+
+## preferIfElseExpressions
+
+Add an `else` when a function consists of an `if` returning a value and a fallback return.
+
+<details>
+<summary>Examples</summary>
+
+```diff
+  func title(_ value: String?) -> String {
+      if let value {
+          return value
++     } else {
++         return "Untitled"
+      }
+-     return "Untitled"
+  }
 ```
 
 </details>

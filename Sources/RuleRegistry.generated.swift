@@ -83,6 +83,7 @@ let ruleRegistry: [String: FormatRule] = [
     "preferFirstWhere": .preferFirstWhere,
     "preferFlatMap": .preferFlatMap,
     "preferForLoop": .preferForLoop,
+    "preferIfElseExpressions": .preferIfElseExpressions,
     "preferKeyPath": .preferKeyPath,
     "preferLazyMap": .preferLazyMap,
     "preferMinOverSorted": .preferMinOverSorted,

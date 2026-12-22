@@ -1127,8 +1127,19 @@ final class RedundantReturnTests: XCTestCase {
             return "baaz"
         }
         """
+        let allRulesOutput = """
+        func foo(condition: Bool) -> String {
+            if condition {
+                "foo"
+            } else if !condition {
+                "bar"
+            } else {
+                "baaz"
+            }
+        }
+        """
         let options = FormatOptions(swiftVersion: "5.9")
-        testFormatting(for: input, rule: .redundantReturn, options: options)
+        testFormatting(for: input, [input, allRulesOutput], rules: [.redundantReturn], options: options)
     }
 
     func testRedundantIfStatementReturnInFunction() {
@@ -1242,8 +1253,19 @@ final class RedundantReturnTests: XCTestCase {
             }
         }
         """
+        let allRulesOutput = """
+        func foo() -> String? {
+            if bar {
+                nil
+            } else if baz {
+                "baz"
+            } else {
+                "quux"
+            }
+        }
+        """
         let options = FormatOptions(swiftVersion: "5.9")
-        testFormatting(for: input, rule: .redundantReturn, options: options)
+        testFormatting(for: input, [input, allRulesOutput], rules: [.redundantReturn], options: options)
     }
 
     func testRedundantIfStatementReturnInRedundantClosure() {

@@ -2748,15 +2748,19 @@ Option | Description
 
 ## preferIfElseExpressions
 
-Add an `else` when a function consists of an `if` returning a value and a fallback return.
+Join consecutive value-returning `if` statements and their fallback into an `if` / `else if` / `else` chain.
 
 <details>
 <summary>Examples</summary>
 
 ```diff
-  func title(_ value: String?) -> String {
+  func title(_ value: String?, _ subtitle: String?) -> String {
       if let value {
           return value
+-     }
+-     if let subtitle {
++     } else if let subtitle {
+          return subtitle
 +     } else {
 +         return "Untitled"
       }

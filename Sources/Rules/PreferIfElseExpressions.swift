@@ -17,7 +17,8 @@ public extension FormatRule {
     ) { formatter in
         guard formatter.options.swiftVersion >= "5.9" else { return }
 
-        lazy var project = formatter.projectIndexOrCurrentFile()
+        // Swift 6.2 and earlier can't infer this type from the closure's `formatter` argument.
+        lazy var project: ProjectIndex = formatter.projectIndexOrCurrentFile()
         let fileURL = formatter.currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")
         formatter.forEach(.keyword("if")) { index, _ in
             guard let chain = formatter.ifElseReturnChain(at: index),

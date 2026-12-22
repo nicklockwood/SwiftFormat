@@ -12,7 +12,7 @@ public extension FormatRule {
     /// Remove redundant return keyword
     static let redundantReturn = FormatRule(
         help: "Remove unneeded `return` keyword.",
-        orderAfter: [.nestedIf]
+        orderAfter: [.nestedIf, .preferIfElseExpressions]
     ) { formatter in
         // indices of returns that are safe to remove
         var returnIndices = [Int]()

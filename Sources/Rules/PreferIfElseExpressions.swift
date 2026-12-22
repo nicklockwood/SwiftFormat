@@ -9,30 +9,41 @@
 import Foundation
 
 public extension FormatRule {
-    /// Make the two return paths eligible for implicit return in Swift 5.9 and later.
+    /// Make all return paths eligible for implicit return in Swift 5.9 and later.
     static let preferIfElseExpressions = FormatRule(
-        help: "Add an `else` when a function consists of an `if` returning a value and a fallback return.",
+        help: "Join consecutive value-returning `if` statements and their fallback into an `if` / `else if` / `else` chain.",
         disabledByDefault: true,
         sharedOptions: ["indent", "linebreaks"]
     ) { formatter in
         guard formatter.options.swiftVersion >= "5.9" else { return }
 
         formatter.forEach(.keyword("if")) { index, _ in
-            guard let (branchEnd, fallback, last) = formatter.ifElseReturnIndices(at: index) else { return }
-            let indent = formatter.currentIndentForLine(at: index)
-            let newline = formatter.linebreakToken(for: fallback)
-            formatter.insert([newline, .space(indent), .endOfScope("}")], at: last + 1)
-            formatter.replaceTokens(in: branchEnd + 1 ..< fallback, with: [
-                .space(" "), .keyword("else"), .space(" "), .startOfScope("{"),
-                newline, .space(indent + formatter.options.indent),
-            ])
+            guard let chain = formatter.ifElseReturnChain(at: index) else { return }
+
+            // Apply the edits from the end so earlier ranges stay valid.
+            let separator: [Token] = [.space(" "), .keyword("else"), .space(" ")]
+            if let fallback = chain.fallback {
+                let indent = formatter.currentIndentForLine(at: index)
+                let newline = formatter.linebreakToken(for: fallback.gap.upperBound)
+                formatter.insert([newline, .space(indent), .endOfScope("}")], at: fallback.last + 1)
+                formatter.replaceTokens(in: fallback.gap, with: separator + [
+                    .startOfScope("{"), newline, .space(indent + formatter.options.indent),
+                ])
+            }
+            for gap in chain.elseIfGaps.reversed() {
+                formatter.replaceTokens(in: gap, with: separator)
+            }
         }
     } examples: {
         """
         ```diff
-          func title(_ value: String?) -> String {
+          func title(_ value: String?, _ subtitle: String?) -> String {
               if let value {
                   return value
+        -     }
+        -     if let subtitle {
+        +     } else if let subtitle {
+                  return subtitle
         +     } else {
         +         return "Untitled"
               }
@@ -44,25 +55,54 @@ public extension FormatRule {
 }
 
 extension Formatter {
-    func ifElseReturnIndices(at index: Int) -> (branchEnd: Int, fallback: Int, last: Int)? {
+    struct IfElseReturnChain {
+        var elseIfGaps = [Range<Int>]()
+        var fallback: (gap: Range<Int>, last: Int)?
+    }
+
+    func ifElseReturnChain(at index: Int) -> IfElseReturnChain? {
         guard let body = self.index(of: .nonSpaceOrCommentOrLinebreak, before: index),
               tokens[body] == .startOfScope("{"),
-              let branch = startOfConditionalBranchBody(after: index),
-              next(.nonSpaceOrCommentOrLinebreak, after: branch) == .keyword("return"),
-              let branchEnd = endOfScope(at: branch),
-              let fallback = self.index(of: .nonSpaceOrLinebreak, after: branchEnd),
-              tokens[fallback] == .keyword("return"),
-              lastSignificantKeyword(at: body, excluding: ["throws", "where"]) == "func",
+              let function = indexOfLastSignificantKeyword(at: body, excluding: ["throws", "where"]),
+              tokens[function] == .keyword("func"),
               !isStartOfClosure(at: body),
-              let arrow = self.index(of: .operator("->", .infix), before: body),
-              !tokens[arrow ..< body].contains(.identifier("some")),
-              let end = endOfScope(at: body),
-              let last = self.index(of: .nonSpaceOrLinebreak, before: end),
-              !tokens[last].isComment,
-              isSingleExpression(in: branch + 1 ..< branchEnd, allowing: .returnStatement),
-              isSingleExpression(in: fallback ..< end, allowing: .returnStatement),
-              isEnabled(at: fallback)
+              let arrow = lastIndex(of: .operator("->", .infix), in: function ..< body),
+              !tokens[arrow ..< body].contains(.identifier("some"))
         else { return nil }
-        return (branchEnd, fallback, last)
+
+        // Validate the entire function before joining any of its statements.
+        var chain = IfElseReturnChain()
+        var ifIndex = index
+        while true {
+            let branches = ifStatementBranches(at: ifIndex)
+            guard let branchEnd = branches.last?.endOfBranch,
+                  let following = self.index(of: .nonSpaceOrLinebreak, after: branchEnd),
+                  isEnabled(at: following),
+                  branches.allSatisfy({ branch in
+                      next(.nonSpaceOrCommentOrLinebreak, after: branch.startOfBranch) == .keyword("return") &&
+                          isSingleExpression(in: branch.startOfBranch + 1 ..< branch.endOfBranch, allowing: .returnStatement)
+                  })
+            else { return nil }
+
+            if conditionalBranchesAreExhaustive(conditionKeywordIndex: ifIndex, branches: branches) {
+                return tokens[following] == .endOfScope("}") ? chain : nil
+            }
+
+            let gap = branchEnd + 1 ..< following
+            if tokens[following] == .keyword("if") {
+                chain.elseIfGaps.append(gap)
+                ifIndex = following
+                continue
+            }
+
+            guard tokens[following] == .keyword("return"),
+                  let end = endOfScope(at: body),
+                  let last = self.index(of: .nonSpaceOrLinebreak, before: end),
+                  !tokens[last].isComment,
+                  isSingleExpression(in: following ..< end, allowing: .returnStatement)
+            else { return nil }
+            chain.fallback = (gap, last)
+            return chain
+        }
     }
 }

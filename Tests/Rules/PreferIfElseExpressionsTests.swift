@@ -47,6 +47,108 @@ final class PreferIfElseExpressionsTests: XCTestCase {
                        options: FormatOptions(swiftVersion: "5.9"))
     }
 
+    func testJoinConsecutiveReturns() {
+        let input = """
+        func title() -> String {
+            if let primary {
+                return primary
+            }
+            if let secondary {
+                return secondary
+            }
+            if let subtitle {
+                return subtitle
+            }
+            return "Untitled"
+        }
+        """
+        let output = """
+        func title() -> String {
+            if let primary {
+                return primary
+            } else if let secondary {
+                return secondary
+            } else if let subtitle {
+                return subtitle
+            } else {
+                return "Untitled"
+            }
+        }
+        """
+        let allRulesOutput = """
+        func title() -> String {
+            if let primary {
+                primary
+            } else if let secondary {
+                secondary
+            } else if let subtitle {
+                subtitle
+            } else {
+                "Untitled"
+            }
+        }
+        """
+        testFormatting(for: input, [output, allRulesOutput], rules: [.preferIfElseExpressions],
+                       options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testAvoidPartialChainWithExtraWorkOrComments() {
+        let input = """
+        func value() -> Int {
+            if first {
+                return 1
+            }
+            if second {
+                return 2
+            } else if third {
+                log()
+                return 3
+            }
+            return 4
+        }
+
+        func missingReturn() -> Int {
+            if first {
+                return 1
+            } else if second {
+                log()
+            }
+            return 2
+        }
+
+        func other() -> Int {
+            if first {
+                return 1
+            }
+            // Keep this condition separate.
+            if second {
+                return 2
+            }
+            return 3
+        }
+        """
+        testFormatting(for: input, rule: .preferIfElseExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testDoNotUsePreviousFunctionReturnType() {
+        let input = """
+        func value() -> Int {
+            1
+        }
+
+        func notify() {
+            if first {
+                return notifyFirst()
+            }
+            if second {
+                return notifySecond()
+            }
+            return notifyOthers()
+        }
+        """
+        testFormatting(for: input, rule: .preferIfElseExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
     func testOldSwift() {
         testFormatting(for: input, rule: .preferIfElseExpressions, options: FormatOptions(swiftVersion: "5.8"))
     }

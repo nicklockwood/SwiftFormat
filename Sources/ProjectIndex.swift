@@ -1555,17 +1555,20 @@ struct ProjectIndex {
         func names(in moduleIdentifier: String) -> DeclarationNames {
             let declarations = symbolDeclarationsByModule[moduleIdentifier] ?? []
             let declared = Set(declarations.map(\.name))
-            let eligible = Set(declarations.compactMap { declaration -> String? in
-                guard declaration.canBeRenamed,
-                      let declarationVisibility = Visibility(rawValue: declaration.visibility),
-                      visibility.includes(declarationVisibility)
-                else { return nil }
+            // References are matched by name, so one protected declaration protects every declaration with its name.
+            let protected = Set(declarations.compactMap { declaration -> String? in
+                if declaration.canBeRenamed,
+                   let declarationVisibility = Visibility(rawValue: declaration.visibility),
+                   visibility.includes(declarationVisibility)
+                {
+                    return nil
+                }
                 return declaration.name
             })
             return DeclarationNames(
                 declared: declared,
-                eligible: eligible,
-                protected: declared.subtracting(eligible)
+                eligible: declared.subtracting(protected),
+                protected: protected
             )
         }
 

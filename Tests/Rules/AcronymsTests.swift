@@ -317,4 +317,90 @@ final class AcronymsTests: XCTestCase {
         """
         try testProjectFormatting(for: input, input, declarations: declarations)
     }
+
+    func testProjectIndexCapitalizesQualifiedReferencesInFileWithLocalCollision() throws {
+        let declarations = """
+        struct Identifier {
+            let childId: Int
+        }
+        """
+        let input = """
+        func next(after id: Identifier) -> Identifier {
+            let childID = Identifier(childId: id.childId + 1)
+            print(childID, \\Identifier.childId)
+            return childID
+        }
+        """
+        let output = """
+        func next(after id: Identifier) -> Identifier {
+            let childID = Identifier(childID: id.childID + 1)
+            print(childID, \\Identifier.childID)
+            return childID
+        }
+        """
+        try testProjectFormatting(for: input, output, declarations: declarations)
+    }
+
+    func testProjectIndexPreservesUnqualifiedReferencesThatWouldCollideWithLocal() throws {
+        let declarations = """
+        struct Identifier {
+            let childId: Int
+        }
+        """
+        let input = """
+        func update(_ ids: [Int], _ id: Identifier) {
+            let childID = id.childId
+            ids.forEach { (childId: Int) in print(childId, childID) }
+        }
+        """
+        let output = """
+        func update(_ ids: [Int], _ id: Identifier) {
+            let childID = id.childID
+            ids.forEach { (childId: Int) in print(childId, childID) }
+        }
+        """
+        try testProjectFormatting(for: input, output, declarations: declarations)
+    }
+
+    func testProjectIndexPreservesNameDeclaredInFileWithLocalCollision() throws {
+        let declarations = """
+        struct Identifier {
+            let childId: Int
+        }
+        """
+        let input = """
+        private func load(childId: Int) {
+            let childID = childId + 1
+            load(childId: childID)
+        }
+        """
+        try testProjectFormatting(for: input, input, declarations: declarations)
+    }
+
+    func testProjectIndexPreservesReferencesToNameProtectedByAnotherDeclaration() throws {
+        // The declarations file keeps `childId`, since the enum case with the same name can't be renamed.
+        let declarations = """
+        struct Identifier {
+            let childId: Int
+        }
+
+        enum Kind {
+            case childId
+        }
+        """
+        let input = """
+        func value(of id: Identifier) -> Int {
+            id.childId
+        }
+        """
+        try testProjectFormatting(for: input, input, declarations: declarations)
+
+        let inputWithLocalCollision = """
+        func value(of id: Identifier) -> Int {
+            let childID = id.childId
+            return childID
+        }
+        """
+        try testProjectFormatting(for: inputWithLocalCollision, inputWithLocalCollision, declarations: declarations)
+    }
 }

@@ -71,7 +71,7 @@ extension Formatter {
             .space(" "), .startOfScope("{"), linebreak, .space(indent + options.indent),
         ] + returnTokens + [linebreak, .space(indent), .endOfScope("}"), .space(" "), .keyword("else"), .space(" ")])
         let returnStart = subjectEnd + 5
-        indentIfCaseBody(in: returnStart ... (returnStart + returnTokens.count - 1))
+        indentBranchBody(in: returnStart ... (returnStart + returnTokens.count - 1))
         replaceToken(at: guardIndex, with: .keyword("if"))
         convertIfCaseToSwitch(at: guardIndex)
     }

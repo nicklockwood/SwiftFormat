@@ -14,22 +14,19 @@ public extension FormatRule {
         help: "Remove unneeded `return` keyword.",
         orderAfter: [.nestedIf, .preferIfElseExpressions]
     ) { formatter in
-        // indices of returns that are safe to remove
-        var returnIndices = [Int]()
+        // Keep track of disabled returns when checking whole conditional expressions below.
+        var disabledReturns = [AutoUpdatingIndex]()
 
         // Also handle redundant void returns in void functions, which can always be removed.
         //  - The following code is the original implementation of the `redundantReturn` rule
         //    and is partially redundant with the below code so could be simplified in the future.
-        formatter.forEach(.keyword("return")) { i, _ in
-            guard let startIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: i) else {
+        formatter.forEachToken(onlyWhereEnabled: false) { i, token in
+            guard token == .keyword("return") else { return }
+            guard formatter.isEnabled else {
+                disabledReturns.append(i.autoUpdating(in: formatter))
                 return
             }
-            defer {
-                // Check return wasn't removed already
-                if formatter.token(at: i) == .keyword("return") {
-                    returnIndices.append(i)
-                }
-            }
+            guard let startIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: i) else { return }
             switch formatter.tokens[startIndex] {
             case .keyword("in"):
                 break
@@ -192,12 +189,12 @@ public extension FormatRule {
             guard let endOfScopeIndex = formatter.endOfScope(at: startOfScopeIndex),
                   let returnKeywordRangesToRemove = formatter.returnKeywordRangesToRemove(
                       in: formatter.startOfBody(atStartOfScope: startOfScopeIndex) + 1 ..< endOfScopeIndex,
-                      returnIndices: &returnIndices
+                      disabledReturns: disabledReturns
                   )
             else { return }
 
-            for returnKeywordRangeToRemove in returnKeywordRangesToRemove.sorted(by: { $0.startIndex > $1.startIndex }) {
-                formatter.removeTokens(in: returnKeywordRangeToRemove)
+            for range in returnKeywordRangesToRemove.sorted(by: { $0.startIndex > $1.startIndex }) {
+                formatter.removeTokens(in: range)
             }
         }
     } examples: {
@@ -287,21 +284,11 @@ extension Formatter {
     /// Whether the scope starting at the given index is the body of a function
     /// that returns `Void`, either implicitly or with an explicit return type.
     func isBodyOfVoidFunction(at startOfScopeIndex: Int) -> Bool {
-        guard let keywordIndex = indexOfLastSignificantKeyword(
-                  at: startOfScopeIndex, excluding: ["throws", "rethrows", "where"]
-              ),
-              tokens[keywordIndex] == .keyword("func"),
-              let function = parseFunctionDeclaration(keywordIndex: keywordIndex),
-              function.bodyRange?.lowerBound == startOfScopeIndex
-        else {
-            return false
-        }
-
-        return [nil, "Void", "Swift.Void", "()"].contains(function.returnType?.string)
+        functionDeclaration(atBody: startOfScopeIndex)?.returnsVoid == true
     }
 
     /// The ranges of the `return` keywords to remove from the given body, including from each branch
-    func returnKeywordRangesToRemove(in range: Range<Int>, returnIndices: inout [Int]) -> [Range<Int>]? {
+    func returnKeywordRangesToRemove(in range: Range<Int>, disabledReturns: [AutoUpdatingIndex]) -> [Range<Int>]? {
         var returnKeywordRangesToRemove = [Range<Int>]()
         guard let firstTokenInBody = index(of: .nonSpaceOrCommentOrLinebreak, in: range) else {
             return returnKeywordRangesToRemove
@@ -310,7 +297,11 @@ extension Formatter {
         // If this is an `#if` block, remove the return from each branch
         if let branches = conditionalCompilationBranches(at: firstTokenInBody) {
             for branch in branches.reversed() {
-                returnKeywordRangesToRemove.append(contentsOf: self.returnKeywordRangesToRemove(in: branch.startOfBranch + 1 ..< branch.endOfBranch, returnIndices: &returnIndices) ?? [])
+                let branchRange = branch.startOfBranch + 1 ..< branch.endOfBranch
+                guard let branchRanges = self.returnKeywordRangesToRemove(in: branchRange, disabledReturns: disabledReturns) else {
+                    return nil
+                }
+                returnKeywordRangesToRemove.append(contentsOf: branchRanges)
             }
         }
 
@@ -335,7 +326,9 @@ extension Formatter {
                 }
 
                 let branchRange = branch.startOfBranch + 1 ..< branch.endOfBranch
-                let branchRanges = self.returnKeywordRangesToRemove(in: branchRange, returnIndices: &returnIndices) ?? []
+                guard let branchRanges = self.returnKeywordRangesToRemove(in: branchRange, disabledReturns: disabledReturns) else {
+                    return nil
+                }
 
                 // A nested if / switch whose branches all throw has no value,
                 // so it can't be used as an expression
@@ -351,21 +344,13 @@ extension Formatter {
         }
 
         // Otherwise this is a simple case with a single return at the start of the body
-        else if tokens[firstTokenInBody] == .keyword("return"),
-                returnIndices.contains(firstTokenInBody),
-                let nextIndex = index(of: .nonSpaceOrLinebreak, after: firstTokenInBody),
-                index(of: .nonSpaceOrCommentOrLinebreak, in: firstTokenInBody + 1 ..< range.upperBound) != nil
-        {
-            let returnIndex = firstTokenInBody
-            let returnKeywordRange = returnIndex ..< nextIndex
-            for (i, index) in returnIndices.enumerated().reversed() {
-                if returnKeywordRange.contains(index) {
-                    returnIndices.remove(at: i)
-                } else if index > returnIndex {
-                    returnIndices[i] -= returnKeywordRange.count
-                }
-            }
-            returnKeywordRangesToRemove.append(returnKeywordRange)
+        else if tokens[firstTokenInBody] == .keyword("return") {
+            // A disabled return in any branch prevents the entire conditional from being an expression.
+            guard !disabledReturns.contains(where: { $0.index == firstTokenInBody }),
+                  let nextIndex = index(of: .nonSpaceOrLinebreak, after: firstTokenInBody),
+                  index(of: .nonSpaceOrCommentOrLinebreak, in: firstTokenInBody + 1 ..< range.upperBound) != nil
+            else { return nil }
+            returnKeywordRangesToRemove.append(firstTokenInBody ..< nextIndex)
         }
 
         return returnKeywordRangesToRemove

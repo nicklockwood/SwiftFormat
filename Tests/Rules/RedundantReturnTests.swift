@@ -1077,6 +1077,39 @@ final class RedundantReturnTests: XCTestCase {
         testFormatting(for: input, rule: .redundantReturn, options: options)
     }
 
+    func testDisabledReturnInNestedConditionalPreservesOtherBranches() {
+        let conditional = """
+        func value(_ flag: Bool) -> Int {
+            if flag {
+                #if DEBUG
+                    // swiftformat:disable:next redundantReturn
+                    return 1
+                #else
+                    return 2
+                #endif
+            } else {
+                return 3
+            }
+        }
+        """
+        let input = """
+        func first() -> Int {
+            return 0
+        }
+
+        \(conditional)
+        """
+        let output = """
+        func first() -> Int {
+            0
+        }
+
+        \(conditional)
+        """
+        testFormatting(for: input, [output], rules: [.redundantReturn, .conditionalAssignment],
+                       options: FormatOptions(swiftVersion: "5.9"))
+    }
+
     func testRedundantIfStatementReturnSwift5_8() {
         let input = """
         func foo(condition: Bool) -> String {

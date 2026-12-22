@@ -1144,6 +1144,24 @@ struct ProjectIndex {
         }
     }
 
+    /// Explicit returns suppress both declared and inherited result builders.
+    func hasResultBuilder(for function: Formatter.FunctionDeclaration, in formatter: Formatter, visibleFrom fileURL: URL) -> Bool {
+        let start = formatter.startOfModifiers(at: function.keywordIndex, includingAttributes: true)
+        let attributes = formatter.startOfConditionalAttributeBlocks(before: start) ..< function.keywordIndex
+        for token in formatter.tokens[attributes] {
+            if token.string.hasSuffix("Builder") {
+                return true
+            }
+            if token.isAttribute, let modules = files[fileURL.standardizedFileURL.path]?.moduleIdentifiers,
+               modules.contains(where: { isResultBuilderAttribute(token.string, relativeTo: "", in: $0) })
+            {
+                return true
+            }
+        }
+        guard let body = function.bodyRange?.lowerBound else { return false }
+        return hasInheritedResultBuilder(at: body, in: formatter, visibleFrom: fileURL)
+    }
+
     /// Whether a matching protocol requirement can supply a result builder to this body.
     /// Parameter types aren't used to disambiguate overloads: preserving a possible builder is safer.
     func hasInheritedResultBuilder(at scope: Int, in formatter: Formatter, visibleFrom fileURL: URL) -> Bool {
@@ -1180,13 +1198,7 @@ struct ProjectIndex {
                    proto.attributedRequirements.contains(where: { requirement in
                        requirement.kind == declaration.keyword && requirement.name == memberName &&
                            requirement.isStatic == isStatic && requirement.argumentLabels == labels &&
-                           requirement.attributes.contains(where: { attribute in
-                               let builderName = String(attribute.dropFirst())
-                               let builderKey = declarationTypeKey(named: builderName, relativeTo: name, in: module)
-                               return builderName.hasSuffix("Builder") ||
-                                   typesByModule[builderKey]?
-                                   .contains(where: \.isResultBuilder) == true
-                           })
+                           requirement.attributes.contains { isResultBuilderAttribute($0, relativeTo: name, in: module) }
                    })
                 {
                     return true
@@ -1197,6 +1209,12 @@ struct ProjectIndex {
             }
             return false
         }
+    }
+
+    private func isResultBuilderAttribute(_ attribute: String, relativeTo owner: String, in module: String) -> Bool {
+        let name = String(attribute.dropFirst())
+        let key = declarationTypeKey(named: name, relativeTo: owner, in: module)
+        return name.hasSuffix("Builder") || typesByModule[key]?.contains(where: \.isResultBuilder) == true
     }
 
     /// Resolve a name in its enclosing namespace before considering a top-level declaration.
@@ -1631,8 +1649,15 @@ private extension SourceFileIndex.FunctionDeclaration {
 }
 
 extension Formatter {
-    /// Cached because `propertyTypes` and `implicitMemberExpressions` both need it,
-    /// and building it re-tokenizes the whole file.
+    /// The project index, or an index of the current file if there is none.
+    func projectIndexOrCurrentFile() -> ProjectIndex {
+        let path = (currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")).standardizedFileURL.path
+        return projectIndex(requiring: [.declarations]).flatMap {
+            $0.files[path]?.moduleIdentifiers.isEmpty == false ? $0 : nil
+        } ?? currentFileProjectIndex(path: path)
+    }
+
+    /// Cached because building it re-tokenizes the whole file.
     func currentFileProjectIndex(path: String) -> ProjectIndex {
         if let cached = derivedCaches.currentFileProjectIndex,
            cached.mutationCount == mutationCount, cached.path == path

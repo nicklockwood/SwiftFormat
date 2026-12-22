@@ -153,6 +153,101 @@ final class PreferIfElseExpressionsTests: XCTestCase {
         testFormatting(for: input, rule: .preferIfElseExpressions, options: FormatOptions(swiftVersion: "5.8"))
     }
 
+    func testPreserveResultBuilderReturns() {
+        let input = """
+        @IntBuilder
+        func value(_ flag: Bool) -> Int {
+            if flag {
+                return 1
+            }
+            return 2
+        }
+
+        protocol Number {
+            @IntBuilder func value(_ flag: Bool) -> Int
+        }
+
+        struct Example: Number {
+            func value(_ flag: Bool) -> Int {
+                if flag {
+                    return 1
+                }
+                return 2
+            }
+        }
+        """
+        testFormatting(for: input, rules: [.preferIfElseExpressions, .redundantReturn, .conditionalAssignment],
+                       options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testPreserveVoidFunctionAfterValueReturningFunction() {
+        let input = """
+        func previous() -> Int {
+            0
+        }
+
+        func action(_ flag: Bool) {
+            if flag {
+                return print(1)
+            }
+            return print(2)
+        }
+        """
+        testFormatting(for: input, rule: .preferIfElseExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testIndentMultilineFallback() {
+        let input = """
+        func values(_ flag: Bool) -> [Int] {
+            if flag {
+                return []
+            }
+            return [
+                1,
+                2,
+            ]
+        }
+        """
+        let output = """
+        func values(_ flag: Bool) -> [Int] {
+            if flag {
+                return []
+            } else {
+                return [
+                    1,
+                    2,
+                ]
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .preferIfElseExpressions,
+                       options: FormatOptions(swiftVersion: "5.9"), exclude: [.redundantReturn])
+    }
+
+    func testDisabledReturnKeepsBothReturns() {
+        let input = """
+        func value(_ flag: Bool) -> Int {
+            if flag {
+                // swiftformat:disable:next redundantReturn
+                return 1
+            }
+            return 2
+        }
+        """
+        let output = """
+        func value(_ flag: Bool) -> Int {
+            if flag {
+                // swiftformat:disable:next redundantReturn
+                return 1
+            } else {
+                return 2
+            }
+        }
+        """
+        testFormatting(for: input, [output], rules: [.preferIfElseExpressions, .redundantReturn, .conditionalAssignment],
+                       options: FormatOptions(swiftVersion: "5.9"))
+    }
+
     func testPreserveEarlyExits() {
         let input = """
         func value() -> Int {

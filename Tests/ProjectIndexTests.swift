@@ -328,13 +328,23 @@ final class ProjectIndexTests: XCTestCase {
 
     func testProtocolBuilderProtectsFormattingRules() throws {
         let declarations = """
+        @resultBuilder enum Custom {}
         protocol Parent {
             @CustomBuilder func render()
+            @Custom func value(_ flag: Bool) -> Int
         }
         protocol Child: Parent {}
         """
         let input = """
+        @Custom func number(_ flag: Bool) -> Int {
+            if flag { return 1 }
+            return 2
+        }
         struct Example: Child {
+            func value(_ flag: Bool) -> Int {
+                if flag { return 1 }
+                return 2
+            }
             func render() {
                 let _ = work()
                 if first {
@@ -351,7 +361,8 @@ final class ProjectIndexTests: XCTestCase {
             "/Project/Declarations.swift": makeSourceFileIndex(from: declarations, moduleIdentifiers: ["App"]),
         ])
         let result = try applyRules(
-            [.redundantLet, .nestedIf], to: tokenize(input), with: .default, trackChanges: false, range: nil,
+            [.redundantLet, .nestedIf, .preferIfElseExpressions], to: tokenize(input),
+            with: FormatOptions(swiftVersion: "5.9"), trackChanges: false, range: nil,
             context: FormattingContext(currentFileURL: fileURL, projectIndex: project)
         )
         XCTAssertEqual(sourceCode(for: result.tokens), input)

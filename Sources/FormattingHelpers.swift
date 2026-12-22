@@ -4727,7 +4727,7 @@ extension Formatter {
             }
 
             if options.indentCase, let firstContent, let lastContent {
-                indentIfCaseBody(in: firstContent ... lastContent)
+                indentBranchBody(in: firstContent ... lastContent)
             }
 
             replaceTokens(in: body.startOfBranch ..< (firstContent ?? body.endOfBranch), with:
@@ -4768,7 +4768,7 @@ extension Formatter {
 
         let body = ifStatementBranches(at: ifIndex).last!
         let bodyRange = (body.startOfBranch ... body.endOfBranch).autoUpdating(in: self)
-        indentIfCaseBody(in: body.startOfBranch ... returnEnd.index)
+        indentBranchBody(in: body.startOfBranch ... returnEnd.index)
         return IfCaseBranch(keywordIndex: lastBranch.body.endOfBranch + 2,
                             body: (bodyRange.lowerBound, bodyRange.upperBound))
     }
@@ -4786,7 +4786,8 @@ extension Formatter {
         return nextIndex == scopeEnd
     }
 
-    func indentIfCaseBody(in range: ClosedRange<Int>) {
+    /// Indent each subsequent line of a branch moved into a new scope.
+    func indentBranchBody(in range: ClosedRange<Int>) {
         var endIndex = range.upperBound
         while let linebreakIndex = tokens[range.lowerBound ..< endIndex].lastIndex(where: \.isLinebreak) {
             if let token = token(at: linebreakIndex + 1), !token.isLinebreak {

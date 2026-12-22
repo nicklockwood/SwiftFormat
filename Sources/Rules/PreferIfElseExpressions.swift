@@ -17,8 +17,12 @@ public extension FormatRule {
     ) { formatter in
         guard formatter.options.swiftVersion >= "5.9" else { return }
 
+        lazy var project = formatter.projectIndexOrCurrentFile()
+        let fileURL = formatter.currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")
         formatter.forEach(.keyword("if")) { index, _ in
-            guard let chain = formatter.ifElseReturnChain(at: index) else { return }
+            guard let chain = formatter.ifElseReturnChain(at: index),
+                  !project.hasResultBuilder(for: chain.function, in: formatter, visibleFrom: fileURL)
+            else { return }
 
             // Apply the edits from the end so earlier ranges stay valid.
             let separator: [Token] = [.space(" "), .keyword("else"), .space(" ")]
@@ -26,6 +30,7 @@ public extension FormatRule {
                 let indent = formatter.currentIndentForLine(at: index)
                 let newline = formatter.linebreakToken(for: fallback.gap.upperBound)
                 formatter.insert([newline, .space(indent), .endOfScope("}")], at: fallback.last + 1)
+                formatter.indentBranchBody(in: fallback.gap.upperBound ... fallback.last)
                 formatter.replaceTokens(in: fallback.gap, with: separator + [
                     .startOfScope("{"), newline, .space(indent + formatter.options.indent),
                 ])
@@ -56,6 +61,7 @@ public extension FormatRule {
 
 extension Formatter {
     struct IfElseReturnChain {
+        let function: FunctionDeclaration
         var elseIfGaps = [Range<Int>]()
         var fallback: (gap: Range<Int>, last: Int)?
     }
@@ -63,15 +69,13 @@ extension Formatter {
     func ifElseReturnChain(at index: Int) -> IfElseReturnChain? {
         guard let body = self.index(of: .nonSpaceOrCommentOrLinebreak, before: index),
               tokens[body] == .startOfScope("{"),
-              let function = indexOfLastSignificantKeyword(at: body, excluding: ["throws", "where"]),
-              tokens[function] == .keyword("func"),
-              !isStartOfClosure(at: body),
-              let arrow = lastIndex(of: .operator("->", .infix), in: function ..< body),
-              !tokens[arrow ..< body].contains(.identifier("some"))
+              let function = functionDeclaration(atBody: body),
+              let returnType = function.returnType, !function.returnsVoid,
+              !returnType.tokens.contains(.identifier("some"))
         else { return nil }
 
         // Validate the entire function before joining any of its statements.
-        var chain = IfElseReturnChain()
+        var chain = IfElseReturnChain(function: function)
         var ifIndex = index
         while true {
             let branches = ifStatementBranches(at: ifIndex)
@@ -96,7 +100,7 @@ extension Formatter {
             }
 
             guard tokens[following] == .keyword("return"),
-                  let end = endOfScope(at: body),
+                  let end = function.bodyRange?.upperBound,
                   let last = self.index(of: .nonSpaceOrLinebreak, before: end),
                   !tokens[last].isComment,
                   isSingleExpression(in: following ..< end, allowing: .returnStatement)

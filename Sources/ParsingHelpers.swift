@@ -4391,6 +4391,10 @@ extension Formatter {
         /// A protocol method requirement, or a function with a `@_silgen` attribute, doesn't have a body.
         let bodyRange: ClosedRange<Int>?
 
+        var returnsVoid: Bool {
+            [nil, "Void", "Swift.Void", "()"].contains(returnType?.string)
+        }
+
         /// The full range of this declaration
         var range: ClosedRange<Int> {
             let endIndex = bodyRange?.upperBound
@@ -4423,6 +4427,16 @@ extension Formatter {
 
         /// Any attributes present before the argument, like `@ViewBuilder content: Content`
         var attributes: [String]
+    }
+
+    /// The function whose body starts at the given opening brace.
+    func functionDeclaration(atBody body: Int) -> FunctionDeclaration? {
+        guard let keyword = indexOfLastSignificantKeyword(at: body, excluding: ["throws", "rethrows", "where"]),
+              tokens[keyword] == .keyword("func"),
+              let function = parseFunctionDeclaration(keywordIndex: keyword),
+              function.bodyRange?.lowerBound == body
+        else { return nil }
+        return function
     }
 
     /// Parses the function or function-like declaration (`func`, `subscript`, `init`) at the given keyword index

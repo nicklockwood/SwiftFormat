@@ -34,7 +34,7 @@ public extension FormatRule {
                 } else if formatter.next(.nonSpaceOrComment, after: i)?.isLinebreak == true {
                     // Safe to remove
                     formatter.removeToken(at: i)
-                } else if formatter.options.semicolons == .never,
+                } else if !formatter.inlineSemicolonIsAllowed(at: i),
                           !formatter.isInStringLiteralWithWrappingDisabled(at: i)
                 {
                     // Replace with a linebreak
@@ -90,5 +90,27 @@ public extension FormatRule {
           goto(fail)
         ```
         """
+    }
+}
+
+extension Formatter {
+    /// Whether the `semicolons` option allows a semicolon between two statements on the same line
+    func inlineSemicolonIsAllowed(at index: Int) -> Bool {
+        switch options.semicolons {
+        case .inlineOnly:
+            return true
+        case .never:
+            return false
+        case .inlineBlocksOnly:
+            // Look through any switch case to find the braces containing the statements
+            var scopeIndex = startOfScope(at: index)
+            while let colonIndex = scopeIndex, tokens[colonIndex] == .startOfScope(":") {
+                scopeIndex = self.index(before: colonIndex, where: \.isSwitchCaseOrDefault).flatMap(startOfScope(at:))
+            }
+            guard let scopeIndex, tokens[scopeIndex] == .startOfScope("{"),
+                  let endIndex = endOfScope(at: scopeIndex)
+            else { return false }
+            return onSameLine(scopeIndex, endIndex)
+        }
     }
 }

@@ -143,6 +143,79 @@ final class SemicolonsTests: XCTestCase {
         testFormatting(for: input, output, rule: .semicolons, options: options)
     }
 
+    func testPreserveSemicolonInSingleLineBlock() {
+        let input = """
+        array.map { a; b }
+
+        array.map { value in a(value); b }
+
+        if check { a; b }
+
+        let string = "\\(foo { a; b })"
+        """
+        let options = FormatOptions(semicolons: .inlineBlocksOnly)
+        testFormatting(for: input, rule: .semicolons, options: options,
+                       exclude: [.wrapConditionalBodies])
+    }
+
+    func testReplaceSemicolonOutsideSingleLineBlock() {
+        let input = """
+        a;
+
+        a; b
+
+        array.map { a; }
+
+        array.map { a; b
+        }
+
+        if check {
+            a; b
+        }
+        """
+        let output = """
+        a
+
+        a
+        b
+
+        array.map { a }
+
+        array.map {
+            a
+            b
+        }
+
+        if check {
+            a
+            b
+        }
+        """
+        let options = FormatOptions(semicolons: .inlineBlocksOnly)
+        testFormatting(for: input, output, rule: .semicolons, options: options)
+    }
+
+    func testReplaceSemicolonInSwitchCaseUnlessSwitchIsSingleLine() {
+        let input = """
+        switch foo { case .bar: a; b default: c; d }
+
+        switch foo {
+        case .bar: a; b
+        }
+        """
+        let output = """
+        switch foo { case .bar: a; b default: c; d }
+
+        switch foo {
+        case .bar:
+            a
+            b
+        }
+        """
+        let options = FormatOptions(semicolons: .inlineBlocksOnly)
+        testFormatting(for: input, output, rule: .semicolons, options: options)
+    }
+
     func testSemicolonNotReplacedAfterReturn() {
         let input = """
         return;

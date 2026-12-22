@@ -66,6 +66,7 @@ extension Options {
             newOptions.formatOptions?.fileInfo = fileInfo
         }
         newOptions.configURLs = configURLs
+        newOptions.swiftVersionIsInferred = swiftVersionIsInferred && args["swift-version"] == nil
         self = newOptions
     }
 

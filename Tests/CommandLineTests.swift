@@ -4162,6 +4162,234 @@ final class CommandLineTests: XCTestCase {
         }
     }
 
+    func testSwiftVersionReadFromPackageManifest() throws {
+        var errors = [String]()
+        var logMessages = [String]()
+        CLI.print = { message, type in
+            if type == .error {
+                errors.append(message)
+            }
+            logMessages.append(message)
+        }
+
+        let input = """
+        func foo(
+            foo: Foo,
+            bar: Bar
+        ) {}
+        """
+
+        try withTmpDirectory([
+            "A/Package.swift": "// swift-tools-version:6.1\n",
+            "A/Sources/Foo.swift": input,
+            "B/Package.swift": "// swift-tools-version: 6.0\nimport PackageDescription\n",
+            "B/Sources/Foo.swift": input,
+        ]) { directory in
+            _ = processArguments([
+                "", directory.path, "--rules", "trailingCommas", "--project-index", "disabled",
+            ], in: "")
+
+            // Trailing commas in parameter lists require Swift 6.1
+            XCTAssertEqual(try String(contentsOf: directory.appendingPathComponent("A/Sources/Foo.swift"), encoding: .utf8), """
+            func foo(
+                foo: Foo,
+                bar: Bar,
+            ) {}
+            """)
+            XCTAssertEqual(try String(contentsOf: directory.appendingPathComponent("B/Sources/Foo.swift"), encoding: .utf8), input)
+
+            for (path, version) in [("A/Package.swift", "6.1"), ("B/Package.swift", "6.0")] {
+                let manifest = directory.appendingPathComponent(path).path
+                let message = "Reading swift-tools-version from \(manifest) (version \(version))"
+                XCTAssert(logMessages.contains(message), "\(logMessages)")
+            }
+        }
+
+        XCTAssertEqual(errors, [])
+    }
+
+    func testSwiftVersionFromPackageManifestUsesLowestVersionSpecificManifest() throws {
+        var errors = [String]()
+        var logMessages = [String]()
+        CLI.print = { message, type in
+            if type == .error {
+                errors.append(message)
+            }
+            logMessages.append(message)
+        }
+
+        let input = """
+        func foo(
+            foo: Foo,
+            bar: Bar
+        ) {}
+        """
+        let output = """
+        func foo(
+            foo: Foo,
+            bar: Bar,
+        ) {}
+        """
+
+        try withTmpDirectory([
+            "Package.swift": "// swift-tools-version:6.1\n",
+            "Package@swift-6.2.swift": "// swift-tools-version:6.2\n",
+            "Sources/Foo.swift": input,
+        ]) { directory in
+            let file = directory.appendingPathComponent("Sources/Foo.swift")
+            _ = processArguments(["", file.path, "--rules", "trailingCommas", "--project-index", "disabled"], in: "")
+            XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), output)
+        }
+
+        // A manifest for an older compiler lowers the version
+        try withTmpDirectory([
+            "Package.swift": "// swift-tools-version:6.1\n",
+            "Package@swift-6.0.swift": "// swift-tools-version:6.0\n",
+            "Sources/Foo.swift": input,
+        ]) { directory in
+            let file = directory.appendingPathComponent("Sources/Foo.swift")
+            _ = processArguments(["", file.path, "--rules", "trailingCommas", "--project-index", "disabled"], in: "")
+            XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), input)
+
+            let manifest = directory.appendingPathComponent("Package@swift-6.0.swift").path
+            XCTAssert(logMessages.contains("Reading swift-tools-version from \(manifest) (version 6.0)"), "\(logMessages)")
+        }
+
+        XCTAssertEqual(errors, [])
+    }
+
+    func testSwiftVersionFromPackageManifestDoesNotOverrideSpecifiedVersion() throws {
+        var errors = [String]()
+        CLI.print = { message, type in
+            if type == .error {
+                errors.append(message)
+            }
+        }
+
+        let input = """
+        func foo(
+            foo: Foo,
+            bar: Bar
+        ) {}
+        """
+
+        try withTmpDirectory([
+            "A/.swift-version": "6.0",
+            "A/Package.swift": "// swift-tools-version:6.1\n",
+            "A/Foo.swift": input,
+            "B/.swiftformat": "--swift-version 6.0",
+            "B/Package.swift": "// swift-tools-version:6.1\n",
+            "B/Foo.swift": input,
+            "C/.swiftformat": "--swift-version 6.0",
+            "C/Packages/Foo/Package.swift": "// swift-tools-version:6.1\n",
+            "C/Packages/Foo/Foo.swift": input,
+            "D/Package.swift": "// swift-tools-version:6.1\n",
+            "D/Sub/.swiftformat": "--swift-version 6.0",
+            "D/Sub/Pkg/Package.swift": "// swift-tools-version:6.1\n",
+            "D/Sub/Pkg/Foo.swift": input,
+        ]) { directory in
+            _ = processArguments([
+                "", directory.path, "--rules", "trailingCommas", "--project-index", "disabled",
+            ], in: "")
+
+            for path in ["A/Foo.swift", "B/Foo.swift", "C/Packages/Foo/Foo.swift", "D/Sub/Pkg/Foo.swift"] {
+                XCTAssertEqual(try String(contentsOf: directory.appendingPathComponent(path), encoding: .utf8), input, path)
+            }
+        }
+
+        XCTAssertEqual(errors, [])
+    }
+
+    func testPackageManifestNotReadWhenSwiftVersionSpecifiedOnCommandLine() throws {
+        var errors = [String]()
+        var logMessages = [String]()
+        CLI.print = { message, type in
+            if type == .error {
+                errors.append(message)
+            }
+            logMessages.append(message)
+        }
+
+        try withTmpDirectory([
+            "Package.swift": "// swift-tools-version:6.1\n",
+            "Sources/Foo.swift": "let foo = 5\n",
+        ]) { directory in
+            _ = processArguments([
+                "", directory.path, "--swift-version", "6.0", "--project-index", "disabled",
+            ], in: "")
+
+            XCTAssertFalse(logMessages.contains { $0.contains("swift-tools-version") }, "\(logMessages)")
+        }
+
+        XCTAssertEqual(errors, [])
+    }
+
+    func testPackageManifestNotReadFromExcludedDirectory() throws {
+        var logMessages = [String]()
+        CLI.print = { message, _ in
+            logMessages.append(message)
+        }
+
+        try withTmpDirectory([
+            "main.swift": "let x = 1\n",
+            "Vendor/.swiftformat": "--exclude .\n",
+            "Vendor/Package.swift": "// swift-tools-version:6.1\n",
+        ]) { directory in
+            _ = processArguments(["", directory.path, "--project-index", "disabled"], in: "")
+
+            XCTAssertFalse(logMessages.contains { $0.contains("swift-tools-version") }, "\(logMessages)")
+        }
+    }
+
+    func testNestedPackageUsesItsOwnManifestVersion() throws {
+        var errors = [String]()
+        CLI.print = { message, type in
+            if type == .error {
+                errors.append(message)
+            }
+        }
+
+        let input = """
+        func foo(
+            foo: Foo,
+            bar: Bar
+        ) {}
+        """
+
+        try withTmpDirectory([
+            "Package.swift": "// swift-tools-version:6.1\n",
+            "Sources/Foo.swift": input,
+            "Examples/Package.swift": "// swift-tools-version:6.0\n",
+            "Examples/Foo.swift": input,
+        ]) { directory in
+            _ = processArguments([
+                "", directory.path, "--rules", "trailingCommas", "--project-index", "disabled",
+            ], in: "")
+
+            XCTAssertEqual(try String(contentsOf: directory.appendingPathComponent("Sources/Foo.swift"), encoding: .utf8), """
+            func foo(
+                foo: Foo,
+                bar: Bar,
+            ) {}
+            """)
+            XCTAssertEqual(try String(contentsOf: directory.appendingPathComponent("Examples/Foo.swift"), encoding: .utf8), input)
+        }
+
+        XCTAssertEqual(errors, [])
+    }
+
+    func testParseSwiftToolsVersion() {
+        XCTAssertEqual(parseSwiftToolsVersion("// swift-tools-version:5.9\n"), "5.9")
+        XCTAssertEqual(parseSwiftToolsVersion("// swift-tools-version: 6.0\nimport PackageDescription"), "6.0")
+        XCTAssertEqual(parseSwiftToolsVersion("//swift-tools-version:5.7.1"), "5.7.1")
+        XCTAssertEqual(parseSwiftToolsVersion("\n// swift-tools-version:5.10\n"), "5.10")
+        XCTAssertNil(parseSwiftToolsVersion("import PackageDescription\n"))
+        XCTAssertNil(parseSwiftToolsVersion("// swift-tools-version 5.9\n"))
+        XCTAssertNil(parseSwiftToolsVersion("// swift-tools-version:\n"))
+        XCTAssertNil(parseSwiftToolsVersion("/* swift-tools-version:5.9 */\n"))
+        XCTAssertNil(parseSwiftToolsVersion("// Package manifest\n"))
+    }
+
     func testBuildDirectoriesExcludedByDefault() throws {
         try withTmpDirectory([
             "Sources/Foo.swift": "let foo = 5;\n",

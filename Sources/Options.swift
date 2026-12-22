@@ -1634,6 +1634,8 @@ public struct Options {
     public var lint: Bool
     /// Arguments from `--filter`ed config file sections, in the order they should be applied
     public var filterOptions: [(filters: [ConfigFilter], options: [String: String])]
+    /// Whether the Swift version came from a package manifest rather than being specified
+    var swiftVersionIsInferred = false
 
     public static let `default` = Options(
         fileOptions: .default,

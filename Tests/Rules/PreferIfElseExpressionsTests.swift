@@ -130,6 +130,40 @@ final class PreferIfElseExpressionsTests: XCTestCase {
         testFormatting(for: input, rule: .preferIfElseExpressions, options: FormatOptions(swiftVersion: "5.9"))
     }
 
+    func testDisableInsideFirstBranchPreservesWholeChain() {
+        let input = """
+        func value(_ first: Bool, _ second: Bool) -> Int {
+            if first {
+                // swiftformat:disable preferIfElseExpressions
+                return 1
+            }
+            if second {
+                return 2
+            }
+            return 3
+        }
+
+        // swiftformat:enable preferIfElseExpressions
+        """
+        testFormatting(for: input, rule: .preferIfElseExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
+    func testDisabledLineInLaterBranchPreservesWholeChain() {
+        let input = """
+        func value(_ first: Bool, _ second: Bool) -> Int {
+            if first {
+                return 1
+            }
+            if second {
+                // swiftformat:disable:next preferIfElseExpressions
+                return 2
+            }
+            return 3
+        }
+        """
+        testFormatting(for: input, rule: .preferIfElseExpressions, options: FormatOptions(swiftVersion: "5.9"))
+    }
+
     func testDoNotUsePreviousFunctionReturnType() {
         let input = """
         func value() -> Int {
@@ -222,6 +256,9 @@ final class PreferIfElseExpressionsTests: XCTestCase {
         """
         testFormatting(for: input, output, rule: .preferIfElseExpressions,
                        options: FormatOptions(swiftVersion: "5.9"), exclude: [.redundantReturn])
+        // Selecting only the start of the fallback must not reindent the rest of it.
+        XCTAssertEqual(try format(input, rules: [.preferIfElseExpressions],
+                                  options: FormatOptions(swiftVersion: "5.9"), lineRange: 2 ... 5).output, input)
     }
 
     func testDisabledReturnKeepsBothReturns() {

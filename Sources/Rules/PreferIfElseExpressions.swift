@@ -71,7 +71,11 @@ extension Formatter {
               tokens[body] == .startOfScope("{"),
               let function = functionDeclaration(atBody: body),
               let returnType = function.returnType, !function.returnsVoid,
-              !returnType.tokens.contains(.identifier("some"))
+              !returnType.tokens.contains(.identifier("some")),
+              let end = function.bodyRange?.upperBound,
+              let last = self.index(of: .nonSpaceOrLinebreak, before: end),
+              !tokens[last].isComment,
+              isEnabled(in: index ... last)
         else { return nil }
 
         // Validate the entire function before joining any of its statements.
@@ -81,7 +85,6 @@ extension Formatter {
             let branches = ifStatementBranches(at: ifIndex)
             guard let branchEnd = branches.last?.endOfBranch,
                   let following = self.index(of: .nonSpaceOrLinebreak, after: branchEnd),
-                  isEnabled(at: following),
                   branches.allSatisfy({ branch in
                       next(.nonSpaceOrCommentOrLinebreak, after: branch.startOfBranch) == .keyword("return") &&
                           isSingleExpression(in: branch.startOfBranch + 1 ..< branch.endOfBranch, allowing: .returnStatement)
@@ -89,7 +92,7 @@ extension Formatter {
             else { return nil }
 
             if conditionalBranchesAreExhaustive(conditionKeywordIndex: ifIndex, branches: branches) {
-                return tokens[following] == .endOfScope("}") ? chain : nil
+                return following == end && !chain.elseIfGaps.isEmpty ? chain : nil
             }
 
             let gap = branchEnd + 1 ..< following
@@ -100,9 +103,6 @@ extension Formatter {
             }
 
             guard tokens[following] == .keyword("return"),
-                  let end = function.bodyRange?.upperBound,
-                  let last = self.index(of: .nonSpaceOrLinebreak, before: end),
-                  !tokens[last].isComment,
                   isSingleExpression(in: following ..< end, allowing: .returnStatement)
             else { return nil }
             chain.fallback = (gap, last)

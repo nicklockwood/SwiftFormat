@@ -232,9 +232,9 @@ extension Formatter {
                 return token(at: index - 1)?.isOperator(".") != true
                     && token(at: index - 1)?.isOperator("::") != true
             case "unsafe":
-                // The space is meaningful in Swift 6.2+ and harmless before, so keep it in unsafe expressions
-                return options.swiftVersion >= "6.2" || options.swiftVersion == .undefined
-                    || isUnsafeExpression(at: index)
+                // `unsafe (x)` is an unsafe expression, `unsafe(x)` calls something named `unsafe`,
+                // so keep the space if it is there but never add one
+                return isUnsafeExpression(at: index)
             default:
                 return name.isKeywordInTypeContext
                     && token(at: index - 1)?.isOperator(".") != true

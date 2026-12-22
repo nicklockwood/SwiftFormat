@@ -218,14 +218,26 @@ final class SpaceAroundBracketsTests: XCTestCase {
                        options: FormatOptions(swiftVersion: "5.4.9"))
     }
 
-    func testAddSpaceBetweenParenAndUnsafe() {
+    func testNoAddSpaceBetweenBracketAndUnsafe() {
         let input = """
         unsafe[kinfo_proc](repeating: kinfo_proc(), count: length / MemoryLayout<kinfo_proc>.stride)
         """
-        let output = """
-        unsafe [kinfo_proc](repeating: kinfo_proc(), count: length / MemoryLayout<kinfo_proc>.stride)
+        testFormatting(for: input, rule: .spaceAroundBrackets)
+    }
+
+    func testNoAddSpaceBetweenBracketAndUnsafeNamedProperty() {
+        let input = """
+        struct S {
+            let unsafe = [7, 8]
+
+            func first() -> Int {
+                unsafe[0]
+            }
+        }
         """
-        testFormatting(for: input, output, rule: .spaceAroundBrackets)
+        testFormatting(for: input, rule: .spaceAroundBrackets)
+        testFormatting(for: input, rule: .spaceAroundBrackets,
+                       options: FormatOptions(swiftVersion: "6.2"))
     }
 
     func testNoAddSpaceBetweenParenAndAwaitForSwiftLessThan6_2() {
@@ -254,6 +266,15 @@ final class SpaceAroundBracketsTests: XCTestCase {
         """
         testFormatting(for: input, output, rule: .spaceAroundBrackets,
                        options: FormatOptions(swiftVersion: "5.7"))
+    }
+
+    func testNoAddSpaceBetweenBracketAndUnsafeMember() {
+        let input = """
+        foo.unsafe[0]
+        foo?.unsafe[0]
+        """
+        testFormatting(for: input, rule: .spaceAroundBrackets,
+                       options: FormatOptions(swiftVersion: "6.2"))
     }
 
     func testSpacePreservedBetweenGlobalActorAndCaptureList() {

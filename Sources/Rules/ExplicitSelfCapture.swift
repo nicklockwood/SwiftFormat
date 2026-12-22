@@ -21,6 +21,8 @@ public extension FormatRule {
             token == .identifier("`self`") || (token == .identifier("self") && formatter.isMutableSelfBinding(at: index))
         }
 
+        let noncopyableTypes = formatter.noncopyableTypes()
+
         formatter.forEach(.startOfScope("{")) { start, _ in
             guard formatter.isStartOfClosure(at: start),
                   formatter.indexOfAccessor(forBodyAt: start) == nil,
@@ -37,7 +39,11 @@ public extension FormatRule {
             let bodyStart = (arguments?.inKeywordIndex ?? start) + 1
             guard bodyStart < end,
                   formatter.hasSelfReferences(in: bodyStart ..< end, closureStart: start, minimum: minimumReferences),
-                  formatter.canInsertSelfCapture(at: start, checkingShadowing: checkingShadowing)
+                  formatter.canInsertSelfCapture(
+                      at: start,
+                      checkingShadowing: checkingShadowing,
+                      noncopyableTypes: noncopyableTypes
+                  )
             else { return }
 
             if let captures {
@@ -108,7 +114,11 @@ extension Formatter {
         return false
     }
 
-    func canInsertSelfCapture(at closureStart: Int, checkingShadowing: Bool) -> Bool {
+    func canInsertSelfCapture(
+        at closureStart: Int,
+        checkingShadowing: Bool,
+        noncopyableTypes: NoncopyableTypes
+    ) -> Bool {
         // A lazy initializer may access mutable self on a value type.
         var mightMutateSelf = isInLazyInitializer(at: closureStart)
         var index = closureStart
@@ -134,7 +144,12 @@ extension Formatter {
 
             if let keyword = indexOfLastSignificantKeyword(at: scope, excluding: ["where", "throws", "rethrows"]) {
                 if Token.swiftTypeKeywords.contains(tokens[keyword].string) {
-                    return !mightMutateSelf || [.keyword("class"), .keyword("actor")].contains(tokens[keyword])
+                    if [.keyword("class"), .keyword("actor")].contains(tokens[keyword]) {
+                        return true
+                    }
+                    // A noncopyable `self` can't be captured by value.
+                    return !mightMutateSelf &&
+                        !enclosingTypeMayBeNoncopyable(at: closureStart, noncopyableTypes: noncopyableTypes)
                 }
                 if tokens[keyword] == .keyword("deinit") {
                     return false

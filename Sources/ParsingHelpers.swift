@@ -3058,6 +3058,118 @@ extension Formatter {
         }
     }
 
+    /// The declarations in this file used to determine whether a type is noncopyable
+    struct NoncopyableTypes {
+        let names: Set<String>
+        let typeAliasTargets: [String: String]
+    }
+
+    /// Can't be called from within a `forEachToken` loop
+    func noncopyableTypes() -> NoncopyableTypes {
+        NoncopyableTypes(names: noncopyableTypeNames(), typeAliasTargets: typeAliasTargetNames())
+    }
+
+    /// Whether the type with the given name is noncopyable, using declarations in this file or the project
+    func isNoncopyableType(
+        named name: String?,
+        noncopyableTypes: NoncopyableTypes,
+        visitedAliases: Set<String> = []
+    ) -> Bool {
+        guard let name else { return false }
+        if noncopyableTypes.names.contains(name) {
+            return true
+        }
+        // A type alias like `typealias Storage = Handle<Element>` is noncopyable if its target is
+        if let target = noncopyableTypes.typeAliasTargets[name], !visitedAliases.contains(name),
+           isNoncopyableType(
+               named: target,
+               noncopyableTypes: noncopyableTypes,
+               visitedAliases: visitedAliases.union([name])
+           )
+        {
+            return true
+        }
+        guard let fileURL = currentFileURL else { return false }
+        return projectIndex(requiring: [.declarations])?.isNoncopyableType(
+            named: name,
+            visibleFrom: fileURL
+        ) ?? false
+    }
+
+    /// Whether `Self` in the type enclosing the given index may be noncopyable,
+    /// e.g. in `struct Foo: ~Copyable` or `extension Foo where Element: ~Copyable`
+    func enclosingTypeMayBeNoncopyable(at index: Int, noncopyableTypes: NoncopyableTypes) -> Bool {
+        guard let type = parseEnclosingType(containing: index) else { return false }
+        return containsCopyableSuppression(in: type.keywordIndex ..< type.openBraceIndex)
+            || isNoncopyableType(named: type.name?.unqualifiedTypeName, noncopyableTypes: noncopyableTypes)
+    }
+
+    /// The type aliases declared in this file, mapped to the name of the type they refer to,
+    /// e.g. `Storage` to `Handle` for `typealias Storage = Handle<Element>`.
+    func typeAliasTargetNames() -> [String: String] {
+        var targets = [String: String]()
+        forEach(.keyword("typealias")) { i, _ in
+            guard let nameIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: i),
+                  tokens[nameIndex].isIdentifier,
+                  var equalsIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: nameIndex)
+            else { return }
+
+            // Skip over the generic parameters in `typealias Storage<T> = Handle<T>`
+            if tokens[equalsIndex] == .startOfScope("<"),
+               let endOfGenericParameters = endOfScope(at: equalsIndex),
+               let next = index(of: .nonSpaceOrCommentOrLinebreak, after: endOfGenericParameters)
+            {
+                equalsIndex = next
+            }
+
+            guard tokens[equalsIndex] == .operator("=", .infix),
+                  let typeIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: equalsIndex),
+                  let target = parseType(at: typeIndex)?.nominalTypeName
+            else { return }
+            targets[tokens[nameIndex].string] = target
+        }
+        return targets
+    }
+
+    /// The names of the types and generic parameters in this file that suppress `Copyable`,
+    /// e.g. `Foo` in `struct Foo: Sendable, ~Copyable` or `T` in `<T: ~Copyable>` and `where T: ~Copyable`.
+    func noncopyableTypeNames() -> Set<String> {
+        var names = Set<String>()
+        forEach(.operator("~", .prefix)) { i, _ in
+            guard isCopyableSuppression(at: i),
+                  let previousToken = last(.nonSpaceOrCommentOrLinebreak, before: i),
+                  [.delimiter(":"), .delimiter(","), .operator("&", .infix)].contains(previousToken),
+                  let colonIndex = index(of: .delimiter(":"), before: i),
+                  var nameIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: colonIndex)
+            else { return }
+
+            // Skip over the generic parameters in `struct Foo<T>: ~Copyable`
+            if tokens[nameIndex] == .endOfScope(">"),
+               let startOfGenericParameters = index(of: .startOfScope("<"), before: nameIndex),
+               let typeNameIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: startOfGenericParameters)
+            {
+                nameIndex = typeNameIndex
+            }
+
+            if tokens[nameIndex].isIdentifier {
+                names.insert(tokens[nameIndex].string)
+            }
+        }
+        return names
+    }
+
+    /// Whether the given range contains a `~Copyable` suppression,
+    /// e.g. the declaration of `struct Foo: ~Copyable` or `extension Foo where Self: ~Copyable`
+    func containsCopyableSuppression(in range: Range<Int>) -> Bool {
+        range.contains { isCopyableSuppression(at: $0) }
+    }
+
+    /// Whether the token at the given index is the `~` of a `~Copyable` suppression
+    func isCopyableSuppression(at index: Int) -> Bool {
+        tokens[index] == .operator("~", .prefix)
+            && next(.nonSpaceOrCommentOrLinebreak, after: index) == .identifier("Copyable")
+    }
+
     /// Whether the given type conforms to View
     func isViewType(_ type: TypeDeclaration?) -> Bool {
         guard let type else { return false }
@@ -6493,5 +6605,13 @@ extension Formatter {
             type: propertyType,
             value: propertyValue
         )
+    }
+}
+
+extension TypeName {
+    /// The unqualified name of the nominal type, e.g. `Bar` for `Foo.Bar<Baz>?`
+    var nominalTypeName: String? {
+        guard tokens.first?.isIdentifier == true else { return nil }
+        return tokens.prefix { $0 != .startOfScope("<") }.last(where: \.isIdentifier)?.string
     }
 }

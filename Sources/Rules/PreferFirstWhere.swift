@@ -14,9 +14,15 @@ public extension FormatRule {
         disabledByDefault: true
     ) { formatter in
         formatter.forEach(.identifier("filter")) { filterIndex, _ in
+            // Require a member call: something `.filter(...)`.
+            guard let dotBeforeFilter = formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: filterIndex),
+                  formatter.tokens[dotBeforeFilter] == .operator(".", .infix)
+            else { return }
+
             // Parse the filter call arguments using the shared helper
             guard let args = formatter.parseFunctionCallArguments(after: filterIndex),
-                  args.count == 1
+                  args.count == 1,
+                  args[0].label == nil
             else { return }
 
             let closureArg = args[0]

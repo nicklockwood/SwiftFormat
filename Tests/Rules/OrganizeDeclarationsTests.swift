@@ -4933,9 +4933,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
     func testOrganizeDeclarationsPreservesInlineSemicolons() {
         let input = """
-        public class Foo {
-            private func bar() {}; public let baz = 1
-        }
+        public class Foo { private func bar() {}; public let baz = 1 }
         """
         testFormatting(
             for: input,
@@ -4953,7 +4951,8 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input,
-            rule: .organizeDeclarations
+            rule: .organizeDeclarations,
+            exclude: [.semicolons]
         )
     }
 

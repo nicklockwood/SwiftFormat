@@ -83,7 +83,7 @@ final class WrapGuardStatementBodiesTests: XCTestCase {
             var baz = 0; let boo = 1; fatalError()
         }
         """
-        testFormatting(for: input, output, rule: .wrapGuardStatementBodies)
+        testFormatting(for: input, output, rule: .wrapGuardStatementBodies, exclude: [.semicolons])
     }
 
     func testGuardReturnOnNewlineUnchanged() {

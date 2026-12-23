@@ -4242,6 +4242,14 @@ Option | Description
 ```
 
 ```diff
+  if foo {
+-     bar(); baz()
++     bar()
++     baz()
+  }
+```
+
+```diff
   // semicolon is not removed if it would affect the behavior of the code
   return;
   goto(fail)

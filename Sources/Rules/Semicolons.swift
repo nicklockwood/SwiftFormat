@@ -34,7 +34,7 @@ public extension FormatRule {
                 } else if formatter.next(.nonSpaceOrComment, after: i)?.isLinebreak == true {
                     // Safe to remove
                     formatter.removeToken(at: i)
-                } else if formatter.options.semicolons == .never,
+                } else if formatter.options.semicolons == .never || formatter.isInMultilineBlock(at: i),
                           !formatter.isInStringLiteralWithWrappingDisabled(at: i)
                 {
                     // Replace with a linebreak
@@ -85,10 +85,32 @@ public extension FormatRule {
         ```
 
         ```diff
+          if foo {
+        -     bar(); baz()
+        +     bar()
+        +     baz()
+          }
+        ```
+
+        ```diff
           // semicolon is not removed if it would affect the behavior of the code
           return;
           goto(fail)
         ```
         """
+    }
+}
+
+extension Formatter {
+    /// Whether the token at the given index is directly inside a braced block that spans multiple lines
+    func isInMultilineBlock(at index: Int) -> Bool {
+        var scopeIndex = startOfScope(at: index)
+        while let conditionIndex = scopeIndex, tokens[conditionIndex] == .startOfScope("#if") {
+            scopeIndex = startOfScope(at: conditionIndex)
+        }
+        guard let scopeIndex, tokens[scopeIndex] == .startOfScope("{"),
+              let endIndex = endOfScope(at: scopeIndex)
+        else { return false }
+        return !onSameLine(scopeIndex, endIndex)
     }
 }

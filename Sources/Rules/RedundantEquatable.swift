@@ -328,12 +328,30 @@ extension Declaration {
     /// Whether this property has an attribute that could be a property wrapper or macro
     /// changing the backing storage type compared by synthesized `Equatable`.
     var hasPossiblePropertyWrapper: Bool {
-        let nonWrapperAttributes: Set = [
-            "@available", "@_spi", "@usableFromInline", "@MainActor",
+        // Capitalized built-in attributes that don't change stored property backing storage
+        // or `Equatable` synthesis.
+        let builtInCapitalizedAttributes: Set = [
+            "@MainActor", "@Swift.MainActor", "@_Concurrency.MainActor",
+            "@Swift::MainActor", "@_Concurrency::MainActor",
+            "@NSCopying", "@NSManaged",
+            "@IBOutlet", "@IBInspectable", "@GKInspectable",
         ]
         return attributes.contains { attribute in
             let name = attribute.prefix(while: { $0 != "(" && $0 != "<" })
-            return !nonWrapperAttributes.contains(String(name))
+            if builtInCapitalizedAttributes.contains(String(name)) {
+                return false
+            }
+            // Match the heuristic in `TrailingCommas`: assume an unqualified attribute
+            // starting with a lowercase letter or leading underscore is a built-in attribute
+            // rather than a user-defined macro or property wrapper.
+            // Qualified attributes like `@_MyModule.Wrapper` are still treated conservatively.
+            if !name.contains("."), !name.contains("::"),
+               let firstCharacter = name.dropFirst().first,
+               firstCharacter.isLowercase || firstCharacter == "_"
+            {
+                return false
+            }
+            return true
         }
     }
 }

@@ -109,7 +109,7 @@ extension Collection<Declaration> {
             switch declaration.kind {
             case let .declaration(simple):
                 switch simple.keyword {
-                case "init":
+                case "init", "deinit":
                     return false
                 case "let", "var", "func", "subscript":
                     if !simple.hasModifier("static") {

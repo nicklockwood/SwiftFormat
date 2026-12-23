@@ -950,6 +950,55 @@ final class UnusedArgumentsTests: XCTestCase {
         testFormatting(for: input, rule: .unusedArguments, options: options)
     }
 
+    func testArgumentMatchedAfterInlineLetNotMarkedUnused() {
+        let input = """
+        func title(of row: Row, section: Int) -> String? {
+            if case .item(let title, section) = row {
+                return title
+            }
+            return nil
+        }
+        """
+        let options = FormatOptions(hoistPatternLet: false)
+        testFormatting(for: input, rule: .unusedArguments, options: options)
+    }
+
+    func testArgumentMatchedAfterInlineLetInSwitchCaseNotMarkedUnused() {
+        let input = """
+        func title(of row: Row, section: Int) -> String? {
+            switch row {
+            case .item(.some(let title), section):
+                return title
+            default:
+                return nil
+            }
+        }
+        """
+        let options = FormatOptions(hoistPatternLet: false)
+        testFormatting(for: input, rule: .unusedArguments, options: options)
+    }
+
+    func testArgumentShadowedByInlineLetInSwitchCaseMarkedUnused() {
+        let input = """
+        func title(of row: Row, section: Int) -> String {
+            switch row {
+            case .item(let title, let section):
+                return title + section
+            }
+        }
+        """
+        let output = """
+        func title(of row: Row, section _: Int) -> String {
+            switch row {
+            case .item(let title, let section):
+                return title + section
+            }
+        }
+        """
+        let options = FormatOptions(hoistPatternLet: false)
+        testFormatting(for: input, output, rule: .unusedArguments, options: options)
+    }
+
     func testSecondConditionAfterTupleMarkedUnused() {
         let input = """
         func foobar(bar: Int) {

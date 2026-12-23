@@ -5383,6 +5383,8 @@ extension Formatter {
     {
         var isDeclaration = false
         var wasDeclaration = false
+        // For an inline `let` like `.foo(let bar, baz)`, the end of the element it applies to
+        var inlineBindingEnd: Int?
         var isConditional = false
         var isGuard = false
         var locals = locals
@@ -5424,6 +5426,9 @@ extension Formatter {
                 isGuard = true
             case .keyword("let"), .keyword("var"), .keyword("func"), .keyword("for"):
                 isDeclaration = true
+                inlineBindingEnd = currentScope(at: i) == .startOfScope("(")
+                    ? index(after: i, where: { $0 == .delimiter(",") || $0.isEndOfScope })
+                    : nil
                 var i = i
                 while let scopeStart = index(of: .startOfScope("("), before: i) {
                     i = scopeStart
@@ -5439,7 +5444,7 @@ extension Formatter {
                        scopeType(at: $0) == .dictionary
                    }) ?? false
                 {
-                    if isDeclaration {
+                    if isDeclaration, i < inlineBindingEnd ?? range.upperBound {
                         switch next(.nonSpaceOrCommentOrLinebreak, after: i) {
                         case .delimiter(",")? where !isConditional, .endOfScope(")")?, .operator("=", .infix)?:
                             tempLocals.insert(name)

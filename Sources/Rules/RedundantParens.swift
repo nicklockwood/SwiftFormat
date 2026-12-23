@@ -184,6 +184,21 @@ public extension FormatRule {
                         break
                     }
                 }
+                // `consume` and `copy` only accept a binding, so `(consume foo).bar` isn't the same as `consume foo.bar`
+                if let index = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: i),
+                   [.keyword("consume"), .identifier("copy")].contains(formatter.tokens[index]),
+                   formatter.next(.nonSpaceOrCommentOrLinebreak, after: index)?.isIdentifier == true
+                {
+                    if nextToken.isOperator(".") {
+                        return
+                    }
+                    switch nextNonLinebreak {
+                    case .startOfScope("[")?, .startOfScope("(")?, .operator(_, .postfix)?:
+                        return
+                    default:
+                        break
+                    }
+                }
                 guard formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: i) != closingIndex,
                       formatter.index(in: i + 1 ..< closingIndex, where: {
                           switch $0 {

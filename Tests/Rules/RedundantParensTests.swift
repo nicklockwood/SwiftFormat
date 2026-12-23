@@ -392,6 +392,28 @@ final class RedundantParensTests: XCTestCase {
         testFormatting(for: input, rule: .redundantParens)
     }
 
+    func testRequiredParensAroundConsumeAndCopyNotRemoved() {
+        let input = """
+        let foo = (consume self).take()
+        let bar = (copy values)[0]
+        let baz = (consume callback)()
+        let quux = (copy value)?.count
+        """
+        testFormatting(for: input, rule: .redundantParens)
+    }
+
+    func testRedundantParensAroundConsumeAndCopyRemoved() {
+        let input = """
+        let foo = (consume bar)
+        let baz = (copy).count
+        """
+        let output = """
+        let foo = consume bar
+        let baz = copy.count
+        """
+        testFormatting(for: input, output, rule: .redundantParens)
+    }
+
     func testRedundantParensInReturnRemoved() {
         let input = """
         return (true)

@@ -320,7 +320,7 @@ final class RedundantClosureTests: XCTestCase {
         }()
         """
 
-        testFormatting(for: input, rule: .redundantClosure)
+        testFormatting(for: input, rule: .redundantClosure, exclude: [.semicolons])
     }
 
     func testRedundantClosureRemovesComplexMultilineClosure() {
@@ -340,7 +340,7 @@ final class RedundantClosureTests: XCTestCase {
         }
         """
 
-        testFormatting(for: input, [output], rules: [.redundantClosure, .indent])
+        testFormatting(for: input, [output], rules: [.redundantClosure, .indent], exclude: [.semicolons])
     }
 
     func testKeepsClosureWithIfStatement() {

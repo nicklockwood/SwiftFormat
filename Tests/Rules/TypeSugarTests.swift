@@ -271,6 +271,16 @@ final class TypeSugarTests: XCTestCase {
         testFormatting(for: input, output, rule: .typeSugar)
     }
 
+    func testNestedTypesNamedLikeStandardTypesNotConvertedToSugar() {
+        let input = """
+        func foo(_ value: Foo.Optional<String>) {}
+        func bar(_ value: Foo<Bar>.Optional<String>) {}
+        func baz(_ value: Foo<Bar>.Array<String>) {}
+        func quux(_ value: Foo.Dictionary<String, Int>) {}
+        """
+        testFormatting(for: input, rule: .typeSugar, exclude: [.unusedArguments])
+    }
+
     func testStrippingSwiftNamespaceDoesNotStripPreviousSwiftNamespaceReferences() {
         let input = """
         let a: Swift.String = Optional<String>

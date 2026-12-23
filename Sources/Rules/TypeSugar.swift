@@ -36,6 +36,12 @@ public extension FormatRule {
             }) != nil, identifier != "Optional" {
                 return
             }
+            // Preserve nested types that share a name with a standard library type, like `Foo.Optional<Bar>`
+            if let dotIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: typeIndex, if: {
+                $0.isOperator(".")
+            }), formatter.last(.nonSpaceOrCommentOrLinebreak, before: dotIndex) != .identifier("Swift") {
+                return
+            }
             // Workaround for https://bugs.swift.org/browse/SR-12856
             if formatter.last(.nonSpaceOrCommentOrLinebreak, before: typeIndex) != .delimiter(":") ||
                 formatter.currentScope(at: i) == .startOfScope("[")

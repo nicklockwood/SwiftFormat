@@ -665,7 +665,6 @@ public enum ScopeBlankLines: String, CaseIterable {
 /// Treatment of semicolons
 public enum SemicolonsMode: String, CaseIterable {
     case inlineOnly = "inline-only"
-    case inlineBlocksOnly = "inline-blocks-only"
     case never
 }
 

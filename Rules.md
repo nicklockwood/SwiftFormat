@@ -4199,7 +4199,7 @@ Remove semicolons.
 
 Option | Description
 --- | ---
-`--semicolons` | Allow semicolons: "inline-only" (default), "inline-blocks-only" or "never"
+`--semicolons` | Allow semicolons: "inline-only" (default) or "never"
 
 <details>
 <summary>Examples</summary>
@@ -4213,6 +4213,14 @@ Option | Description
 - let foo = 5; let bar = 6
 + let foo = 5
 + let bar = 6
+```
+
+```diff
+  if foo {
+-     bar(); baz()
++     bar()
++     baz()
+  }
 ```
 
 ```diff

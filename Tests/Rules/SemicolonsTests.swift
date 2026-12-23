@@ -143,44 +143,36 @@ final class SemicolonsTests: XCTestCase {
         testFormatting(for: input, output, rule: .semicolons, options: options)
     }
 
-    func testPreserveSemicolonInSingleLineBlock() {
+    func testPreserveInlineSemicolonInSingleLineBlock() {
         let input = """
         array.map { a; b }
 
         array.map { value in a(value); b }
 
         if check { a; b }
-
-        let string = "\\(foo { a; b })"
         """
-        let options = FormatOptions(semicolons: .inlineBlocksOnly)
+        let options = FormatOptions(semicolons: .inlineOnly)
         testFormatting(for: input, rule: .semicolons, options: options,
                        exclude: [.wrapConditionalBodies])
     }
 
-    func testReplaceSemicolonOutsideSingleLineBlock() {
+    func testReplaceInlineSemicolonInMultilineBlock() {
         let input = """
-        a;
-
-        a; b
-
-        array.map { a; }
-
         array.map { a; b
         }
 
         if check {
             a; b
         }
+
+        if check {
+            array.map { a; b }
+            #if DEBUG
+                a; b
+            #endif
+        }
         """
         let output = """
-        a
-
-        a
-        b
-
-        array.map { a }
-
         array.map {
             a
             b
@@ -190,30 +182,28 @@ final class SemicolonsTests: XCTestCase {
             a
             b
         }
+
+        if check {
+            array.map { a; b }
+            #if DEBUG
+                a
+                b
+            #endif
+        }
         """
-        let options = FormatOptions(semicolons: .inlineBlocksOnly)
+        let options = FormatOptions(semicolons: .inlineOnly)
         testFormatting(for: input, output, rule: .semicolons, options: options)
     }
 
-    func testReplaceSemicolonInSwitchCaseUnlessSwitchIsSingleLine() {
+    func testPreserveInlineSemicolonInSwitchCase() {
         let input = """
-        switch foo { case .bar: a; b default: c; d }
-
         switch foo {
-        case .bar: a; b
+        case .bar: bar(); baz()
+        default: quux()
         }
         """
-        let output = """
-        switch foo { case .bar: a; b default: c; d }
-
-        switch foo {
-        case .bar:
-            a
-            b
-        }
-        """
-        let options = FormatOptions(semicolons: .inlineBlocksOnly)
-        testFormatting(for: input, output, rule: .semicolons, options: options)
+        let options = FormatOptions(semicolons: .inlineOnly)
+        testFormatting(for: input, rule: .semicolons, options: options)
     }
 
     func testSemicolonNotReplacedAfterReturn() {

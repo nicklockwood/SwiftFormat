@@ -538,6 +538,76 @@ final class TokenizerTests: XCTestCase {
         XCTAssertEqual(tokenize(input), output)
     }
 
+    func testMultilineStringWithUnindentedNestedMultilineStrings() {
+        let input = """
+        \"\""
+        \\(\"\""
+        foo
+        \"\"")
+        \\(\"\""
+        bar
+        \"\"")
+        \"\""
+        """
+        let output: [Token] = [
+            .startOfScope("\"\"\""),
+            .linebreak("\n", 1),
+            .stringBody("\\"),
+            .startOfScope("("),
+            .startOfScope("\"\"\""),
+            .linebreak("\n", 2),
+            .stringBody("foo"),
+            .linebreak("\n", 3),
+            .endOfScope("\"\"\""),
+            .endOfScope(")"),
+            .linebreak("\n", 4),
+            .stringBody("\\"),
+            .startOfScope("("),
+            .startOfScope("\"\"\""),
+            .linebreak("\n", 5),
+            .stringBody("bar"),
+            .linebreak("\n", 6),
+            .endOfScope("\"\"\""),
+            .endOfScope(")"),
+            .linebreak("\n", 7),
+            .endOfScope("\"\"\""),
+        ]
+        XCTAssertEqual(tokenize(input), output)
+    }
+
+    func testIndentedMultilineStringWithRegexLiteralsInInterpolation() {
+        let input = """
+            \"\""
+            foo \\(#/a/#)
+              bar \\(#/b/#)
+            \"\""
+        """
+        let output: [Token] = [
+            .space("    "),
+            .startOfScope("\"\"\""),
+            .linebreak("\n", 1),
+            .space("    "),
+            .stringBody("foo \\"),
+            .startOfScope("("),
+            .startOfScope("#/"),
+            .stringBody("a"),
+            .endOfScope("/#"),
+            .endOfScope(")"),
+            .linebreak("\n", 2),
+            .space("    "),
+            .stringBody("  bar \\"),
+            .startOfScope("("),
+            .startOfScope("#/"),
+            .stringBody("b"),
+            .endOfScope("/#"),
+            .endOfScope(")"),
+            .linebreak("\n", 3),
+            .space("    "),
+            .endOfScope("\"\"\""),
+        ]
+        XCTAssertEqual(tokenize(input), output)
+    }
+
     func testMultilineStringWithEscapedTripleQuote() {
         let input = "\"\"\"\n\\\"\"\"\n\"\"\""
         let output: [Token] = [

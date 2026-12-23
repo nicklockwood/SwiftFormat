@@ -835,4 +835,92 @@ final class RedundantEquatableTests: XCTestCase {
 
         testFormatting(for: input, rule: .redundantEquatable)
     }
+
+    func testPreserveEquatableImplementationWithPropertyWrapper() {
+        // Synthesized `Equatable` compares the backing storage `_value` rather than
+        // the wrapped value `value`, which may fail to compile or change semantics.
+        let input = """
+        struct Foo: Equatable {
+            @Wrapper var value: Int
+
+            static func == (lhs: Foo, rhs: Foo) -> Bool {
+                lhs.value == rhs.value
+            }
+        }
+        """
+
+        testFormatting(for: input, rule: .redundantEquatable)
+    }
+
+    func testPreserveEquatableImplementationWithQualifiedPropertyWrapper() {
+        let input = """
+        struct Foo: Equatable {
+            let id: Int
+            @Module.Wrapper(initialValue: 0) var count: Int
+
+            static func == (lhs: Foo, rhs: Foo) -> Bool {
+                lhs.id == rhs.id && lhs.count == rhs.count
+            }
+        }
+        """
+
+        testFormatting(for: input, rule: .redundantEquatable)
+    }
+
+    func testPreserveEquatableImplementationWithPropertyWrapperInExtension() {
+        let input = """
+        struct Foo {
+            @Wrapper var value: Int
+        }
+
+        extension Foo: Equatable {
+            static func == (lhs: Foo, rhs: Foo) -> Bool {
+                lhs.value == rhs.value
+            }
+        }
+        """
+
+        testFormatting(for: input, rule: .redundantEquatable)
+    }
+
+    func testPreserveEquatableImplementationWithPropertyWrapperAndAvailableAttribute() {
+        let input = """
+        struct Foo: Equatable {
+            @available(*, deprecated)
+            @Wrapper var value: Int
+
+            static func == (lhs: Foo, rhs: Foo) -> Bool {
+                lhs.value == rhs.value
+            }
+        }
+        """
+
+        testFormatting(for: input, rule: .redundantEquatable)
+    }
+
+    func testRemoveEquatableImplementationWithBuiltInStoredPropertyAttributes() {
+        let input = """
+        public struct Foo: Equatable {
+            @available(*, deprecated)
+            let bar: String
+            @usableFromInline
+            let baz: Int
+
+            static func == (lhs: Foo, rhs: Foo) -> Bool {
+                lhs.bar == rhs.bar && lhs.baz == rhs.baz
+            }
+        }
+        """
+
+        let output = """
+        public struct Foo: Equatable {
+            @available(*, deprecated)
+            let bar: String
+            @usableFromInline
+            let baz: Int
+        }
+        """
+
+        testFormatting(for: input, [output], rules: [.redundantEquatable, .blankLinesAtEndOfScope])
+    }
 }

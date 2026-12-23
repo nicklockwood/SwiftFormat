@@ -65,7 +65,8 @@ public extension FormatRule {
             // as long as all of the properties are themselves Equatable. This is usually true
             //
             if equatableType.typeDeclaration.keyword == "struct",
-               !storedInstanceProperties.contains(where: { $0.parsePropertyDeclaration()?.type?.isKnownNonEquatableType == true })
+               !storedInstanceProperties.contains(where: { $0.parsePropertyDeclaration()?.type?.isKnownNonEquatableType == true }),
+               !storedInstanceProperties.contains(where: \.hasPossiblePropertyWrapper)
             {
                 equatableType.equatableFunction.remove()
             }
@@ -320,5 +321,19 @@ extension TypeName {
     var isKnownNonEquatableType: Bool {
         let knownNonEquatableTypes = ["AnyClass", "Any.Type"]
         return knownNonEquatableTypes.contains(string) || isTuple
+    }
+}
+
+extension Declaration {
+    /// Whether this property has an attribute that could be a property wrapper or macro
+    /// changing the backing storage type compared by synthesized `Equatable`.
+    var hasPossiblePropertyWrapper: Bool {
+        let nonWrapperAttributes: Set = [
+            "@available", "@_spi", "@usableFromInline", "@MainActor",
+        ]
+        return attributes.contains { attribute in
+            let name = attribute.prefix(while: { $0 != "(" && $0 != "<" })
+            return !nonWrapperAttributes.contains(String(name))
+        }
     }
 }

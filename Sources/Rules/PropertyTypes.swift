@@ -254,13 +254,14 @@ extension Formatter {
                     }
                 }
 
-                // Preserve the existing formatting if the RHS expression has a top-level operator.
+                // Preserve the existing formatting if the RHS expression has a top-level operator or subscript.
                 //  - `let foo = Foo.foo.bar` would not be valid to convert to `let foo: Foo = .foo.bar`.
+                //  - `let foo = Foo.foo[0]` may not have type `Foo`.
                 let operatorSearchIndex = tokens[indexAfterType].isStartOfScope ? (indexAfterType - 1) : indexAfterType
-                if let nextInfixOperatorIndex = index(after: operatorSearchIndex, where: { token in
-                       token.isOperator(ofType: .infix)
+                if let operatorOrSubscriptIndex = index(after: operatorSearchIndex, where: { token in
+                       token.isOperator(ofType: .infix) || token == .startOfScope("[")
                    }),
-                   rhsExpressionRange.contains(nextInfixOperatorIndex)
+                   rhsExpressionRange.contains(operatorOrSubscriptIndex)
                 {
                     return
                 }

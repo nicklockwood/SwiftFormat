@@ -334,6 +334,17 @@ final class PropertyTypesTests: XCTestCase {
         testFormatting(for: input, rules: [.propertyTypes, .implicitMemberExpressions], options: options)
     }
 
+    func testPreservesInferredTypeForSubscriptedStaticMember() {
+        let input = """
+        let slice = Foo.bytes[...]
+        let first = Foo.make(bar)[0]
+        let second = Foo.lookup["bar"]!
+        """
+
+        let options = FormatOptions(propertyTypes: .explicit)
+        testFormatting(for: input, rules: [.propertyTypes, .implicitMemberExpressions], options: options)
+    }
+
     func testConvertsInitWithDidSetObserverToExplicitType() {
         let input = """
         var foo = Foo() {

@@ -166,6 +166,12 @@ public extension FormatRule {
                     }
                 }
 
+                // If this is the value of a property that is used as an optional later on, like `let bar = foo!.bar` and
+                // `bar!.baaz`, then `foo?.bar` keeps the same type. `XCTUnwrap(foo?.bar)` would make it non-optional.
+                if formatter.isValueOfOptionalProperty(expressionRange.range) {
+                    needsUnwrapMethod = false
+                }
+
                 // Removing the `!` from an implicit member like `.init(rawValue: "foo")!` doesn't compile,
                 // since the member is resolved against the non-optional type from the context.
                 if !needsUnwrapMethod, formatter.tokens[expressionRange.lowerBound] == .operator(".", .prefix) {
@@ -320,6 +326,42 @@ public extension FormatRule {
 }
 
 extension Formatter {
+    /// Whether the given expression is the entire value of a local property that is used as an optional
+    /// later in the same scope, by unwrapping it or comparing it with `nil`.
+    func isValueOfOptionalProperty(_ expressionRange: ClosedRange<Int>) -> Bool {
+        // `foo!` itself is never optional, but `foo!.bar` can be
+        guard tokens[expressionRange.upperBound] != .operator("!", .postfix),
+              let equalsIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: expressionRange.lowerBound),
+              tokens[equalsIndex] == .operator("=", .infix),
+              let nameIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: equalsIndex),
+              tokens[nameIndex].isIdentifier,
+              let introducer = last(.nonSpaceOrCommentOrLinebreak, before: nameIndex),
+              [.keyword("let"), .keyword("var")].contains(introducer),
+              !isConditionalStatement(at: nameIndex),
+              let nextIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: expressionRange.upperBound),
+              !tokens[nextIndex].isOperator(ofType: .infix), ![.keyword("as"), .keyword("is")].contains(tokens[nextIndex]),
+              let endOfScope = endOfScope(at: nameIndex)
+        else { return false }
+
+        return (nextIndex ..< endOfScope).contains { index in
+            guard tokens[index] == tokens[nameIndex],
+                  let previousIndex = self.index(of: .nonSpaceOrCommentOrLinebreak, before: index),
+                  !tokens[previousIndex].isOperator("."),
+                  let nextIndex = self.index(of: .nonSpaceOrCommentOrLinebreak, after: index)
+            else { return false }
+
+            switch tokens[nextIndex] {
+            case .operator("!", .postfix), .operator("?", .postfix):
+                return true
+            case .operator("==", .infix):
+                return next(.nonSpaceOrCommentOrLinebreak, after: nextIndex) == .identifier("nil")
+            default:
+                return tokens[previousIndex] == .startOfScope("(")
+                    && last(.nonSpaceOrCommentOrLinebreak, before: previousIndex) == .identifier("XCTAssertNil")
+            }
+        }
+    }
+
     /// Whether the force unwrap at the given index unwraps a call to one of the `--literal-force-unwraps`
     /// functions or types where every argument is a literal, like `URL(string: "https://example.com")!`.
     func isLiteralForceUnwrap(at forceUnwrapIndex: Int) -> Bool {

@@ -123,6 +123,57 @@ final class RedundantVariableTests: XCTestCase {
         testFormatting(for: input, output, rule: .redundantVariable)
     }
 
+    func testPreservesCommentFollowingReturn() {
+        let input = """
+        func foo() -> Foo {
+            let foo = Foo(bar: bar, baaz: baaz)
+            return foo // This comment explains the return value
+        }
+        """
+
+        let output = """
+        func foo() -> Foo {
+            return Foo(bar: bar, baaz: baaz) // This comment explains the return value
+        }
+        """
+
+        testFormatting(for: input, output, rule: .redundantVariable)
+    }
+
+    func testPreservesCommentsBeforeAndFollowingReturn() {
+        let input = """
+        func foo() -> Foo {
+            let foo = Foo(bar: bar, baaz: baaz) // Comment after the property
+            return foo // Comment after the return
+        }
+        """
+
+        let output = """
+        func foo() -> Foo {
+            return Foo(bar: bar, baaz: baaz) // Comment after the property
+            // Comment after the return
+        }
+        """
+
+        testFormatting(for: input, output, rule: .redundantVariable)
+    }
+
+    func testPreservesClosingBraceFollowingReturn() {
+        let input = """
+        let foos = bars.map { bar in
+            let foo = Foo(bar: bar)
+            return foo }
+        """
+
+        let output = """
+        let foos = bars.map { bar in
+            return Foo(bar: bar) }
+        """
+
+        testFormatting(for: input, output, rule: .redundantVariable,
+                       exclude: [.redundantReturn, .wrapMultilineBodies, .braces])
+    }
+
     func testRemovesRedundantVariableFollowingOtherVariable() {
         let input = """
         func foo() -> Foo {

@@ -272,6 +272,47 @@ final class EnvironmentEntryTests: XCTestCase {
         testFormatting(for: input, rule: .environmentEntry, options: FormatOptions(swiftVersion: "6.0"), exclude: [.wrapPropertyBodies])
     }
 
+    func testEnvironmentKeyUsedElsewhereIsNotRemoved() {
+        let input = """
+        private struct SpacingKey: EnvironmentKey {
+            static let defaultValue: CGFloat = 8
+        }
+
+        extension EnvironmentValues {
+            var spacing: CGFloat {
+                get { self[SpacingKey.self] }
+                set { self[SpacingKey.self] = newValue }
+            }
+        }
+
+        struct Card: View {
+            var spacing = SpacingKey.defaultValue
+        }
+        """
+        testFormatting(for: input, rule: .environmentEntry, options: FormatOptions(swiftVersion: "6.0"))
+    }
+
+    func testEnvironmentKeySharedByMultiplePropertiesIsNotRemoved() {
+        let input = """
+        private struct SpacingKey: EnvironmentKey {
+            static let defaultValue: CGFloat = 8
+        }
+
+        extension EnvironmentValues {
+            var spacing: CGFloat {
+                get { self[SpacingKey.self] }
+                set { self[SpacingKey.self] = newValue }
+            }
+
+            var padding: CGFloat {
+                get { self[SpacingKey.self] }
+                set { self[SpacingKey.self] = newValue }
+            }
+        }
+        """
+        testFormatting(for: input, rule: .environmentEntry, options: FormatOptions(swiftVersion: "6.0"))
+    }
+
     func testEntryMacroReplacementWhenDefaultValueIsNotComputed() {
         let input = """
         struct ScreenStyleEnvironmentKey: EnvironmentKey {

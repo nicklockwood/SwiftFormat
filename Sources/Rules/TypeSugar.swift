@@ -37,8 +37,9 @@ public extension FormatRule {
                 return
             }
             // Preserve nested types that share a name with a standard library type, like `Foo.Optional<Bar>`
+            // or `Foo::Optional<Bar>`
             if let dotIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: typeIndex, if: {
-                $0.isOperator(".")
+                $0.isOperator(".") || $0.isOperator("::")
             }), formatter.last(.nonSpaceOrCommentOrLinebreak, before: dotIndex) != .identifier("Swift") {
                 return
             }
@@ -122,9 +123,9 @@ public extension FormatRule {
                 return
             }
 
-            // Drop leading Swift. namespace
+            // Drop leading Swift. namespace or Swift:: module selector
             if let dotIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: typeIndex, if: {
-                $0.isOperator(".")
+                $0.isOperator(".") || $0.isOperator("::")
             }), let swiftTokenIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: dotIndex, if: {
                 $0 == .identifier("Swift")
             }) {

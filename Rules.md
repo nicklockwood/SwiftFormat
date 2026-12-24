@@ -5099,6 +5099,13 @@ Avoid wrapping simple expressions and declaration signatures that fit on a singl
 + let distance = planet.distance(to: sun)
 ```
 
+```diff
+- let color = [
+-     1, 1, 1,
+- ]
++ let color = [1, 1, 1]
+```
+
 </details>
 <br/>
 

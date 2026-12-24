@@ -4647,7 +4647,7 @@ extension Formatter {
 
             // Keep comments in headers and between branches in their original positions.
             guard !tokens[keywordIndex ..< body.startOfBranch].contains(where: \.isComment),
-                  !ifCaseBodyContainsOuterBreak(at: body.startOfBranch)
+                  !ifCaseBodyContainsOuterBreakOrFallthrough(at: body.startOfBranch)
             else { return nil }
             branches.append(branch)
 
@@ -4797,22 +4797,25 @@ extension Formatter {
         }
     }
 
-    func ifCaseBodyContainsOuterBreak(at bodyStart: Int) -> Bool {
+    func ifCaseBodyContainsOuterBreakOrFallthrough(at bodyStart: Int) -> Bool {
         var index = bodyStart
         while let nextIndex = self.index(after: index, where: {
-            $0 == .keyword("break") || $0 == .startOfScope("{") || $0 == .startOfScope("#if")
+            $0 == .keyword("break") || $0 == .keyword("fallthrough") ||
+                $0 == .startOfScope("{") || $0 == .startOfScope("#if")
         }) {
-            if tokens[nextIndex] == .keyword("break") {
+            if tokens[nextIndex] == .keyword("fallthrough") {
+                return true
+            } else if tokens[nextIndex] == .keyword("break") {
                 if next(.nonSpaceOrComment, after: nextIndex)?.isIdentifier != true {
                     return true
                 }
             } else if tokens[nextIndex] == .startOfScope("#if") {
-                if ifCaseBodyContainsOuterBreak(at: nextIndex) {
+                if ifCaseBodyContainsOuterBreakOrFallthrough(at: nextIndex) {
                     return true
                 }
             } else if !isStartOfClosure(at: nextIndex),
                       !["for", "while", "repeat", "switch", "func"].contains(lastSignificantKeyword(at: nextIndex, excluding: ["where"]) ?? ""),
-                      ifCaseBodyContainsOuterBreak(at: nextIndex)
+                      ifCaseBodyContainsOuterBreakOrFallthrough(at: nextIndex)
             {
                 return true
             }

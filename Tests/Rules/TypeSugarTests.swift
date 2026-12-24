@@ -64,8 +64,10 @@ final class TypeSugarTests: XCTestCase {
         let b: Array<
             Int, // note
         >
+        let c: Optional<Int // note
+            ,>
         """
-        testFormatting(for: input, rule: .typeSugar, exclude: [.trailingCommas])
+        testFormatting(for: input, rule: .typeSugar, exclude: [.trailingCommas, .leadingDelimiters])
     }
 
     func testTypeWithCommentAfterTrailingCommaNotConvertedToSugar() {

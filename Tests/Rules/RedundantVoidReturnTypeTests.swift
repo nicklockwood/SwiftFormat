@@ -186,4 +186,129 @@ final class RedundantVoidReturnTypeTests: XCTestCase {
         """
         testFormatting(for: input, rule: .redundantVoidReturnType)
     }
+
+    func testNoRemoveVoidInClosureAssigningThroughOptionalChain() {
+        // https://github.com/nicklockwood/SwiftFormat/issues/1578
+        let input = """
+        let handler = { [weak self] () -> Void in
+            self?.x = 1
+        }
+
+        let increment = { [weak self] () -> Void in
+            self?.values?[0] += 1 // increment
+        }
+        """
+        testFormatting(for: input, rule: .redundantVoidReturnType)
+    }
+
+    func testNoRemoveVoidInClosureWithSingleOptionalVoidExpression() {
+        let input = """
+        let callback = { () -> Void in
+            completion?()
+        }
+
+        let forEach = { [weak self] () -> Void in
+            self?.items.forEach { item in
+                print(item)
+            }
+        }
+
+        let tryCall = { () -> Void in
+            try? foo()
+        }
+
+        let ternary = { () -> Void in
+            condition ? foo?.bar() : foo?.baz()
+        }
+        """
+        testFormatting(for: input, rule: .redundantVoidReturnType)
+    }
+
+    func testNoRemoveVoidInClosureWithParensOrSemicolonAroundOptionalChain() {
+        let input = """
+        let parens = { () -> Void in (foo?.bar = 1) }
+        let semicolon = { () -> Void in foo?.bar = 1; }
+        """
+        testFormatting(for: input, rule: .redundantVoidReturnType, exclude: [.semicolons])
+    }
+
+    func testNoRemoveVoidInClosureWithOptionalVoidConditionalBranches() {
+        let input = """
+        let ifElse = { () -> Void in
+            if condition {
+                foo?.bar = 1
+            } else {
+                foo?.bar = 2
+            }
+        }
+
+        let switchCase = { () -> Void in
+            switch condition {
+            case true:
+                foo?.bar = 1
+            case false:
+                foo?.bar = 2
+            }
+        }
+
+        let ifdef = { () -> Void in
+            #if DEBUG
+                foo?.bar = 1
+            #endif
+        }
+        """
+        testFormatting(for: input, rule: .redundantVoidReturnType)
+    }
+
+    func testRemoveVoidInClosureWhereOptionalChainDoesNotAffectType() {
+        let input = """
+        let assignedValue = { () -> Void in
+            foo.bar = baz?.quux
+        }
+
+        let argument = { () -> Void in
+            print(foo?.bar)
+        }
+
+        let nestedClosure = { () -> Void in
+            items.forEach { _ in foo?.bar() }
+        }
+
+        let multipleStatements = { () -> Void in
+            foo?.bar = 1
+            foo?.baz = 2
+        }
+
+        let ifWithoutElse = { () -> Void in
+            if condition {
+                foo?.bar = 1
+            }
+        }
+        """
+        let output = """
+        let assignedValue = { () in
+            foo.bar = baz?.quux
+        }
+
+        let argument = { () in
+            print(foo?.bar)
+        }
+
+        let nestedClosure = { () in
+            items.forEach { _ in foo?.bar() }
+        }
+
+        let multipleStatements = { () in
+            foo?.bar = 1
+            foo?.baz = 2
+        }
+
+        let ifWithoutElse = { () in
+            if condition {
+                foo?.bar = 1
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .redundantVoidReturnType)
+    }
 }

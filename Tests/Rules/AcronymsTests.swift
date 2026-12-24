@@ -403,4 +403,77 @@ final class AcronymsTests: XCTestCase {
         """
         try testProjectFormatting(for: inputWithLocalCollision, inputWithLocalCollision, declarations: declarations)
     }
+
+    func testProjectIndexPreservesNameWithLocalCollisionInDeclaringFile() throws {
+        // The declarations file can't rename `childId`, since `childID = childID` wouldn't compile.
+        let declarations = """
+        struct Identifier {
+            let childId: Int
+
+            func copy() -> Int {
+                let childID = childId
+                return childID
+            }
+        }
+        """
+        let input = """
+        func next(_ id: Identifier) -> Int {
+            id.childId + 1
+        }
+        """
+        try testProjectFormatting(for: input, input, declarations: declarations)
+        try testProjectFormatting(for: declarations, declarations, declarations: input)
+
+        let declarationsWithFreeFunction = """
+        struct Identifier {
+            let childId: Int
+        }
+
+        func makeChild() -> Int {
+            let childID = 1
+            return childID
+        }
+        """
+        try testProjectFormatting(for: input, input, declarations: declarationsWithFreeFunction)
+    }
+
+    func testProjectIndexPreservesNameWithLocalCollisionInFileDeclaringSameName() throws {
+        // The declarations file can't rename its own `childId`, so `id.childId` has to keep working.
+        let declarations = """
+        func load(_ id: Identifier) -> Int {
+            let childId = id.childId
+            let childID = childId + 1
+            return childID
+        }
+        """
+        let input = """
+        struct Identifier {
+            let childId: Int
+        }
+        """
+        try testProjectFormatting(for: input, input, declarations: declarations)
+    }
+
+    func testProjectIndexIgnoresLocalCollisionForUnrelatedLocalName() throws {
+        let declarations = """
+        func load() -> Int {
+            let childId = 1
+            let childID = 2
+            return childId + childID
+        }
+        """
+        let input = """
+        func other() -> Int {
+            let childId = 1
+            return childId
+        }
+        """
+        let output = """
+        func other() -> Int {
+            let childID = 1
+            return childID
+        }
+        """
+        try testProjectFormatting(for: input, output, declarations: declarations)
+    }
 }

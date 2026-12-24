@@ -21,12 +21,10 @@ extension Formatter {
         var currentFileNames = Set<String>()
         var protectedNames = Set<String>()
         var eligibleNames = Set<String>()
+        let projectIndex = maximumVisibility == .file || currentFileURL == nil ?
+            nil : projectIndex(requiring: [.declarations])
         let projectDeclarationNames: ProjectIndex.DeclarationNames? = currentFileURL.flatMap { fileURL in
-            guard maximumVisibility != .file else { return nil }
-            return projectIndex(requiring: [.declarations])?.declarationNames(
-                upTo: maximumVisibility,
-                visibleFrom: fileURL
-            )
+            projectIndex?.declarationNames(upTo: maximumVisibility, visibleFrom: fileURL)
         }
         if let projectDeclarationNames {
             declaredNames.formUnion(projectDeclarationNames.declared)
@@ -87,6 +85,12 @@ extension Formatter {
 
         // Avoid introducing an ambiguous reference or combining two distinct declarations.
         for (transformedName, names) in transformedNames where names.count == 1 {
+            // If one file has to keep the name of a shared declaration, then every file has to keep it.
+            if let currentFileURL, let projectIndex, projectDeclarationNames?.declared.contains(names[0]) == true,
+               projectIndex.hasLocalCollision(renaming: names[0], to: transformedName, visibleFrom: currentFileURL)
+            {
+                continue
+            }
             if !declaredNames.contains(transformedName) {
                 renames[names[0]] = transformedName
             } else if let projectDeclarationNames,

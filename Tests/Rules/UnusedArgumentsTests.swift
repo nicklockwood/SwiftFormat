@@ -999,6 +999,71 @@ final class UnusedArgumentsTests: XCTestCase {
         testFormatting(for: input, output, rule: .unusedArguments, options: options)
     }
 
+    func testArgumentMatchedAfterNestedInlineLetNotMarkedUnused() {
+        let input = """
+        func test(value: Test, bar: Int, baaz: Int) {
+            switch value {
+            case .foo(let .bar(foo, bar), baaz):
+                print(foo, bar)
+            default:
+                break
+            }
+        }
+        """
+        let output = """
+        func test(value: Test, bar _: Int, baaz: Int) {
+            switch value {
+            case .foo(let .bar(foo, bar), baaz):
+                print(foo, bar)
+            default:
+                break
+            }
+        }
+        """
+        let options = FormatOptions(hoistPatternLet: false)
+        testFormatting(for: input, output, rule: .unusedArguments, options: options)
+    }
+
+    func testArgumentMatchedAfterMultipleNestedInlineLetsNotMarkedUnused() {
+        let input = """
+        func test(value: Test, section: Int) {
+            switch value {
+            case .foo(let .bar(foo, bar), let .bar(baaz, quux), section):
+                print(foo, bar, baaz, quux)
+            default:
+                break
+            }
+        }
+        """
+        let options = FormatOptions(hoistPatternLet: false)
+        testFormatting(for: input, rule: .unusedArguments, options: options, exclude: [.hoistPatternLet])
+    }
+
+    func testArgumentShadowedAfterNestedInlineLetMarkedUnused() {
+        let input = """
+        func test(value: Test, baaz: Int) {
+            switch value {
+            case .foo(let .bar(foo, bar), let baaz):
+                print(foo, bar, baaz)
+            default:
+                break
+            }
+        }
+        """
+        let output = """
+        func test(value: Test, baaz _: Int) {
+            switch value {
+            case .foo(let .bar(foo, bar), let baaz):
+                print(foo, bar, baaz)
+            default:
+                break
+            }
+        }
+        """
+        let options = FormatOptions(hoistPatternLet: false)
+        testFormatting(for: input, output, rule: .unusedArguments, options: options)
+    }
+
     func testSecondConditionAfterTupleMarkedUnused() {
         let input = """
         func foobar(bar: Int) {

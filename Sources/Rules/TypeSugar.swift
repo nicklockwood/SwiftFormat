@@ -24,7 +24,8 @@ public extension FormatRule {
                   case let .identifier(identifier) = formatter.tokens[typeIndex],
                   let endIndex = formatter.index(of: .endOfScope(">"), after: i),
                   let typeStart = formatter.index(of: .nonSpaceOrLinebreak, in: i + 1 ..< endIndex),
-                  let typeEnd = formatter.lastIndex(of: .nonSpaceOrLinebreak, in: i + 1 ..< endIndex)
+                  var typeEnd = formatter.lastIndex(of: .nonSpaceOrLinebreak, in: i + 1 ..< endIndex),
+                  let lastToken = formatter.lastIndex(of: .nonSpaceOrCommentOrLinebreak, in: i + 1 ..< endIndex)
             else {
                 return
             }
@@ -66,6 +67,16 @@ public extension FormatRule {
                 default:
                     break
                 }
+            }
+
+            // The shorthand can't end with a trailing comma, or with a line comment that would hide its `]` or `?`
+            let trailingTokens = formatter.tokens[lastToken ..< endIndex]
+            let hasTrailingComma = formatter.tokens[lastToken] == .delimiter(",")
+            if trailingTokens.contains(.startOfScope("//")) || (hasTrailingComma && trailingTokens.contains(where: \.isComment)) {
+                return
+            }
+            if hasTrailingComma, let index = formatter.index(of: .nonSpaceOrLinebreak, before: lastToken) {
+                typeEnd = index
             }
 
             switch formatter.tokens[typeIndex] {

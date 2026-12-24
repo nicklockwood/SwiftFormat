@@ -2215,6 +2215,77 @@ final class RedundantSelfTests: XCTestCase {
                        options: FormatOptions(swiftVersion: "5.8"))
     }
 
+    func testSelfNotRemovedFromCallToFunctionWithWarnUnqualifiedAccess() {
+        // https://github.com/nicklockwood/SwiftFormat/issues/1384
+        let input = """
+        class Base {
+            @warn_unqualified_access
+            func foo() {}
+
+            @warn_unqualified_access @discardableResult
+            final func bar(_ value: Int) -> Int {
+                value
+            }
+
+            func baz() {
+                self.foo()
+                let value = self.bar(1)
+                let other = self.bar(2)
+                if self.bar(value) == other {
+                    print("\\(self.bar(3))")
+                }
+            }
+        }
+
+        extension Base {
+            func quux() {
+                self.foo()
+            }
+        }
+
+        class Sub: Base {
+            func test() {
+                self.foo()
+            }
+        }
+        """
+        testFormatting(for: input, rule: .redundantSelf)
+    }
+
+    func testSelfRemovedFromOtherMembersInTypeWithWarnUnqualifiedAccess() {
+        let input = """
+        class Foo {
+            var value = 1
+
+            @warn_unqualified_access
+            func foo(_: Int) {}
+
+            func bar() {}
+
+            func baz() {
+                self.foo(self.value)
+                self.bar()
+            }
+        }
+        """
+        let output = """
+        class Foo {
+            var value = 1
+
+            @warn_unqualified_access
+            func foo(_: Int) {}
+
+            func bar() {}
+
+            func baz() {
+                self.foo(value)
+                bar()
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .redundantSelf)
+    }
+
     func testSelfNotRemovedInDynamicMemberLookup() {
         let input = """
         @dynamicMemberLookup

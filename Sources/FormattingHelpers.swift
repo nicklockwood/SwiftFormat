@@ -3041,6 +3041,17 @@ extension Formatter {
         }
     }
 
+    /// Names of the functions in this file that are declared with the given attribute
+    func functionNames(withAttribute attribute: String) -> Set<String> {
+        guard tokens.contains(.keyword(attribute)) else { return [] }
+        return Set(tokens.indices.compactMap { index in
+            guard tokens[index] == .keyword("func"),
+                  modifiersForDeclaration(at: index, contains: attribute)
+            else { return nil }
+            return next(.nonSpaceOrCommentOrLinebreak, after: index)?.unescaped()
+        })
+    }
+
     /// Add or remove self or Self
     func addOrRemoveSelf(
         static staticSelf: Bool,
@@ -3054,6 +3065,20 @@ extension Formatter {
 
         // Must be applied to the entire file to work reliably
         guard !options.fragment else { return }
+
+        // Removing `self` from calls to these functions would introduce a compiler warning
+        let unqualifiedAccessWarningFunctions = functionNames(withAttribute: "@warn_unqualified_access")
+
+        func isSelfRequired(at index: Int) -> Bool {
+            if !unqualifiedAccessWarningFunctions.isEmpty,
+               let dotIndex = self.index(of: .nonSpaceOrLinebreak, after: index),
+               let name = next(.nonSpaceOrLinebreak, after: dotIndex)?.unescaped(),
+               unqualifiedAccessWarningFunctions.contains(name)
+            {
+                return true
+            }
+            return isAdditionalSelfRequired(index)
+        }
 
         func processBody(at index: inout Int,
                          localNames: Set<String>,
@@ -3179,7 +3204,7 @@ extension Formatter {
                                                      onlyLocal: options.swiftVersion < "5",
                                                      scopeAllowsImplicitSelfRebinding: scopeAllowsImplicitSelfRebinding,
                                                      selfRequired: selfRequired,
-                                                     isAdditionalSelfRequired: isAdditionalSelfRequired)
+                                                     isAdditionalSelfRequired: isSelfRequired)
                         }
                     case .keyword("func"):
                         guard let nameToken = next(.nonSpaceOrCommentOrLinebreak, after: i) else {
@@ -3333,7 +3358,7 @@ extension Formatter {
                                 onlyLocal: false,
                                 scopeAllowsImplicitSelfRebinding: false,
                                 selfRequired: selfRequired,
-                                isAdditionalSelfRequired: isAdditionalSelfRequired
+                                isAdditionalSelfRequired: isSelfRequired
                             )
                         }
                         processDeclaredVariables(
@@ -3342,7 +3367,7 @@ extension Formatter {
                             onlyLocal: false,
                             scopeAllowsImplicitSelfRebinding: scopeAllowsImplicitSelfRebinding,
                             selfRequired: selfRequired,
-                            isAdditionalSelfRequired: isAdditionalSelfRequired
+                            isAdditionalSelfRequired: isSelfRequired
                         )
                         while let scope = currentScope(at: index) ?? self.token(at: index),
                               case let .startOfScope(name) = scope,
@@ -3697,7 +3722,7 @@ extension Formatter {
                         at: index,
                         exclude: localNames,
                         selfRequired: selfRequired,
-                        isAdditionalSelfRequired: isAdditionalSelfRequired
+                        isAdditionalSelfRequired: isSelfRequired
                     )
                 case .identifier("type"): // Special case for type(of:)
                     guard let parenIndex = self.index(of: .nonSpaceOrCommentOrLinebreak, after: index, if: {

@@ -182,6 +182,70 @@ final class UnusedArgumentsTests: XCTestCase {
         testFormatting(for: input, output, rule: .unusedArguments)
     }
 
+    func testShadowedParameterUsedInGuardElse() {
+        let input = """
+        mutating func insert(_ element: Element, at index: Int) -> Int {
+            guard let index = elements.firstIndex(of: element) else {
+                elements.insert(element, at: index)
+                return index
+            }
+
+            return index
+        }
+        """
+        testFormatting(for: input, rule: .unusedArguments)
+    }
+
+    func testShadowedParameterUsedInGuardElseWithMultipleBindings() {
+        let input = """
+        func foo(bar: Int) {
+            guard let bar = baz, let quux = bar.quux else {
+                print(bar)
+                return
+            }
+
+            print(quux)
+        }
+        """
+        testFormatting(for: input, rule: .unusedArguments)
+    }
+
+    func testShadowedParameterUsedInGuardElseAfterClosure() {
+        let input = """
+        mutating func insert(_ element: Element, at index: Int) -> Int {
+            guard let index = elements.firstIndex(where: { $0.id == element.id }) else {
+                elements.insert(element, at: index)
+                return index
+            }
+
+            return index
+        }
+        """
+        testFormatting(for: input, rule: .unusedArguments)
+    }
+
+    func testShadowedParameterOnlyUsedAfterGuard() {
+        let input = """
+        func foo(bar: Int) -> Int {
+            guard let bar = baz.first(where: { $0 > 1 }) else {
+                return 0
+            }
+
+            return bar
+        }
+        """
+        let output = """
+        func foo(bar _: Int) -> Int {
+            guard let bar = baz.first(where: { $0 > 1 }) else {
+                return 0
+            }
+
+            return bar
+        }
+        """
+        testFormatting(for: input, output, rule: .unusedArguments)
+    }
+
     func testParameterUsedInForIn() {
         let input = """
         forEach { foos in

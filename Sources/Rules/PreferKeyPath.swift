@@ -16,7 +16,7 @@ public extension FormatRule {
         let bindings = formatter.tokens.contains(where: {
             $0 == .identifier("compactMap") || $0 == .identifier("flatMap")
         }) ? formatter.explicitBindingTypes() : [:]
-        var project: ProjectIndex?
+        lazy var project: ProjectIndex = formatter.projectIndexOrCurrentFile()
         formatter.forEach(.startOfScope("{")) { i, _ in
             guard formatter.options.swiftVersion >= "5.2",
                   var prevIndex = formatter.index(of: .nonSpaceOrLinebreak, before: i)
@@ -88,24 +88,10 @@ public extension FormatRule {
                       receiverType.scope?.range.contains(receiver) != false
                 else { return }
                 let fileURL = formatter.currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")
-                if project == nil {
-                    project = formatter.projectIndex(requiring: [.declarations])
-                    if project?.files[fileURL.standardizedFileURL.path]?.moduleIdentifiers.isEmpty != false {
-                        project = ProjectIndex(files: [
-                            fileURL.standardizedFileURL.path: makeSourceFileIndex(
-                                from: sourceCode(for: formatter.tokens),
-                                moduleIdentifiers: ["SwiftFormat.CurrentFile"],
-                                includeFunctionReferences: false,
-                                includeSymbolReferences: false
-                            ),
-                        ])
-                    }
-                }
-                guard let project,
-                      formatter.keyPathResultIsCompatible(
-                          in: nextIndex ... lastIndex, receiverType: receiverType.type,
-                          method: name, project: project, fileURL: fileURL
-                      )
+                guard formatter.keyPathResultIsCompatible(
+                    in: nextIndex ... lastIndex, receiverType: receiverType.type,
+                    method: name, project: project, fileURL: fileURL
+                )
                 else { return }
             }
             if let label {

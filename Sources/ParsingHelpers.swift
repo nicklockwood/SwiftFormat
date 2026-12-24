@@ -5698,19 +5698,7 @@ extension Formatter {
             }
         }
         let fileURL = currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")
-        var project: ProjectIndex?
-        func contextIndex() -> ProjectIndex {
-            if let project {
-                return project
-            }
-            let path = fileURL.standardizedFileURL.path
-            let indexed = projectIndex(requiring: [.declarations]).flatMap {
-                $0.files[path]?.moduleIdentifiers.isEmpty == false ? $0 : nil
-            }
-            let result = indexed ?? currentFileProjectIndex(path: path)
-            project = result
-            return result
-        }
+        lazy var project: ProjectIndex = projectIndexOrCurrentFile()
         forEachToken(where: {
             $0.isIdentifier || (includingShorthand && $0.isOperator(".", .prefix)) ||
                 (includingInitializers && $0 == .startOfScope("["))
@@ -5742,13 +5730,13 @@ extension Formatter {
                 } else {
                     guard allowInferredTypes else { return }
                     expectedType = staticMemberAssignmentType(
-                        before: previous, bindings: bindings, project: contextIndex, fileURL: fileURL
+                        before: previous, bindings: bindings, project: { project }, fileURL: fileURL
                     )
                 }
             case .startOfScope("("), .delimiter(","), .delimiter(":"):
                 guard allowInferredTypes else { return }
                 expectedType = staticMemberArgumentType(
-                    at: i, project: contextIndex(), fileURL: fileURL, shadowedFunctions: shadowedFunctions
+                    at: i, project: project, fileURL: fileURL, shadowedFunctions: shadowedFunctions
                 )
             default:
                 return

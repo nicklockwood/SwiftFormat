@@ -77,6 +77,15 @@ final class TypeSugarTests: XCTestCase {
         testFormatting(for: input, rule: .typeSugar, exclude: [.trailingCommas])
     }
 
+    func testGenericListContainingOnlyACommaNotConvertedToSugar() {
+        let input = """
+        let a: Array<,>
+        let b: Dictionary<,>
+        let c: Optional<,>
+        """
+        testFormatting(for: input, rule: .typeSugar, exclude: [.trailingCommas])
+    }
+
     func testArrayTypeReferenceConvertedToSugar() {
         let input = """
         let type = Array<Foo>.Type

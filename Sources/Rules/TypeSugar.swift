@@ -72,7 +72,7 @@ public extension FormatRule {
             // The shorthand can't end with a trailing comma, or with a line comment that would hide its `]` or `?`
             let hasTrailingComma = formatter.tokens[lastToken] == .delimiter(",")
             let lastTypeToken = hasTrailingComma ? formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: lastToken) : lastToken
-            guard let lastTypeToken,
+            guard let lastTypeToken, lastTypeToken > i,
                   !formatter.tokens[lastTypeToken ..< endIndex].contains(.startOfScope("//")),
                   !hasTrailingComma || !formatter.tokens[lastToken ..< endIndex].contains(where: \.isComment)
             else {

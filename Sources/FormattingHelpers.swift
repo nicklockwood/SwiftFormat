@@ -3041,17 +3041,6 @@ extension Formatter {
         }
     }
 
-    /// Names of the functions in this file that are declared with the given attribute
-    func functionNames(withAttribute attribute: String) -> Set<String> {
-        guard tokens.contains(.keyword(attribute)) else { return [] }
-        return Set(tokens.indices.compactMap { index in
-            guard tokens[index] == .keyword("func"),
-                  modifiersForDeclaration(at: index, contains: attribute)
-            else { return nil }
-            return next(.nonSpaceOrCommentOrLinebreak, after: index)?.unescaped()
-        })
-    }
-
     /// Add or remove self or Self
     func addOrRemoveSelf(
         static staticSelf: Bool,
@@ -3067,11 +3056,13 @@ extension Formatter {
         guard !options.fragment else { return }
 
         // Removing `self` from calls to these functions would introduce a compiler warning
-        let unqualifiedAccessWarningFunctions = functionNames(withAttribute: "@warn_unqualified_access")
+        lazy var unqualifiedAccessWarningFunctions = projectIndexOrCurrentFile()
+            .unqualifiedAccessWarningFunctionNames(
+                visibleFrom: currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")
+            )
 
         func isSelfRequired(at index: Int) -> Bool {
-            if !unqualifiedAccessWarningFunctions.isEmpty,
-               let dotIndex = self.index(of: .nonSpaceOrLinebreak, after: index),
+            if let dotIndex = self.index(of: .nonSpaceOrLinebreak, after: index),
                let name = next(.nonSpaceOrLinebreak, after: dotIndex)?.unescaped(),
                unqualifiedAccessWarningFunctions.contains(name)
             {

@@ -2286,6 +2286,71 @@ final class RedundantSelfTests: XCTestCase {
         testFormatting(for: input, output, rule: .redundantSelf)
     }
 
+    func testSelfNotRemovedFromCallToPrivateFunctionWithWarnUnqualifiedAccess() {
+        let input = """
+        class Foo {
+            @warn_unqualified_access
+            private func foo() {}
+
+            #if DEBUG
+                @warn_unqualified_access
+            #endif
+            func bar() {}
+
+            func baz() {
+                self.foo()
+                self.bar()
+            }
+        }
+        """
+        testFormatting(for: input, rule: .redundantSelf)
+    }
+
+    func testSelfNotRemovedFromCallToFunctionWithWarnUnqualifiedAccessInOtherFile() throws {
+        let declarations = """
+        class Base {
+            @warn_unqualified_access
+            func foo() {}
+
+            @warn_unqualified_access
+            private func bar() {}
+
+            func baz() {}
+        }
+        """
+        let input = """
+        class Sub: Base {
+            @warn_unqualified_access
+            private func quux() {}
+
+            func bar() {}
+
+            func test() {
+                self.foo()
+                self.bar()
+                self.baz()
+                self.quux()
+            }
+        }
+        """
+        let output = """
+        class Sub: Base {
+            @warn_unqualified_access
+            private func quux() {}
+
+            func bar() {}
+
+            func test() {
+                self.foo()
+                bar()
+                baz()
+                self.quux()
+            }
+        }
+        """
+        try testProjectFormatting(for: input, output, declarations: declarations)
+    }
+
     func testSelfNotRemovedInDynamicMemberLookup() {
         let input = """
         @dynamicMemberLookup

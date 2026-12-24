@@ -2146,6 +2146,60 @@ final class CommandLineTests: XCTestCase {
         }
     }
 
+    func testProjectIndexPreservesSelfInCallsToWarnUnqualifiedAccessFunctions() throws {
+        try withTmpDirectory([
+            "Package.swift": "// Package marker",
+            "Sources/App/Base.swift": """
+            class Base {
+                @warn_unqualified_access
+                func foo() {}
+
+                @warn_unqualified_access
+                static func bar() {}
+            }
+            """,
+            "Sources/App/Sub.swift": """
+            class Sub: Base {
+                func test() {
+                    self.foo()
+                }
+
+                static func test() {
+                    Self.bar()
+                }
+            }
+            """,
+        ]) { directory in
+            let baseURL = directory.appendingPathComponent("Sources/App/Base.swift")
+            let subURL = directory.appendingPathComponent("Sources/App/Sub.swift")
+            let cacheURL = directory.appendingPathComponent("swiftformat.cache")
+            let arguments = "Sources/App/Sub.swift --rules redundantSelf,redundantStaticSelf " +
+                "--swift-version 5.4 --cache \(cacheURL.path) --quiet"
+            let input = try String(contentsOf: subURL)
+            CLI.print = { _, _ in }
+
+            XCTAssertEqual(CLI.run(in: directory.path, with: arguments), .ok)
+            XCTAssertEqual(try String(contentsOf: subURL), input)
+
+            // Removing the attributes invalidates the cached result
+            try String(contentsOf: baseURL)
+                .replacingOccurrences(of: "@warn_unqualified_access", with: "@discardableResult")
+                .write(to: baseURL, atomically: true, encoding: .utf8)
+            XCTAssertEqual(CLI.run(in: directory.path, with: arguments), .ok)
+            XCTAssertEqual(try String(contentsOf: subURL), """
+            class Sub: Base {
+                func test() {
+                    foo()
+                }
+
+                static func test() {
+                    bar()
+                }
+            }
+            """)
+        }
+    }
+
     func testProjectIndexInsertsSelfForMembersDeclaredInOtherFiles() throws {
         try withTmpDirectory([
             "Package.swift": "// Package marker",

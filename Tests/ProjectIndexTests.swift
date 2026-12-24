@@ -1319,7 +1319,7 @@ final class ProjectIndexTests: XCTestCase {
             moduleIdentifiers: ["App"]
         )
 
-        XCTAssertEqual(SourceFileIndex.cacheVersion, 13)
+        XCTAssertEqual(SourceFileIndex.cacheVersion, 14)
         XCTAssertEqual(try JSONDecoder().decode(
             SourceFileIndex.self,
             from: JSONEncoder().encode(index)
@@ -1852,6 +1852,43 @@ final class ProjectIndexTests: XCTestCase {
                 argumentTypes: ["() -> Bool"]
             ),
         ])
+    }
+
+    func testProjectIndexReturnsUnqualifiedAccessWarningFunctionsVisibleFromFile() {
+        let source = """
+        class Foo {
+            @warn_unqualified_access
+            func foo() {}
+
+            @warn_unqualified_access @discardableResult
+            static func `default`() -> Int { 0 }
+
+            @warn_unqualified_access
+            private func bar() {}
+
+            func baz() {}
+        }
+
+        private extension Foo {
+            @warn_unqualified_access
+            func quux() {}
+        }
+        """
+        let fooURL = URL(fileURLWithPath: "/Project/Sources/App/Foo.swift")
+        let appURL = URL(fileURLWithPath: "/Project/Sources/App/App.swift")
+        let otherURL = URL(fileURLWithPath: "/Project/Sources/Other/Other.swift")
+        let projectIndex = ProjectIndex(files: [
+            fooURL.path: makeSourceFileIndex(from: source, moduleIdentifiers: ["App"]),
+            appURL.path: makeSourceFileIndex(from: "", moduleIdentifiers: ["App"]),
+            otherURL.path: makeSourceFileIndex(from: "", moduleIdentifiers: ["Other"]),
+        ])
+
+        XCTAssertEqual(
+            projectIndex.unqualifiedAccessWarningFunctionNames(visibleFrom: fooURL),
+            ["foo", "default", "bar", "quux"]
+        )
+        XCTAssertEqual(projectIndex.unqualifiedAccessWarningFunctionNames(visibleFrom: appURL), ["foo", "default"])
+        XCTAssertEqual(projectIndex.unqualifiedAccessWarningFunctionNames(visibleFrom: otherURL), [])
     }
 
     func testSourceFileIndexExtractsClosureFunctionSignatures() {

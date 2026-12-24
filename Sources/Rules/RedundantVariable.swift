@@ -43,15 +43,19 @@ public extension FormatRule {
                 else { return }
             }
 
-            // Remove the line with the `return identifier` statement.
-            formatter.removeTokens(in: returnRange)
-
             // If there's nothing but whitespace between the end of the expression
             // and the return statement, we can remove all of it. But if there's a comment,
-            // we should preserve it.
-            let rangeBetweenExpressionAndReturn = (expressionRange.upperBound + 1) ..< (returnRange.lowerBound - 1)
+            // we should preserve it. Either way, anything that follows `return identifier`
+            // on the same line, like a comment or closing brace, has to be kept.
+            let rangeBetweenExpressionAndReturn = (expressionRange.upperBound + 1) ..< returnIndex
             if formatter.tokens[rangeBetweenExpressionAndReturn].allSatisfy(\.isSpaceOrLinebreak) {
-                formatter.removeTokens(in: rangeBetweenExpressionAndReturn)
+                formatter.removeTokens(in: rangeBetweenExpressionAndReturn.lowerBound ... returnedExpression.upperBound)
+            } else if let nextIndex = formatter.index(of: .nonSpace, after: returnedExpression.upperBound),
+                      !formatter.tokens[nextIndex].isLinebreak
+            {
+                formatter.removeTokens(in: returnIndex ..< nextIndex)
+            } else {
+                formatter.removeTokens(in: returnRange)
             }
 
             // Replace the `let identifier = value` with `return value`

@@ -221,7 +221,7 @@ final class BlankLineAfterSwitchCaseTests: XCTestCase {
             energyShields.engage()
         }
         """
-        testFormatting(for: input, output, rule: .blankLineAfterSwitchCase, exclude: [.consistentSwitchCaseSpacing])
+        testFormatting(for: input, output, rule: .blankLineAfterSwitchCase, exclude: [.blankLinesBetweenSwitchCases])
     }
 
     func testAllowsBlankLinesAfterSingleLineCases() {
@@ -313,7 +313,7 @@ final class BlankLineAfterSwitchCaseTests: XCTestCase {
             energyShields.engage()
         }
         """
-        testFormatting(for: input, output, rule: .blankLineAfterSwitchCase, exclude: [.consistentSwitchCaseSpacing])
+        testFormatting(for: input, output, rule: .blankLineAfterSwitchCase, exclude: [.blankLinesBetweenSwitchCases])
     }
 
     func testDoesntAddBlankLineForCasesInIfElseBlock() {
@@ -401,7 +401,7 @@ final class BlankLineAfterSwitchCaseTests: XCTestCase {
         }
         """
 
-        testFormatting(for: input, output, rule: .blankLineAfterSwitchCase, exclude: [.consistentSwitchCaseSpacing])
+        testFormatting(for: input, output, rule: .blankLineAfterSwitchCase, exclude: [.blankLinesBetweenSwitchCases])
     }
 
     func testNeverOptionRemovesBlankLinesAfterSwitchCases() {
@@ -522,5 +522,9 @@ final class BlankLineAfterSwitchCaseTests: XCTestCase {
                        output,
                        rule: .blankLineAfterSwitchCase,
                        options: FormatOptions(blankLineAfterSwitchCase: .never))
+    }
+
+    func testBlankLineAfterSwitchCaseIsDeprecated() {
+        XCTAssert(FormatRules.byName["blankLineAfterSwitchCase"]?.isDeprecated == true)
     }
 }

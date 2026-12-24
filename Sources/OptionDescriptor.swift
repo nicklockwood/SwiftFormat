@@ -1668,11 +1668,11 @@ struct _Descriptors {
         help: "Insert line between guards:",
         keyPath: \.lineBetweenConsecutiveGuards
     )
-    let blankLineAfterSwitchCase = OptionDescriptor(
-        argumentName: "blank-line-after-switch-case",
-        displayName: "Blank Line After Switch Cases",
-        help: "Insert line After switch cases:",
-        keyPath: \.blankLineAfterSwitchCase
+    let switchCasesSpaced = OptionDescriptor(
+        argumentName: "switch-cases-spaced",
+        displayName: "Switch Case Spacing",
+        help: "Blank lines between switch cases:",
+        keyPath: \.switchCasesSpaced
     )
     let redundantThrows = OptionDescriptor(
         argumentName: "redundant-throws",
@@ -1888,6 +1888,13 @@ struct _Descriptors {
             "false": .never,
             "true": .always,
         ]
+    )
+    let blankLineAfterSwitchCase = OptionDescriptor(
+        argumentName: "blank-line-after-switch-case",
+        displayName: "Blank Line After Switch Cases",
+        help: "deprecated",
+        deprecationMessage: "Use --switch-cases-spaced instead.",
+        keyPath: \.blankLineAfterSwitchCase
     )
 
     // MARK: - RENAMED

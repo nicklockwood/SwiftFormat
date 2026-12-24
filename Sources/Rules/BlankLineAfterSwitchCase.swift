@@ -9,13 +9,14 @@
 import Foundation
 
 public extension FormatRule {
+    /// Deprecated
     static let blankLineAfterSwitchCase = FormatRule(
         help: """
         Insert a blank line after switch cases (excluding the last case,
         which is followed by a closing brace), or remove them with
         `--blank-line-after-switch-case never`.
         """,
-        disabledByDefault: true,
+        deprecationMessage: "Use blankLinesBetweenSwitchCases with `--switch-cases-spaced` instead.",
         orderAfter: [.redundantBreak],
         options: ["blank-line-after-switch-case"]
     ) { formatter in
@@ -53,44 +54,6 @@ public extension FormatRule {
             }
         }
     } examples: {
-        #"""
-        `--blank-line-after-switch-case multiline-only` (default)
-
-        ```diff
-          switch action {
-          case .engageWarpDrive:
-              navigationComputer.destination = targetedDestination
-              warpDrive.activate()
-        +
-          case .handleIncomingEnergyBlast:
-              energyShields.engage()
-          }
-        ```
-
-        `--blank-line-after-switch-case always`
-
-        ```diff
-          switch action {
-          case .engageWarpDrive:
-              warpDrive.activate()
-        +
-          case .handleIncomingEnergyBlast:
-              energyShields.engage()
-          }
-        ```
-
-        `--blank-line-after-switch-case never`
-
-        ```diff
-          switch action {
-          case .engageWarpDrive:
-              navigationComputer.destination = targetedDestination
-              warpDrive.activate()
-        -
-          case .handleIncomingEnergyBlast:
-              energyShields.engage()
-          }
-        ```
-        """#
+        nil
     }
 }

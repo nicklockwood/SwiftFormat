@@ -27,6 +27,7 @@ let ruleRegistry: [String: FormatRule] = [
     "blankLinesBetweenChainedFunctions": .blankLinesBetweenChainedFunctions,
     "blankLinesBetweenImports": .blankLinesBetweenImports,
     "blankLinesBetweenScopes": .blankLinesBetweenScopes,
+    "blankLinesBetweenSwitchCases": .blankLinesBetweenSwitchCases,
     "blockComments": .blockComments,
     "braces": .braces,
     "commonTypos": .commonTypos,

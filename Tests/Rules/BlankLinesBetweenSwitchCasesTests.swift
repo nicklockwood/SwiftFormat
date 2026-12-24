@@ -1,5 +1,5 @@
 //
-//  ConsistentSwitchCaseSpacingTests.swift
+//  BlankLinesBetweenSwitchCasesTests.swift
 //  SwiftFormatTests
 //
 //  Created by Cal Stephens on 2/1/24.
@@ -9,7 +9,7 @@
 import XCTest
 @testable import SwiftFormat
 
-final class ConsistentSwitchCaseSpacingTests: XCTestCase {
+final class BlankLinesBetweenSwitchCasesTests: XCTestCase {
     func testInsertsBlankLinesToMakeSwitchStatementSpacingConsistent1() {
         let input = """
         switch action {
@@ -51,7 +51,7 @@ final class ConsistentSwitchCaseSpacingTests: XCTestCase {
             energyShields.engage()
         }
         """
-        testFormatting(for: input, output, rule: .consistentSwitchCaseSpacing)
+        testFormatting(for: input, output, rule: .blankLinesBetweenSwitchCases)
     }
 
     func testInsertsBlankLinesToMakeSwitchStatementSpacingConsistent2() {
@@ -83,7 +83,7 @@ final class ConsistentSwitchCaseSpacingTests: XCTestCase {
             energyShields.engage()
         }
         """
-        testFormatting(for: input, output, rule: .consistentSwitchCaseSpacing)
+        testFormatting(for: input, output, rule: .blankLinesBetweenSwitchCases)
     }
 
     func testInsertsBlankLinesToMakeSwitchStatementSpacingConsistent3() {
@@ -157,7 +157,7 @@ final class ConsistentSwitchCaseSpacingTests: XCTestCase {
             }
         }
         """
-        testFormatting(for: input, output, rule: .consistentSwitchCaseSpacing)
+        testFormatting(for: input, output, rule: .blankLinesBetweenSwitchCases)
     }
 
     func testRemovesBlankLinesToMakeSwitchStatementConsistent() {
@@ -218,7 +218,7 @@ final class ConsistentSwitchCaseSpacingTests: XCTestCase {
         }
         """
 
-        testFormatting(for: input, output, rule: .consistentSwitchCaseSpacing)
+        testFormatting(for: input, output, rule: .blankLinesBetweenSwitchCases)
     }
 
     func testSingleLineAndMultiLineSwitchCase1() {
@@ -249,7 +249,7 @@ final class ConsistentSwitchCaseSpacingTests: XCTestCase {
         }
         """
 
-        testFormatting(for: input, [output], rules: [.blankLineAfterSwitchCase, .consistentSwitchCaseSpacing])
+        testFormatting(for: input, [output], rules: [.blankLineAfterSwitchCase, .blankLinesBetweenSwitchCases])
     }
 
     func testSingleLineAndMultiLineSwitchCase2() {
@@ -266,7 +266,7 @@ final class ConsistentSwitchCaseSpacingTests: XCTestCase {
         }
         """
 
-        testFormatting(for: input, rule: .consistentSwitchCaseSpacing)
+        testFormatting(for: input, rule: .blankLinesBetweenSwitchCases)
     }
 
     func testSwitchStatementWithSingleMultilineCase_blankLineAfterSwitchCaseEnabled() {
@@ -303,7 +303,7 @@ final class ConsistentSwitchCaseSpacingTests: XCTestCase {
         }
         """
 
-        testFormatting(for: input, [output], rules: [.consistentSwitchCaseSpacing, .blankLineAfterSwitchCase])
+        testFormatting(for: input, [output], rules: [.blankLinesBetweenSwitchCases, .blankLineAfterSwitchCase])
     }
 
     func testSwitchStatementWithSingleMultilineCase_blankLineAfterSwitchCaseDisabled() {
@@ -322,7 +322,7 @@ final class ConsistentSwitchCaseSpacingTests: XCTestCase {
         }
         """
 
-        testFormatting(for: input, rule: .consistentSwitchCaseSpacing, exclude: [.blankLineAfterSwitchCase])
+        testFormatting(for: input, rule: .blankLinesBetweenSwitchCases)
     }
 
     func testSwitchStatementWithMultilineCase_blankLineAfterSwitchCaseNever() {
@@ -340,13 +340,13 @@ final class ConsistentSwitchCaseSpacingTests: XCTestCase {
         """
 
         testFormatting(for: input,
-                       rules: [.blankLineAfterSwitchCase, .consistentSwitchCaseSpacing],
+                       rules: [.blankLineAfterSwitchCase, .blankLinesBetweenSwitchCases],
                        options: FormatOptions(blankLineAfterSwitchCase: .never))
     }
 
     func testConsistentSpacingWithIfdefWrappedCase() {
         // When the case inside #if already has a blank line after #endif (matching the
-        // other cases), consistentSwitchCaseSpacing should make no changes.
+        // other cases), blankLinesBetweenSwitchCases should make no changes.
         let input = """
         switch action {
         case .engageWarpDrive:
@@ -362,12 +362,12 @@ final class ConsistentSwitchCaseSpacingTests: XCTestCase {
         }
         """
 
-        testFormatting(for: input, rule: .consistentSwitchCaseSpacing)
+        testFormatting(for: input, rule: .blankLinesBetweenSwitchCases)
     }
 
     func testConsistentSpacingWithMultilineIfdefWrappedCase() {
         // When the case inside #if doesn't have a blank line after #endif but all
-        // other cases do, consistentSwitchCaseSpacing should insert the blank line after #endif.
+        // other cases do, blankLinesBetweenSwitchCases should insert the blank line after #endif.
         let input = """
         switch action {
         case .engageWarpDrive:
@@ -405,7 +405,7 @@ final class ConsistentSwitchCaseSpacingTests: XCTestCase {
         }
         """
 
-        testFormatting(for: input, output, rule: .consistentSwitchCaseSpacing)
+        testFormatting(for: input, output, rule: .blankLinesBetweenSwitchCases)
     }
 
     func testConsistentSpacingWithCasesInIfElseBlock() {
@@ -426,7 +426,7 @@ final class ConsistentSwitchCaseSpacingTests: XCTestCase {
         }
         """
 
-        testFormatting(for: input, rule: .consistentSwitchCaseSpacing)
+        testFormatting(for: input, rule: .blankLinesBetweenSwitchCases)
     }
 
     func testConsistentSpacingWithIfdefInsideSwitchCase() {
@@ -443,7 +443,7 @@ final class ConsistentSwitchCaseSpacingTests: XCTestCase {
         }
         """
 
-        testFormatting(for: input, rule: .consistentSwitchCaseSpacing)
+        testFormatting(for: input, rule: .blankLinesBetweenSwitchCases)
     }
 
     func testConsistentSpacingWithIfdefContainingNestedSwitchInsideCase() {
@@ -465,6 +465,226 @@ final class ConsistentSwitchCaseSpacingTests: XCTestCase {
         }
         """
 
-        testFormatting(for: input, rule: .consistentSwitchCaseSpacing)
+        testFormatting(for: input, rule: .blankLinesBetweenSwitchCases)
+    }
+
+    func testAlwaysOptionAddsBlankLinesBetweenSwitchCases() {
+        let input = """
+        switch action {
+        case .engageWarpDrive:
+            warpDrive.activate()
+        // Triggered automatically whenever we detect an energy blast was fired in our direction
+        case .handleIncomingEnergyBlast:
+            energyShields.engage()
+        case let .scanPlanet(planet):
+            scanner.scan(planet)
+
+        }
+        """
+
+        let output = """
+        switch action {
+        case .engageWarpDrive:
+            warpDrive.activate()
+
+        // Triggered automatically whenever we detect an energy blast was fired in our direction
+        case .handleIncomingEnergyBlast:
+            energyShields.engage()
+
+        case let .scanPlanet(planet):
+            scanner.scan(planet)
+        }
+        """
+
+        testFormatting(for: input, output, rule: .blankLinesBetweenSwitchCases,
+                       options: FormatOptions(switchCasesSpaced: .always))
+    }
+
+    func testNeverOptionRemovesBlankLinesBetweenSwitchCases() {
+        let input = """
+        switch action {
+        case .engageWarpDrive:
+            navigationComputer.destination = targetedDestination
+            await warpDrive.spinUp()
+            warpDrive.activate()
+
+        // Triggered automatically whenever we detect an energy blast was fired in our direction
+        case .handleIncomingEnergyBlast:
+            energyShields.engage()
+
+        case let .scanPlanet(planet):
+            scanner.scan(planet)
+        }
+        """
+
+        let output = """
+        switch action {
+        case .engageWarpDrive:
+            navigationComputer.destination = targetedDestination
+            await warpDrive.spinUp()
+            warpDrive.activate()
+        // Triggered automatically whenever we detect an energy blast was fired in our direction
+        case .handleIncomingEnergyBlast:
+            energyShields.engage()
+        case let .scanPlanet(planet):
+            scanner.scan(planet)
+        }
+        """
+
+        testFormatting(for: input, output, rule: .blankLinesBetweenSwitchCases,
+                       options: FormatOptions(switchCasesSpaced: .never))
+    }
+
+    func testMultilineOnlyOptionAddsBlankLinesIfAnyCaseIsMultiline() {
+        let input = """
+        switch action {
+        case .enableArtificialGravity:
+            artificialGravityEngine.enable(strength: .oneG)
+        case .engageWarpDrive:
+            navigationComputer.destination = targetedDestination
+            await warpDrive.spinUp()
+            warpDrive.activate()
+        case .handleIncomingEnergyBlast:
+            energyShields.engage()
+        }
+        """
+
+        let output = """
+        switch action {
+        case .enableArtificialGravity:
+            artificialGravityEngine.enable(strength: .oneG)
+
+        case .engageWarpDrive:
+            navigationComputer.destination = targetedDestination
+            await warpDrive.spinUp()
+            warpDrive.activate()
+
+        case .handleIncomingEnergyBlast:
+            energyShields.engage()
+        }
+        """
+
+        testFormatting(for: input, output, rule: .blankLinesBetweenSwitchCases,
+                       options: FormatOptions(switchCasesSpaced: .multilineOnly))
+    }
+
+    func testMultilineOnlyOptionIgnoresMultilineLastCase() {
+        let input = """
+        switch action {
+        case .enableArtificialGravity:
+            artificialGravityEngine.enable(strength: .oneG)
+        case .handleIncomingEnergyBlast:
+            energyShields.engage()
+        case .engageWarpDrive:
+            navigationComputer.destination = targetedDestination
+            await warpDrive.spinUp()
+            warpDrive.activate()
+        }
+        """
+
+        testFormatting(for: input, rule: .blankLinesBetweenSwitchCases,
+                       options: FormatOptions(switchCasesSpaced: .multilineOnly))
+    }
+
+    func testMultilineOnlyOptionMakesSingleLineCasesConsistent() {
+        let input = """
+        switch self {
+        case .mercury:
+            "Mercury"
+
+        case .venus:
+            "Venus"
+        case .earth:
+            "Earth"
+        case .mars:
+            "Mars"
+        }
+        """
+
+        let output = """
+        switch self {
+        case .mercury:
+            "Mercury"
+        case .venus:
+            "Venus"
+        case .earth:
+            "Earth"
+        case .mars:
+            "Mars"
+        }
+        """
+
+        testFormatting(for: input, output, rule: .blankLinesBetweenSwitchCases,
+                       options: FormatOptions(switchCasesSpaced: .multilineOnly))
+    }
+
+    func testAlwaysOptionAddsBlankLineAfterIfdefWrappedCase() {
+        let input = """
+        switch action {
+        case .engageWarpDrive:
+            warpDrive.activate()
+        #if CLOAKING
+            case .engageCloakingDevice:
+                cloakingDevice.activate()
+        #endif
+        case .handleIncomingEnergyBlast:
+            energyShields.engage()
+        }
+        """
+
+        let output = """
+        switch action {
+        case .engageWarpDrive:
+            warpDrive.activate()
+
+        #if CLOAKING
+            case .engageCloakingDevice:
+                cloakingDevice.activate()
+        #endif
+
+        case .handleIncomingEnergyBlast:
+            energyShields.engage()
+        }
+        """
+
+        testFormatting(for: input, output, rule: .blankLinesBetweenSwitchCases,
+                       options: FormatOptions(switchCasesSpaced: .always))
+    }
+
+    func testConsistentSwitchCaseSpacingIsRenamed() {
+        XCTAssert(FormatRules.byName["consistentSwitchCaseSpacing"]?.isDeprecated == true)
+        XCTAssertEqual(FormatRule.consistentSwitchCaseSpacing.renamedTo, .blankLinesBetweenSwitchCases)
+    }
+
+    func testConsistentSwitchCaseSpacingForwardsToBlankLinesBetweenSwitchCases() {
+        let input = """
+        switch self {
+        case .mercury:
+            "Mercury"
+
+        case .venus:
+            "Venus"
+        case .earth:
+            "Earth"
+        case .mars:
+            "Mars"
+        }
+        """
+
+        let output = """
+        switch self {
+        case .mercury:
+            "Mercury"
+        case .venus:
+            "Venus"
+        case .earth:
+            "Earth"
+        case .mars:
+            "Mars"
+        }
+        """
+
+        testFormatting(for: input, output, rule: .blankLinesBetweenSwitchCases)
+        testFormatting(for: input, output, rule: .consistentSwitchCaseSpacing)
     }
 }

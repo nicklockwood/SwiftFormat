@@ -881,6 +881,17 @@ public enum BlankLineAfterSwitchCase: String, CaseIterable {
     case never
 }
 
+public enum SwitchCaseSpacing: String, CaseIterable {
+    /// Always add blank lines between switch cases
+    case always
+    /// Use whichever spacing most of the cases in the switch statement already have
+    case consistent
+    /// Add blank lines between all cases if any of them are multiline, otherwise the same as `consistent`
+    case multilineOnly = "multiline-only"
+    /// Remove blank lines between switch cases
+    case never
+}
+
 public enum URLMacro: Equatable, RawRepresentable, CustomStringConvertible {
     /// No URL macro
     case none
@@ -1116,6 +1127,7 @@ public struct FormatOptions: CustomStringConvertible {
     public var preferFileMacro: Bool
     public var lineBetweenConsecutiveGuards: Bool
     public var blankLineAfterSwitchCase: BlankLineAfterSwitchCase
+    public var switchCasesSpaced: SwitchCaseSpacing
     public var redundantThrows: RedundantEffectMode
     public var redundantAsync: RedundantEffectMode
     public var allowPartialWrapping: Bool
@@ -1320,6 +1332,7 @@ public struct FormatOptions: CustomStringConvertible {
                 preferFileMacro: Bool = true,
                 lineBetweenConsecutiveGuards: Bool = false,
                 blankLineAfterSwitchCase: BlankLineAfterSwitchCase = .multilineOnly,
+                switchCasesSpaced: SwitchCaseSpacing = .consistent,
                 redundantThrows: RedundantEffectMode = .testsOnly,
                 redundantAsync: RedundantEffectMode = .testsOnly,
                 allowPartialWrapping: Bool = true,
@@ -1492,6 +1505,7 @@ public struct FormatOptions: CustomStringConvertible {
         self.preferFileMacro = preferFileMacro
         self.lineBetweenConsecutiveGuards = lineBetweenConsecutiveGuards
         self.blankLineAfterSwitchCase = blankLineAfterSwitchCase
+        self.switchCasesSpaced = switchCasesSpaced
         self.redundantThrows = redundantThrows
         self.redundantAsync = redundantAsync
         self.allowPartialWrapping = allowPartialWrapping

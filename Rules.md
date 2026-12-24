@@ -15,11 +15,11 @@
 * [blankLinesBetweenChainedFunctions](#blankLinesBetweenChainedFunctions)
 * [blankLinesBetweenImports](#blankLinesBetweenImports)
 * [blankLinesBetweenScopes](#blankLinesBetweenScopes)
+* [blankLinesBetweenSwitchCases](#blankLinesBetweenSwitchCases)
 * [braces](#braces)
 * [conditionalAssignment](#conditionalAssignment)
 * [consecutiveBlankLines](#consecutiveBlankLines)
 * [consecutiveSpaces](#consecutiveSpaces)
-* [consistentSwitchCaseSpacing](#consistentSwitchCaseSpacing)
 * [contentBuilder](#contentBuilder)
 * [docComments](#docComments)
 * [docCommentsBeforeModifiers](#docCommentsBeforeModifiers)
@@ -129,7 +129,6 @@
 
 * [acronyms](#acronyms)
 * [alignAssignments](#alignAssignments)
-* [blankLineAfterSwitchCase](#blankLineAfterSwitchCase)
 * [blankLinesAfterGuardStatements](#blankLinesAfterGuardStatements)
 * [blankLinesAroundMultilineStatements](#blankLinesAroundMultilineStatements)
 * [blankLinesBeforeComments](#blankLinesBeforeComments)
@@ -188,6 +187,8 @@
 
 # Deprecated Rules (do not use)
 
+* [blankLineAfterSwitchCase](#blankLineAfterSwitchCase)
+* [consistentSwitchCaseSpacing](#consistentSwitchCaseSpacing)
 * [privateStateVariables](#privateStateVariables)
 * [redundantProperty](#redundantProperty)
 * [redundantType](#redundantType)
@@ -396,53 +397,7 @@ Insert a blank line after switch cases (excluding the last case,
 which is followed by a closing brace), or remove them with
 `--blank-line-after-switch-case never`.
 
-Option | Description
---- | ---
-`--blank-line-after-switch-case` | Insert line After switch cases: "always", "multiline-only" (default) or "never"
-
-<details>
-<summary>Examples</summary>
-
-`--blank-line-after-switch-case multiline-only` (default)
-
-```diff
-  switch action {
-  case .engageWarpDrive:
-      navigationComputer.destination = targetedDestination
-      warpDrive.activate()
-+
-  case .handleIncomingEnergyBlast:
-      energyShields.engage()
-  }
-```
-
-`--blank-line-after-switch-case always`
-
-```diff
-  switch action {
-  case .engageWarpDrive:
-      warpDrive.activate()
-+
-  case .handleIncomingEnergyBlast:
-      energyShields.engage()
-  }
-```
-
-`--blank-line-after-switch-case never`
-
-```diff
-  switch action {
-  case .engageWarpDrive:
-      navigationComputer.destination = targetedDestination
-      warpDrive.activate()
--
-  case .handleIncomingEnergyBlast:
-      energyShields.engage()
-  }
-```
-
-</details>
-<br/>
+*Note: blankLineAfterSwitchCase rule is deprecated. Use blankLinesBetweenSwitchCases with `--switch-cases-spaced` instead.*
 
 ## blankLinesAfterGuardStatements
 
@@ -754,6 +709,89 @@ declarations.
 </details>
 <br/>
 
+## blankLinesBetweenSwitchCases
+
+Insert or remove blank lines between switch cases.
+
+Option | Description
+--- | ---
+`--switch-cases-spaced` | Blank lines between switch cases: "always", "consistent" (default), "multiline-only" or "never"
+
+<details>
+<summary>Examples</summary>
+
+With `--switch-cases-spaced consistent` (default), uses whichever spacing
+most of the cases already have:
+
+```diff
+  switch action {
+  case .engageWarpDrive:
+      warpDrive.activate()
+
+  case .enableArtificialGravity:
+      artificialGravityEngine.enable()
++
+  case .handleIncomingEnergyBlast:
+      energyShields.engage()
+  }
+```
+
+```diff
+  switch self {
+  case .mercury:
+      "Mercury"
+-
+  case .venus:
+      "Venus"
+  case .earth:
+      "Earth"
+  }
+```
+
+With `--switch-cases-spaced multiline-only`, adds blank lines if any of the
+cases are multiline. Otherwise the same as `consistent`:
+
+```diff
+  switch action {
+  case .engageWarpDrive:
+      navigationComputer.destination = targetedDestination
+      warpDrive.activate()
++
+  case .enableArtificialGravity:
+      artificialGravityEngine.enable()
++
+  case .handleIncomingEnergyBlast:
+      energyShields.engage()
+  }
+```
+
+With `--switch-cases-spaced always`:
+
+```diff
+  switch action {
+  case .engageWarpDrive:
+      warpDrive.activate()
++
+  case .handleIncomingEnergyBlast:
+      energyShields.engage()
+  }
+```
+
+With `--switch-cases-spaced never`:
+
+```diff
+  switch action {
+  case .engageWarpDrive:
+      warpDrive.activate()
+-
+  case .handleIncomingEnergyBlast:
+      energyShields.engage()
+  }
+```
+
+</details>
+<br/>
+
 ## blockComments
 
 Convert block comments to consecutive single line comments.
@@ -966,40 +1004,7 @@ Replace consecutive spaces with a single space.
 
 Ensures consistent spacing among all of the cases in a switch statement.
 
-Option | Description
---- | ---
-`--blank-line-after-switch-case` | Insert line After switch cases: "always", "multiline-only" (default) or "never"
-
-<details>
-<summary>Examples</summary>
-
-```diff
-  switch action {
-  case .engageWarpDrive:
-      warpDrive.activate()
-
-  case .enableArtificialGravity:
-      artificialGravityEngine.enable()
-+
-  case .handleIncomingEnergyBlast:
-      energyShields.engage()
-  }
-```
-
-```diff
-  switch self {
-  case .mercury:
-      "Mercury"
--
-  case .venus:
-      "Venus"
-  case .earth:
-      "Earth"
-  }
-```
-
-</details>
-<br/>
+*Note: consistentSwitchCaseSpacing rule is deprecated. Renamed to `blankLinesBetweenSwitchCases`.*
 
 ## contentBuilder
 

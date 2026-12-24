@@ -304,8 +304,7 @@ final class IfCaseTests: XCTestCase {
             break
         }
         """
-        let outputWithSpacing = output.replacingOccurrences(of: "\n    }\ndefault:", with: "\n    }\n\ndefault:")
-        testFormatting(for: input, [output, outputWithSpacing], rules: [.ifCase], options: FormatOptions(exhaustiveOnly: false))
+        testFormatting(for: input, output, rule: .ifCase, options: FormatOptions(exhaustiveOnly: false))
     }
 
     func testConsecutiveIfCases() {
@@ -360,8 +359,7 @@ final class IfCaseTests: XCTestCase {
             }
         }
         """
-        let outputWithSpacing = output.replacingOccurrences(of: "\n        default:", with: "\n\n        default:")
-        testFormatting(for: input, [output, outputWithSpacing], rules: [.ifCase], options: FormatOptions(indentCase: true))
+        testFormatting(for: input, output, rule: .ifCase, options: FormatOptions(indentCase: true))
     }
 
     func testContinueInLoop() {
@@ -426,8 +424,7 @@ final class IfCaseTests: XCTestCase {
             break
         }
         """
-        let outputWithSpacing = output.replacingOccurrences(of: "\n    }\ndefault:", with: "\n    }\n\ndefault:")
-        testFormatting(for: input, [output, outputWithSpacing], rules: [.ifCase], options: FormatOptions(exhaustiveOnly: false))
+        testFormatting(for: input, output, rule: .ifCase, options: FormatOptions(exhaustiveOnly: false))
     }
 
     func testDoesNotConvertBooleanCondition() {
@@ -995,10 +992,7 @@ final class IfCaseTests: XCTestCase {
             }
         }
         """
-        let outputWithSpacing = output
-            .replacingOccurrences(of: "\n    case let .failed", with: "\n\n    case let .failed")
-            .replacingOccurrences(of: "\n    default:", with: "\n\n    default:")
-        testFormatting(for: input, [output, outputWithSpacing], rules: [.ifCase])
+        testFormatting(for: input, output, rule: .ifCase)
     }
 
     func testTrailingReturnWithCommentsAndMultilineExpression() {
@@ -1105,8 +1099,7 @@ final class IfCaseTests: XCTestCase {
             return false
         }
         """
-        let outputWithSpacing = output.replacingOccurrences(of: "\n    default:", with: "\n\n    default:")
-        testFormatting(for: input, [output, outputWithSpacing], rules: [.ifCase], options: FormatOptions(exhaustiveOnly: false))
+        testFormatting(for: input, output, rule: .ifCase, options: FormatOptions(exhaustiveOnly: false))
     }
 
     func testDoesNotAbsorbReturnFollowedByAnotherStatement() {

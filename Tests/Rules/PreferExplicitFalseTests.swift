@@ -539,4 +539,26 @@ final class PreferExplicitFalseTests: XCTestCase {
         """
         testFormatting(for: input, output, rule: .preferExplicitFalse)
     }
+
+    func testTrailingClosureInCondition() {
+        let input = """
+        if !foos.contains { $0 == 1 } {
+            print("foo")
+        }
+
+        if !foos.filter { $0 == 1 }.isSorted, bar {
+            print("bar")
+        }
+        """
+        let output = """
+        if foos.contains { $0 == 1 } == false {
+            print("foo")
+        }
+
+        if foos.filter { $0 == 1 }.isSorted == false, bar {
+            print("bar")
+        }
+        """
+        testFormatting(for: input, output, rule: .preferExplicitFalse)
+    }
 }

@@ -5501,7 +5501,7 @@ final class RedundantSelfTests: XCTestCase {
         }
         """
         let options = FormatOptions(swiftVersion: "5.9")
-        testFormatting(for: input, rule: .redundantSelf, options: options, exclude: [.indent, .wrapMultilineConditionalAssignment])
+        testFormatting(for: input, rule: .redundantSelf, options: options, exclude: [.wrapMultilineConditionalAssignment])
     }
 
     func testRedundantSelfWithSwitchExpressionInGuardLetBindingChain() {

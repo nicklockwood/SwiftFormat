@@ -2368,4 +2368,13 @@ final class UnusedArgumentsTests: XCTestCase {
         """
         testFormatting(for: input, output, rule: .unusedArguments)
     }
+
+    func testLoopVariableUsedAfterTrailingClosureInSequence() {
+        let input = """
+        for foo in foos.map { $0 + 1 } + bars {
+            print(foo)
+        }
+        """
+        testFormatting(for: input, rule: .unusedArguments)
+    }
 }

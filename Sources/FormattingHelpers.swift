@@ -271,8 +271,7 @@ extension Formatter {
         }
         let staticSelf = selfKeyword == "Self"
         let exclusionList = exclude.union(_FormatRules.globalSwiftFunctions)
-        guard !isAdditionalSelfRequired(i),
-              let dotIndex = index(of: .nonSpaceOrLinebreak, after: i, if: {
+        guard let dotIndex = index(of: .nonSpaceOrLinebreak, after: i, if: {
                   $0 == .operator(".", .infix)
               }),
               !exclude.contains(selfKeyword),
@@ -282,7 +281,8 @@ extension Formatter {
               case let name = token.unescaped(), (include.map { $0.contains(name) } ?? true),
               !isSymbol(at: nextIndex, in: exclusionList),
               staticSelf || !selfRequired.containsMatch(for: name),
-              !backticksRequired(at: nextIndex, ignoreLeadingDot: true)
+              !backticksRequired(at: nextIndex, ignoreLeadingDot: true),
+              !isAdditionalSelfRequired(i)
         else {
             return false
         }

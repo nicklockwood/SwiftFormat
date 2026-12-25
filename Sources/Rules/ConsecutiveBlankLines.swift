@@ -17,13 +17,15 @@ public extension FormatRule {
             guard let prevIndex = formatter.index(of: .nonSpace, before: i, if: { $0.isLinebreak }) else {
                 return
             }
+            let nextIndex = formatter.index(of: .nonSpace, after: i)
+            if let nextIndex, !formatter.tokens[nextIndex].isLinebreak {
+                return
+            }
             if let scope = formatter.currentScope(at: i), scope.isMultilineStringDelimiter {
                 return
             }
-            if let nextIndex = formatter.index(of: .nonSpace, after: i) {
-                if formatter.tokens[nextIndex].isLinebreak {
-                    formatter.removeTokens(in: i + 1 ... nextIndex)
-                }
+            if let nextIndex {
+                formatter.removeTokens(in: i + 1 ... nextIndex)
             } else if !formatter.options.fragment {
                 formatter.removeTokens(in: i ..< formatter.tokens.count)
             }

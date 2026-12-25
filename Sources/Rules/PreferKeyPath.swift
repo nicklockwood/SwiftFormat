@@ -40,10 +40,10 @@ public extension FormatRule {
             }
             guard case let .identifier(name) = prevToken,
                   ["map", "flatMap", "compactMap", "allSatisfy", "filter", "contains"].contains(name),
-                  !formatter.isInsideSwiftTestingExpectation(at: i),
                   let nextIndex = formatter.index(of: .nonSpaceOrLinebreak, after: i, if: {
                       $0 == .identifier("$0")
                   }),
+                  !formatter.isInsideSwiftTestingExpectation(at: i),
                   let endIndex = formatter.endOfScope(at: i),
                   let lastIndex = formatter.index(of: .nonSpaceOrLinebreak, before: endIndex)
             else {

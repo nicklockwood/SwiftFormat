@@ -27,7 +27,7 @@ public extension FormatRule {
                   let prevToken = formatter.token(at: prevIndex),
                   formatter.isValidEndOfType(at: prevIndex),
                   // Find and parse the type that comes before the .init call
-                  let startOfTypeIndex = Array(0 ..< dotIndex).reversed().last(where: { typeIndex in
+                  let startOfTypeIndex = (formatter.startOfPossibleType(before: dotIndex) ..< dotIndex).first(where: { typeIndex in
                       guard let type = formatter.parseType(at: typeIndex) else { return false }
                       return (formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: type.range.upperBound) == dotIndex
                           // Since `Foo.init` is potentially a valid type, the `.init` may be parsed as part of the type name
@@ -101,6 +101,21 @@ public extension FormatRule {
 }
 
 extension Formatter {
+    /// The earliest index that a type ending before the given index could start at, since types can't
+    /// include the start of the enclosing scope, a separator, an assignment, or the end of a block.
+    func startOfPossibleType(before index: Int) -> Int {
+        let precedingIndex = self.index(before: index, where: { token in
+            switch token {
+            case .startOfScope, .delimiter, .operator("=", .infix),
+                 .endOfScope("}"), .endOfScope("case"), .endOfScope("default"), .endOfScope("#endif"):
+                return true
+            default:
+                return false
+            }
+        })
+        return precedingIndex.map { $0 + 1 } ?? 0
+    }
+
     /// Whether a parameter of a function enclosing the given index has the given internal name
     func isFunctionParameter(named name: String, at index: Int) -> Bool {
         var scopeIndex = index

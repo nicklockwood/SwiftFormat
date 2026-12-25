@@ -38,9 +38,8 @@ extension Formatter {
     /// Returns the range to remove if the `else` at `elseKeywordIndex` is a redundant
     /// `else { EmptyView() }` in a result builder, or `nil` if it should be preserved.
     func redundantEmptyViewElseRange(at elseKeywordIndex: Int) -> ClosedRange<Int>? {
-        guard isInResultBuilder(at: elseKeywordIndex),
-              // Skip `else if` chains — only plain `else` can be redundant
-              next(.nonSpaceOrCommentOrLinebreak, after: elseKeywordIndex) != .keyword("if"),
+        // Skip `else if` chains — only plain `else` can be redundant
+        guard next(.nonSpaceOrCommentOrLinebreak, after: elseKeywordIndex) != .keyword("if"),
               // Verify the preceding if-body closes with `}`
               let previousTokenIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: elseKeywordIndex),
               tokens[previousTokenIndex] == .endOfScope("}"),
@@ -56,7 +55,9 @@ extension Formatter {
               index(of: .nonSpaceOrCommentOrLinebreak, after: elseExpressionRange.upperBound) == endOfElseBody,
               tokens[(startOfElseBody + 1) ..< firstTokenInElseBody].allSatisfy(\.isSpaceOrLinebreak),
               tokens[(elseExpressionRange.upperBound + 1) ..< endOfElseBody].allSatisfy(\.isSpaceOrLinebreak),
-              expressionIsEmptyView(in: elseExpressionRange)
+              expressionIsEmptyView(in: elseExpressionRange),
+              // Detecting result builders is expensive, so only do it once everything else matches
+              isInResultBuilder(at: elseKeywordIndex)
         else {
             return nil
         }

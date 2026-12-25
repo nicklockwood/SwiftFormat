@@ -18,6 +18,13 @@ public extension FormatRule {
         formatter.forEachToken { i, token in
             switch token {
             case .identifier("assert"), .identifier("precondition"):
+                // Methods named `assert` or `precondition` may not have a failure counterpart
+                if let dotIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: i, if: { $0.isOperator(".") }),
+                   formatter.last(.nonSpaceOrCommentOrLinebreak, before: dotIndex) != .identifier("Swift")
+                {
+                    return
+                }
+
                 guard let scopeStart = formatter.index(of: .nonSpace, after: i, if: {
                     $0 == .startOfScope("(")
                 }), let identifierIndex = formatter.index(of: .nonSpaceOrLinebreak, after: scopeStart, if: {

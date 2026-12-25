@@ -950,6 +950,267 @@ final class UnusedArgumentsTests: XCTestCase {
         testFormatting(for: input, rule: .unusedArguments, options: options)
     }
 
+    func testArgumentMatchedAfterInlineLetNotMarkedUnused() {
+        let input = """
+        func title(of row: Row, section: Int) -> String? {
+            if case .item(let title, section) = row {
+                return title
+            }
+            return nil
+        }
+        """
+        let options = FormatOptions(hoistPatternLet: false)
+        testFormatting(for: input, rule: .unusedArguments, options: options)
+    }
+
+    func testArgumentMatchedAfterInlineLetInSwitchCaseNotMarkedUnused() {
+        let input = """
+        func title(of row: Row, section: Int) -> String? {
+            switch row {
+            case .item(.some(let title), section):
+                return title
+            default:
+                return nil
+            }
+        }
+        """
+        let options = FormatOptions(hoistPatternLet: false)
+        testFormatting(for: input, rule: .unusedArguments, options: options)
+    }
+
+    func testArgumentShadowedByInlineLetInSwitchCaseMarkedUnused() {
+        let input = """
+        func title(of row: Row, section: Int) -> String {
+            switch row {
+            case .item(let title, let section):
+                return title + section
+            }
+        }
+        """
+        let output = """
+        func title(of row: Row, section _: Int) -> String {
+            switch row {
+            case .item(let title, let section):
+                return title + section
+            }
+        }
+        """
+        let options = FormatOptions(hoistPatternLet: false)
+        testFormatting(for: input, output, rule: .unusedArguments, options: options)
+    }
+
+    func testArgumentMatchedAfterNestedInlineLetNotMarkedUnused() {
+        let input = """
+        func test(value: Test, bar: Int, baaz: Int) {
+            switch value {
+            case .foo(let .bar(foo, bar), baaz):
+                print(foo, bar)
+            default:
+                break
+            }
+        }
+        """
+        let output = """
+        func test(value: Test, bar _: Int, baaz: Int) {
+            switch value {
+            case .foo(let .bar(foo, bar), baaz):
+                print(foo, bar)
+            default:
+                break
+            }
+        }
+        """
+        let options = FormatOptions(hoistPatternLet: false)
+        testFormatting(for: input, output, rule: .unusedArguments, options: options)
+    }
+
+    func testArgumentMatchedAfterMultipleNestedInlineLetsNotMarkedUnused() {
+        let input = """
+        func test(value: Test, section: Int) {
+            switch value {
+            case .foo(let .bar(foo, bar), let .bar(baaz, quux), section):
+                print(foo, bar, baaz, quux)
+            default:
+                break
+            }
+        }
+        """
+        let options = FormatOptions(hoistPatternLet: false)
+        testFormatting(for: input, rule: .unusedArguments, options: options, exclude: [.hoistPatternLet])
+    }
+
+    func testArgumentShadowedAfterNestedInlineLetMarkedUnused() {
+        let input = """
+        func test(value: Test, baaz: Int) {
+            switch value {
+            case .foo(let .bar(foo, bar), let baaz):
+                print(foo, bar, baaz)
+            default:
+                break
+            }
+        }
+        """
+        let output = """
+        func test(value: Test, baaz _: Int) {
+            switch value {
+            case .foo(let .bar(foo, bar), let baaz):
+                print(foo, bar, baaz)
+            default:
+                break
+            }
+        }
+        """
+        let options = FormatOptions(hoistPatternLet: false)
+        testFormatting(for: input, output, rule: .unusedArguments, options: options)
+    }
+
+    func testArgumentsShadowedByNestedInlineLetsMarkedUnused() {
+        let input = """
+        func test(value: Test, foo: Int, bar: Int) {
+            switch value {
+            case .foo(let .bar(foo, bar), let baaz):
+                print(foo, bar, baaz)
+            default:
+                break
+            }
+        }
+        """
+        let output = """
+        func test(value: Test, foo _: Int, bar _: Int) {
+            switch value {
+            case .foo(let .bar(foo, bar), let baaz):
+                print(foo, bar, baaz)
+            default:
+                break
+            }
+        }
+        """
+        let options = FormatOptions(hoistPatternLet: false)
+        testFormatting(for: input, output, rule: .unusedArguments, options: options)
+    }
+
+    func testArgumentShadowedByFirstInlineLetInIfCaseMarkedUnused() {
+        let input = """
+        func test(value: Test, foo: Int) {
+            if case .foo(let foo, let bar) = value {
+                print(foo, bar)
+            }
+        }
+        """
+        let output = """
+        func test(value: Test, foo _: Int) {
+            if case .foo(let foo, let bar) = value {
+                print(foo, bar)
+            }
+        }
+        """
+        let options = FormatOptions(hoistPatternLet: false)
+        testFormatting(for: input, output, rule: .unusedArguments, options: options)
+    }
+
+    func testArgumentShadowedByFirstHoistedLetInIfCaseMarkedUnused() {
+        let input = """
+        func test(value: Test, foo: Int) {
+            if case let .foo(foo, bar) = value {
+                print(foo, bar)
+            }
+        }
+        """
+        let output = """
+        func test(value: Test, foo _: Int) {
+            if case let .foo(foo, bar) = value {
+                print(foo, bar)
+            }
+        }
+        """
+        let options = FormatOptions(hoistPatternLet: false)
+        testFormatting(for: input, output, rule: .unusedArguments, options: options, exclude: [.hoistPatternLet])
+    }
+
+    func testArgumentShadowedByPatternMatchingItselfNotMarkedUnused() {
+        let input = """
+        func test(foo: Test) {
+            if case .foo(let foo, let bar) = foo {
+                print(foo, bar)
+            }
+        }
+        """
+        let options = FormatOptions(hoistPatternLet: false)
+        testFormatting(for: input, rule: .unusedArguments, options: options)
+    }
+
+    func testArgumentUsedAfterShadowingPatternWithMultipleConditionsNotMarkedUnused() {
+        let input = """
+        func test(value: Test, foo: Int) {
+            if case .foo(let foo, let bar) = value, let baaz = bar.baaz {
+                print(foo, baaz)
+            }
+            print(foo)
+        }
+        """
+        let options = FormatOptions(hoistPatternLet: false)
+        testFormatting(for: input, rule: .unusedArguments, options: options)
+    }
+
+    func testArgumentShadowedByPatternWithWhereClauseMarkedUnused() {
+        let input = """
+        func test(value: Test, foo: Int) {
+            switch value {
+            case .foo(let foo, let bar) where foo > bar:
+                print(foo)
+            default:
+                break
+            }
+        }
+        """
+        let output = """
+        func test(value: Test, foo _: Int) {
+            switch value {
+            case .foo(let foo, let bar) where foo > bar:
+                print(foo)
+            default:
+                break
+            }
+        }
+        """
+        let options = FormatOptions(hoistPatternLet: false)
+        testFormatting(for: input, output, rule: .unusedArguments, options: options)
+    }
+
+    func testArgumentUsedAfterCatchPatternWithWhereClauseNotMarkedUnused() {
+        let input = """
+        func test(foo: Int) {
+            do {
+                try bar()
+            } catch Failure.foo(let foo, let bar) where foo > bar {
+                print(foo)
+            } catch {
+                print(foo)
+            }
+        }
+        """
+        let options = FormatOptions(hoistPatternLet: false)
+        testFormatting(for: input, rule: .unusedArguments, options: options)
+    }
+
+    func testArgumentShadowedByGuardWithClosureMarkedUnused() {
+        let input = """
+        func test(foo: Int?, values: [Int]) {
+            guard let foo = values.first(where: { $0 > 1 }) else { return }
+
+            print(foo)
+        }
+        """
+        let output = """
+        func test(foo _: Int?, values: [Int]) {
+            guard let foo = values.first(where: { $0 > 1 }) else { return }
+
+            print(foo)
+        }
+        """
+        testFormatting(for: input, output, rule: .unusedArguments, exclude: [.wrapConditionalBodies])
+    }
+
     func testSecondConditionAfterTupleMarkedUnused() {
         let input = """
         func foobar(bar: Int) {

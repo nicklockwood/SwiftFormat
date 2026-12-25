@@ -5383,10 +5383,16 @@ extension Formatter {
     {
         var isDeclaration = false
         var wasDeclaration = false
+        // For an inline `let` like `.foo(let bar, baz)`, the end of the element it applies to
+        var inlineBindingEnd: Int?
+        // Whether the declaration is a pattern like `case .foo(let bar)` or `case let .foo(bar)`
+        var isPattern = false
         var isConditional = false
         var isGuard = false
         var locals = locals
         var tempLocals = Set<String>()
+        // Locals before the conditions or pattern of a statement, restored after its body
+        var localsBeforeConditions: Set<String>?
         // Locals at the start of each enclosing `#if` block. A declaration in one branch
         // isn't visible in the other branches, and may not be visible after the `#endif`.
         var conditionalCompilationLocals = [Set<String>]()
@@ -5409,12 +5415,21 @@ extension Formatter {
         var i = range.lowerBound
         while i < range.upperBound {
             if isStartOfStatement(at: i, treatingCollectionKeysAsStart: false),
+               // An inline `let` or `var` inside a pattern isn't a new statement
+               ![.keyword("let"), .keyword("var")].contains(tokens[i]) || currentScope(at: i) != .startOfScope("("),
                // Immediately following an `=` operator, if or switch keywords
                // are expressions rather than statements.
                lastToken(before: i, where: { !$0.isSpaceOrCommentOrLinebreak })?.isOperator("=") != true,
                // The operand of an `unsafe` expression isn't a new statement either.
                index(of: .nonSpaceOrCommentOrLinebreak, before: i).map({ !isUnsafeExpression(at: $0) }) ?? true
             {
+                if let start = startOfConditionalStatement(at: i), start != i,
+                   tokens[start] != .keyword("guard"), !isRepeatWhileCondition(at: start)
+                {
+                    localsBeforeConditions = localsBeforeConditions ?? locals
+                } else {
+                    localsBeforeConditions = nil
+                }
                 pushLocals()
                 wasDeclaration = false
             }
@@ -5424,6 +5439,11 @@ extension Formatter {
                 isGuard = true
             case .keyword("let"), .keyword("var"), .keyword("func"), .keyword("for"):
                 isDeclaration = true
+                inlineBindingEnd = currentScope(at: i) == .startOfScope("(")
+                    ? index(after: i) { $0 == .delimiter(",") || $0.isEndOfScope }
+                    : nil
+                isPattern = inlineBindingEnd != nil || [.keyword("case"), .endOfScope("case")]
+                    .contains(last(.nonSpaceOrCommentOrLinebreak, before: i))
                 var i = i
                 while let scopeStart = index(of: .startOfScope("("), before: i) {
                     i = scopeStart
@@ -5439,9 +5459,9 @@ extension Formatter {
                        scopeType(at: $0) == .dictionary
                    }) ?? false
                 {
-                    if isDeclaration {
+                    if isDeclaration, i < inlineBindingEnd ?? range.upperBound {
                         switch next(.nonSpaceOrCommentOrLinebreak, after: i) {
-                        case .delimiter(",")? where !isConditional, .endOfScope(")")?, .operator("=", .infix)?:
+                        case .delimiter(",")? where !isConditional || isPattern, .endOfScope(")")?, .operator("=", .infix)?:
                             tempLocals.insert(name)
                             break outer
                         default:
@@ -5492,7 +5512,8 @@ extension Formatter {
                                in: i + 1 ..< endIndex)
                     pushLocals()
                 } else {
-                    let prevLocals = locals
+                    let prevLocals = localsBeforeConditions ?? locals
+                    localsBeforeConditions = nil
                     pushLocals()
                     removeUsed(from: &argNames, with: &associatedData,
                                locals: locals, respectingClosureParameterShadowing: respectingClosureParameterShadowing,
@@ -5517,6 +5538,11 @@ extension Formatter {
                 i = endIndex - 1
             case .operator("=", .infix), .delimiter(":"), .startOfScope(":"),
                  .keyword("in"), .keyword("where"):
+                if token == .keyword("where"), isPattern {
+                    // Names bound by the pattern are visible in its `where` clause
+                    localsBeforeConditions = localsBeforeConditions ?? locals
+                    locals.formUnion(tempLocals)
+                }
                 wasDeclaration = isDeclaration
                 isDeclaration = false
             case .delimiter(","):

@@ -608,6 +608,23 @@ final class TokenizerTests: XCTestCase {
         XCTAssertEqual(tokenize(input), output)
     }
 
+    func testOperatorTypesAfterIndentedMultilineStringWithInterpolation() {
+        let input = """
+            \"\""
+            \\(a + b)
+              \\(-c)
+            \"\"" + d! + /e/
+        """
+        let operators = tokenize(input).filter(\.isOperator)
+        XCTAssertEqual(operators, [
+            .operator("+", .infix),
+            .operator("-", .prefix),
+            .operator("+", .infix),
+            .operator("!", .postfix),
+            .operator("+", .infix),
+        ])
+    }
+
     func testMultilineStringWithEscapedTripleQuote() {
         let input = "\"\"\"\n\\\"\"\"\n\"\"\""
         let output: [Token] = [

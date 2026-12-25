@@ -20,8 +20,9 @@ public extension FormatRule {
                   let prevIndex = formatter.index(of: .nonSpace, before: i),
                   formatter.isConstant(at: prevIndex), let startIndex = formatter.startOfValue(at: prevIndex),
                   !formatter.isOperator(at: formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: startIndex)),
-                  let nextIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: i), !formatter.isConstant(at: nextIndex) ||
-                  formatter.isOperator(at: formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: nextIndex)),
+                  let nextIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: i),
+                  let nextValueIndex = formatter.indexOfValue(at: nextIndex), !formatter.isConstant(at: nextValueIndex) ||
+                  formatter.isOperator(at: formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: nextValueIndex)),
                   let endIndex = formatter.endOfExpression(at: nextIndex, upTo: [
                       .operator("&&", .infix), .operator("||", .infix),
                       .operator("?", .infix), .operator(":", .infix),
@@ -135,6 +136,14 @@ extension Formatter {
         default:
             return false
         }
+    }
+
+    /// The index of the value after any prefix operator, like the `1` in `-1`
+    func indexOfValue(at index: Int) -> Int? {
+        guard tokens[index].isOperator(ofType: .prefix), tokens[index] != .operator(".", .prefix) else {
+            return index
+        }
+        return self.index(of: .nonSpaceOrCommentOrLinebreak, after: index)
     }
 
     func startOfValue(at index: Int) -> Int? {

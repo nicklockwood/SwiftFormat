@@ -39,6 +39,53 @@ final class TypeSugarTests: XCTestCase {
         testFormatting(for: input, rule: .typeSugar)
     }
 
+    func testTrailingCommaRemovedWhenConvertedToSugar() {
+        let input = """
+        let a: Array<Int,>
+        let b: Optional<
+            Int,
+        >
+        let c: Dictionary<String, Int,>
+        """
+        let output = """
+        let a: [Int]
+        let b: Int?
+        let c: [String: Int]
+        """
+        let options = FormatOptions(shortOptionals: .always)
+        testFormatting(for: input, output, rule: .typeSugar, options: options)
+    }
+
+    func testTypeWithTrailingLineCommentNotConvertedToSugar() {
+        let input = """
+        let a: Array<
+            Int // note
+        >
+        let b: Array<
+            Int, // note
+        >
+        let c: Optional<Int // note
+            ,>
+        """
+        testFormatting(for: input, rule: .typeSugar, exclude: [.trailingCommas, .leadingDelimiters])
+    }
+
+    func testTypeWithCommentAfterTrailingCommaNotConvertedToSugar() {
+        let input = """
+        let a: Array<Int, /* note */>
+        """
+        testFormatting(for: input, rule: .typeSugar, exclude: [.trailingCommas])
+    }
+
+    func testGenericListContainingOnlyACommaNotConvertedToSugar() {
+        let input = """
+        let a: Array<,>
+        let b: Dictionary<,>
+        let c: Optional<,>
+        """
+        testFormatting(for: input, rule: .typeSugar, exclude: [.trailingCommas])
+    }
+
     func testArrayTypeReferenceConvertedToSugar() {
         let input = """
         let type = Array<Foo>.Type

@@ -32,6 +32,21 @@ final class TypeSugarTests: XCTestCase {
         testFormatting(for: input, output, rule: .typeSugar)
     }
 
+    func testSwiftModuleSelectorStrippedWhenConvertedToSugar() {
+        let input = """
+        let a: Swift::Array<Swift::String>
+        let b: Swift::Dictionary<String, Int>
+        let c: Swift::Optional<Foo>
+        """
+        let output = """
+        let a: [Swift::String]
+        let b: [String: Int]
+        let c: Foo?
+        """
+        let options = FormatOptions(shortOptionals: .always)
+        testFormatting(for: input, output, rule: .typeSugar, options: options)
+    }
+
     func testArrayNestedTypeAliasNotConvertedToSugar() {
         let input = """
         typealias Indices = Array<Foo>.Indices
@@ -324,6 +339,15 @@ final class TypeSugarTests: XCTestCase {
         func bar(_ value: Foo<Bar>.Optional<String>) {}
         func baz(_ value: Foo<Bar>.Array<String>) {}
         func quux(_ value: Foo.Dictionary<String, Int>) {}
+        """
+        testFormatting(for: input, rule: .typeSugar, exclude: [.unusedArguments])
+    }
+
+    func testModuleSelectorTypesNamedLikeStandardTypesNotConvertedToSugar() {
+        let input = """
+        func foo(_ value: Foo::Optional<String>) {}
+        func bar(_ value: Foo::Array<String>) {}
+        func baz(_ value: Foo::Dictionary<String, Int>) {}
         """
         testFormatting(for: input, rule: .typeSugar, exclude: [.unusedArguments])
     }

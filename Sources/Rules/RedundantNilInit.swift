@@ -28,25 +28,11 @@ public extension FormatRule {
                 return
             }
 
-            // Preserve as-is in result builders
-            if formatter.isInResultBuilder(at: varIndex) {
-                return
-            }
-
             if let parentType = declaration.parentType {
                 // Check if this is in a Codable type
                 if parentType.conformances.contains(where: {
                     ["Codable", "Decodable"].contains($0.conformance.string)
                 }) {
-                    return
-                }
-
-                // Preserve the value if the struct has a synthesized memberwise init
-                // before Swift 5.2
-                if parentType.keyword == "struct",
-                   formatter.index(of: .keyword("init"), after: parentType.openBraceIndex) == nil,
-                   formatter.options.swiftVersion < "5.2"
-                {
                     return
                 }
             }
@@ -56,11 +42,23 @@ public extension FormatRule {
                   type.isOptionalType
             else { return }
 
+            // Preserve the value if the struct has a synthesized memberwise init
+            // before Swift 5.2
+            if let parentType = declaration.parentType,
+               parentType.keyword == "struct",
+               formatter.options.swiftVersion < "5.2",
+               formatter.index(of: .keyword("init"), after: parentType.openBraceIndex) == nil
+            {
+                return
+            }
+
             switch formatter.options.nilInit {
             case .remove:
                 // Remove `= nil` if it exists
                 if let valueInfo = propertyDeclaration.value,
-                   formatter.tokens[valueInfo.expressionRange] == [.identifier("nil")]
+                   formatter.tokens[valueInfo.expressionRange] == [.identifier("nil")],
+                   // Preserve as-is in result builders
+                   !formatter.isInResultBuilder(at: varIndex)
                 {
                     // Remove from the space before = to the end of the value
                     let startIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: valueInfo.assignmentIndex, if: { !$0.isSpaceOrCommentOrLinebreak }) ?? valueInfo.assignmentIndex - 1
@@ -71,7 +69,10 @@ public extension FormatRule {
 
             case .insert:
                 // Insert `= nil` if it doesn't exist and this is a stored property
-                if propertyDeclaration.value == nil, declaration.isStoredProperty {
+                if propertyDeclaration.value == nil, declaration.isStoredProperty,
+                   // Preserve as-is in result builders
+                   !formatter.isInResultBuilder(at: varIndex)
+                {
                     let tokens: [Token] = [.space(" "), .operator("=", .infix), .space(" "), .identifier("nil")]
                     formatter.insert(tokens, at: type.range.upperBound + 1)
                 }

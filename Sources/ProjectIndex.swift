@@ -1440,11 +1440,7 @@ struct ProjectIndex {
             else { return nil }
             isBuilder = isBuilder || declaration.attributedArgumentIndices.contains(parameter)
         }
-        let localDeclarations = formatter.tokens.enumerated().compactMap { index, token -> Int? in
-            guard ["let", "var", "func"].contains(token.string),
-                  formatter.namesInDeclaration(at: index)?.contains(name) == true else { return nil }
-            return index
-        }
+        let localDeclarations = formatter.variableAndFunctionIndicesByName()[name] ?? []
         // Private overloads and local function values aren't represented in the project index.
         if localDeclarations.contains(where: {
             formatter.tokens[$0] == .keyword("func")
@@ -1453,7 +1449,9 @@ struct ProjectIndex {
         }) {
             return nil
         }
-        let declarations = formatter.parseDeclarations(in: formatter.tokens.indices, _useForEachToken: false)
+        let declarations = formatter.canCacheDeclarations
+            ? formatter.parseDeclarations(_useForEachToken: false)
+            : formatter.parseDeclarations(in: formatter.tokens.indices, _useForEachToken: false)
         var hasPrivateOverload = false
         declarations.forEachRecursiveDeclaration { declaration in
             if declaration.name == name || isInitializer && declaration.keyword == "init" && declaration.parentType?.fullyQualifiedName == name,

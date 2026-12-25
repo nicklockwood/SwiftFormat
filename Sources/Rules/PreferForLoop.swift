@@ -340,8 +340,16 @@ extension Formatter {
         in project: ProjectIndex
     ) -> [SourceFileIndex.PropertyDeclaration] {
         guard !types.isEmpty else { return [] }
+        // Many properties share the same type, and there may be a lot of them in the project
+        var matchingTypes = [String: Bool]()
         return project.propertyDeclarations().filter { property in
-            !property.isStatic && property.type.map { types.contains(baseTypeName(of: $0)) } == true
+            guard !property.isStatic, let type = property.type else { return false }
+            if let isMatch = matchingTypes[type] {
+                return isMatch
+            }
+            let isMatch = types.contains(baseTypeName(of: type))
+            matchingTypes[type] = isMatch
+            return isMatch
         }
     }
 

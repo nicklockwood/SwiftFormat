@@ -187,7 +187,7 @@ public extension Formatter {
         if case .startOfScope = startToken {
             startIndex = index
         } else if let index = self.index(of: .startOfScope, before: index, if: {
-            ![.startOfScope("//"), .startOfScope("#!")].contains($0)
+            $0 != .startOfScope("//") && $0 != .startOfScope("#!")
         }) {
             startToken = tokens[index]
             startIndex = index
@@ -204,17 +204,31 @@ public extension Formatter {
             assert(endIndex ?? index >= index)
             return endIndex
         }
-        while let endIndex = self.index(after: startIndex, where: {
-            $0.isEndOfScope(startToken)
-        }), let token = token(at: endIndex) {
-            if token == .endOfScope("}") {
-                assert(endIndex >= index)
-                return endIndex
-            }
-            startIndex = endIndex
-            startToken = token
+        return endOfBraceScope(at: startIndex)
+    }
+
+    /// Returns the index of the closing brace for the opening brace at the given index.
+    /// Cached because these scopes can be very long, and are looked up by many different rules.
+    private func endOfBraceScope(at openBraceIndex: Int) -> Int? {
+        if derivedCaches.endOfBraceScopes.mutationCount != mutationCount {
+            derivedCaches.endOfBraceScopes = (mutationCount, [:])
+        } else if let endOfScope = derivedCaches.endOfBraceScopes.value[openBraceIndex] {
+            return endOfScope
         }
-        return nil
+        var endOfScope: Int?
+        var startIndex = openBraceIndex
+        var startToken = tokens[openBraceIndex]
+        while let endIndex = index(after: startIndex, where: { $0.isEndOfScope(startToken) }) {
+            // Each `case` of a switch statement closes the previous one
+            startIndex = endIndex
+            startToken = tokens[endIndex]
+            if startToken == .endOfScope("}") {
+                endOfScope = endIndex
+                break
+            }
+        }
+        derivedCaches.endOfBraceScopes.value[openBraceIndex] = .some(endOfScope)
+        return endOfScope
     }
 
     /// Returns the end of the expression at the specified index, optionally stopping at any of the specified tokens
@@ -807,6 +821,17 @@ extension Formatter {
         guard token(at: i) == .startOfScope("{") else {
             return false
         }
+        if derivedCaches.closures.mutationCount != mutationCount {
+            derivedCaches.closures = (mutationCount, [:])
+        } else if let isClosure = derivedCaches.closures.value[i] {
+            return isClosure
+        }
+        let isClosure = isOpenBraceStartOfClosure(at: i)
+        derivedCaches.closures.value[i] = isClosure
+        return isClosure
+    }
+
+    private func isOpenBraceStartOfClosure(at i: Int) -> Bool {
         if isConditionalStatement(at: i) {
             if let endIndex = endOfScope(at: i),
                [.startOfScope("("), .operator(".", .infix)]
@@ -4060,6 +4085,22 @@ extension Formatter {
         }
     }
 
+    /// The indices of the `let`, `var` and `func` keywords declaring each name in the file, in source order.
+    func variableAndFunctionIndicesByName() -> [String: [Int]] {
+        if let cached = derivedCaches.variableAndFunctionIndices, cached.mutationCount == mutationCount {
+            return cached.value
+        }
+        var indices = [String: [Int]]()
+        for (index, token) in tokens.enumerated() {
+            guard case let .keyword(keyword) = token, ["let", "var", "func"].contains(keyword) else { continue }
+            for name in namesInDeclaration(at: index) ?? [] {
+                indices[name, default: []].append(index)
+            }
+        }
+        derivedCaches.variableAndFunctionIndices = (mutationCount, indices)
+        return indices
+    }
+
     /// The type of scope that a declaration is contained within
     enum DeclarationScope {
         /// The declaration is a top-level global
@@ -5607,6 +5648,18 @@ extension Formatter {
     /// Only use unambiguous, explicitly typed bindings. Unknown and shadowed names
     /// are deliberately left alone rather than guessing their types.
     func explicitBindingTypes() -> [String: [ExplicitBindingType]] {
+        let cacheable = canCacheDeclarations
+        if cacheable, let cached = derivedCaches.explicitBindingTypes, cached.mutationCount == mutationCount {
+            return cached.value
+        }
+        let types = parseExplicitBindingTypes()
+        if cacheable {
+            derivedCaches.explicitBindingTypes = (mutationCount, types)
+        }
+        return types
+    }
+
+    private func parseExplicitBindingTypes() -> [String: [ExplicitBindingType]] {
         var types = [String: [ExplicitBindingType]]()
         var genericNames = Set<String>()
         parseDeclarations().forEachRecursiveDeclaration { declaration in
@@ -5661,6 +5714,7 @@ extension Formatter {
                 }
             }
         }
+        guard !genericNames.isEmpty else { return types }
         return types.mapValues { values in
             values.map { value in
                 var value = value
@@ -5684,7 +5738,7 @@ extension Formatter {
             if let range = declaration.asTypeDeclaration?.genericParameters?.range {
                 genericNames.formUnion(tokens[range].filter(\.isIdentifier).map(\.string))
             }
-            if declaration.keyword == "func",
+            if allowInferredTypes, declaration.keyword == "func",
                ([declaration] + declaration.parentDeclarations).contains(where: {
                    $0.visibility() == .private || $0.visibility() == .fileprivate
                }),
@@ -5693,11 +5747,13 @@ extension Formatter {
                 shadowedFunctions.insert(name)
             }
         }
-        forEach(.keyword("func")) { i, _ in
-            if declarationScope(at: i) == .local,
-               let name = parseFunctionDeclaration(keywordIndex: i)?.name
-            {
-                shadowedFunctions.insert(name)
+        if allowInferredTypes {
+            forEach(.keyword("func")) { i, _ in
+                if declarationScope(at: i) == .local,
+                   let name = parseFunctionDeclaration(keywordIndex: i)?.name
+                {
+                    shadowedFunctions.insert(name)
+                }
             }
         }
         let fileURL = currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")

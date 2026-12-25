@@ -5387,6 +5387,8 @@ extension Formatter {
         var isGuard = false
         var locals = locals
         var tempLocals = Set<String>()
+        // Locals at the start of the current `guard`. Its own bindings aren't visible in its `else` block.
+        var localsBeforeGuard = Set<String>()
         // Locals at the start of each enclosing `#if` block. A declaration in one branch
         // isn't visible in the other branches, and may not be visible after the `#endif`.
         var conditionalCompilationLocals = [Set<String>]()
@@ -5422,6 +5424,7 @@ extension Formatter {
             outer: switch token {
             case .keyword("guard"):
                 isGuard = true
+                localsBeforeGuard = locals
             case .keyword("let"), .keyword("var"), .keyword("func"), .keyword("for"):
                 isDeclaration = true
                 var i = i
@@ -5488,9 +5491,10 @@ extension Formatter {
                     }
                 } else if isGuard {
                     removeUsed(from: &argNames, with: &associatedData,
-                               locals: locals, respectingClosureParameterShadowing: respectingClosureParameterShadowing,
+                               locals: localsBeforeGuard, respectingClosureParameterShadowing: respectingClosureParameterShadowing,
                                in: i + 1 ..< endIndex)
                     pushLocals()
+                    isGuard = false
                 } else {
                     let prevLocals = locals
                     pushLocals()
@@ -5500,7 +5504,6 @@ extension Formatter {
                     locals = prevLocals
                 }
 
-                isGuard = false
                 i = endIndex
             case .endOfScope("case"), .endOfScope("default"):
                 pushLocals()

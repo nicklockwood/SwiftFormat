@@ -605,6 +605,56 @@ final class RedundantEquatableTests: XCTestCase {
         testFormatting(for: input, rule: .redundantEquatable)
     }
 
+    func testPreserveCustomEquatableImplementationComparingMetatype() {
+        // Metatypes like `Screen.Type` support `==` but are not Equatable.
+        let input = """
+        struct Route: Equatable {
+            let path: String
+            let screen: Screen.Type
+            let decoder: any Decodable.Type
+
+            static func == (lhs: Route, rhs: Route) -> Bool {
+                lhs.path == rhs.path
+                    && lhs.screen == rhs.screen
+                    && lhs.decoder == rhs.decoder
+            }
+        }
+        """
+
+        testFormatting(for: input, rule: .redundantEquatable)
+    }
+
+    func testPreserveCustomEquatableImplementationComparingOptionalMetatype() {
+        // Optional metatypes support `==` but are not Equatable.
+        let input = """
+        struct Screen: Equatable {
+            let cellClass: AnyClass?
+
+            static func == (lhs: Screen, rhs: Screen) -> Bool {
+                lhs.cellClass == rhs.cellClass
+            }
+        }
+
+        struct Route: Equatable {
+            let screen: Screen.Type?
+
+            static func == (lhs: Route, rhs: Route) -> Bool {
+                lhs.screen == rhs.screen
+            }
+        }
+
+        struct Response: Equatable {
+            let decoder: (any Decodable.Type)?
+
+            static func == (lhs: Response, rhs: Response) -> Bool {
+                lhs.decoder == rhs.decoder
+            }
+        }
+        """
+
+        testFormatting(for: input, rule: .redundantEquatable)
+    }
+
     func testPreserveCustomEquatableImplementationComparingTuple() {
         // Tuples define an `==` operator but are not Equatable.
         let input = """

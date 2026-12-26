@@ -93,6 +93,22 @@ public extension FormatRule {
                     startIndex = prevIndex
                 }
 
+                // Removing the closure could change the meaning of operators in its body, like in
+                // `2 * { 1 + 2 }()` or `{ foo ?? bar }().baaz`, so we replace it with parens instead.
+                let needsParens = formatter.needsParens(
+                    in: closureStartIndex + 1 ..< closureEndIndex,
+                    replacing: startIndex ... closureCallCloseParenIndex
+                )
+
+                if needsParens {
+                    // An if/switch expression isn't valid within parens, and
+                    // a trailing line comment would comment out the closing paren.
+                    guard !hasSingleConditionalExpression,
+                          let lastBodyIndex = formatter.index(of: .nonSpaceOrLinebreak, before: closureEndIndex),
+                          !formatter.tokens[formatter.startOfLine(at: lastBodyIndex) ... lastBodyIndex].contains(.startOfScope("//"))
+                    else { return }
+                }
+
                 // Since if/switch expressions are only valid in the `return` position or as an `=` assignment,
                 // these closures can only sometimes be simplified / removed.
                 if hasSingleConditionalExpression {
@@ -171,7 +187,11 @@ public extension FormatRule {
                 // remove the trailing }() tokens, working backwards to not invalidate any indices
                 formatter.removeToken(at: closureCallCloseParenIndex)
                 formatter.removeToken(at: closureCallOpenParenIndex)
-                formatter.removeToken(at: closureEndIndex)
+                if needsParens {
+                    formatter.replaceToken(at: closureEndIndex, with: .endOfScope(")"))
+                } else {
+                    formatter.removeToken(at: closureEndIndex)
+                }
 
                 // Remove the initial return token, and any trailing space, if present.
                 if let returnIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: closureStartIndex),
@@ -185,7 +205,12 @@ public extension FormatRule {
                 }
 
                 // Finally, remove then open `{` token
-                formatter.removeTokens(in: startIndex ... closureStartIndex)
+                if needsParens {
+                    // Any `try` or `await` before the closure also covers the rest of the expression, so has to be kept
+                    formatter.replaceToken(at: closureStartIndex, with: .startOfScope("("))
+                } else {
+                    formatter.removeTokens(in: startIndex ... closureStartIndex)
+                }
             }
         }
     } examples: {
@@ -206,6 +231,47 @@ public extension FormatRule {
 }
 
 extension Formatter {
+    /// Whether the expression in the given body has to be wrapped in parens to preserve its meaning
+    /// if it replaces the given closure call, like `{ 1 + 2 }()` in `2 * { 1 + 2 }()`
+    func needsParens(in body: CountableRange<Int>, replacing closureCall: ClosedRange<Int>) -> Bool {
+        let prevToken = last(.nonSpaceOrCommentOrLinebreak, before: closureCall.lowerBound)
+        // Assignments have a lower precedence than any operator in the body
+        let isPrecededByOperator = isPrecededByOperator(at: closureCall.lowerBound) && prevToken?.isAssignmentOperator != true
+        let isFollowedByOperator = isFollowedByOperator(at: closureCall.upperBound)
+
+        // Unlike `try`, `try?` changes the type of the expression, so can't be extended to cover the following tokens
+        if isPrecededByOperator || isFollowedByOperator,
+           let tryIndex = index(of: .keyword("try"), in: body),
+           token(at: tryIndex + 1)?.isUnwrapOperator == true
+        {
+            return true
+        }
+
+        // `unsafe` can't appear to the right of an operator
+        if isPrecededByOperator,
+           let unsafeIndex = index(of: .identifier("unsafe"), in: body),
+           isUnsafeExpression(at: unsafeIndex)
+        {
+            return true
+        }
+
+        return index(in: body, where: { token in
+            switch token {
+            case .operator(".", _):
+                return false
+            case .operator(_, .infix), .keyword("as"), .keyword("is"):
+                return isPrecededByOperator || isFollowedByOperator
+            case .operator(_, .prefix):
+                return prevToken?.isPrefixOperator == true || isFollowedByPostfixExpression(at: closureCall.upperBound)
+            case .keyword("try"), .keyword("await"):
+                // `try` and `await` can't appear to the right of an operator, but cover everything to their right
+                return isPrecededByOperator
+            default:
+                return false
+            }
+        }) != nil
+    }
+
     /// Whether the closure at the given index is a trailing closure argument of the preceding expression
     func isTrailingClosureArgument(at closureStartIndex: Int) -> Bool {
         // A statement condition can't take a trailing closure, like `repeat { ... } while foo` + `{ ... }()`
@@ -226,5 +292,18 @@ extension Formatter {
         default:
             return false
         }
+    }
+}
+
+extension Token {
+    /// Whether this is an assignment operator like `=` or `+=`
+    var isAssignmentOperator: Bool {
+        guard case let .operator(name, .infix) = self else { return false }
+        return name.hasSuffix("=") && !["==", "!=", "===", "!==", "<=", ">=", "~="].contains(name)
+    }
+
+    var isPrefixOperator: Bool {
+        guard case .operator(_, .prefix) = self else { return false }
+        return true
     }
 }

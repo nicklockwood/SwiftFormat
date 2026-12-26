@@ -168,63 +168,33 @@ public extension FormatRule {
                 {
                     return
                 }
-                let nextNonLinebreak = formatter.next(.nonSpaceOrComment, after: closingIndex)
                 if let index = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: i),
-                   case .operator = formatter.tokens[index]
+                   case .operator = formatter.tokens[index],
+                   formatter.isFollowedByPostfixExpression(at: closingIndex) || (index == i + 1 &&
+                       formatter.token(at: i - 1)?.isSpaceOrCommentOrLinebreak == false)
                 {
-                    if nextToken.isOperator(".") || (index == i + 1 &&
-                        formatter.token(at: i - 1)?.isSpaceOrCommentOrLinebreak == false)
-                    {
-                        return
-                    }
-                    switch nextNonLinebreak {
-                    case .startOfScope("[")?, .startOfScope("(")?, .operator(_, .postfix)?:
-                        return
-                    default:
-                        break
-                    }
+                    return
                 }
                 // `consume` and `copy` only accept a binding, so `(consume foo).bar` isn't the same as `consume foo.bar`
                 if let index = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: i),
                    [.keyword("consume"), .identifier("copy")].contains(formatter.tokens[index]),
-                   formatter.next(.nonSpaceOrCommentOrLinebreak, after: index)?.isIdentifier == true
+                   formatter.next(.nonSpaceOrCommentOrLinebreak, after: index)?.isIdentifier == true,
+                   formatter.isFollowedByPostfixExpression(at: closingIndex)
                 {
-                    if nextToken.isOperator(".") {
-                        return
-                    }
-                    switch nextNonLinebreak {
-                    case .startOfScope("[")?, .startOfScope("(")?, .operator(_, .postfix)?:
-                        return
-                    default:
-                        break
-                    }
+                    return
                 }
                 guard formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: i) != closingIndex,
                       formatter.index(in: i + 1 ..< closingIndex, where: {
                           switch $0 {
                           case .operator(_, .infix), .identifier("any"), .identifier("some"), .identifier("each"),
                                .keyword("as"), .keyword("is"), .keyword("try"), .keyword("await"):
-                              switch prevToken {
                               // TODO: add option to always strip parens in this case (or only for boolean operators?)
-                              case .operator("=", .infix) where $0 == .operator("->", .infix):
-                                  break
-                              case .operator(_, .prefix), .operator(_, .infix), .keyword("as"), .keyword("is"):
+                              if formatter.isPrecededByOperator(at: i),
+                                 !(prevToken == .operator("=", .infix) && $0 == .operator("->", .infix))
+                              {
                                   return true
-                              default:
-                                  break
                               }
-                              switch nextToken {
-                              case .operator(_, .postfix), .operator(_, .infix), .keyword("as"), .keyword("is"):
-                                  return true
-                              default:
-                                  break
-                              }
-                              switch nextNonLinebreak {
-                              case .startOfScope("[")?, .startOfScope("(")?, .operator(_, .postfix)?:
-                                  return true
-                              default:
-                                  return false
-                              }
+                              return formatter.isFollowedByOperator(at: closingIndex)
                           case .operator(_, .postfix):
                               switch prevToken {
                               case .operator(_, .prefix), .keyword("as"), .keyword("is"):

@@ -2114,6 +2114,43 @@ extension Formatter {
         }
     }
 
+    /// Whether the expression starting at the given index is the right-hand operand
+    /// of an operator or cast, like `foo` in `1 + foo`, `!foo`, or `bar = foo`
+    func isPrecededByOperator(at index: Int) -> Bool {
+        switch last(.nonSpaceOrCommentOrLinebreak, before: index) {
+        case .operator(_, .prefix)?, .operator(_, .infix)?, .keyword("as")?, .keyword("is")?:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Whether the expression ending at the given index is the left-hand operand
+    /// of an operator or cast, like `foo` in `foo + 1`, `foo as Bar`, `foo.bar`, or `foo[0]`
+    func isFollowedByOperator(at index: Int) -> Bool {
+        switch next(.nonSpaceOrCommentOrLinebreak, after: index) {
+        case .operator(_, .postfix)?, .operator(_, .infix)?, .keyword("as")?, .keyword("is")?:
+            return true
+        default:
+            return isFollowedByPostfixExpression(at: index)
+        }
+    }
+
+    /// Whether the expression ending at the given index is followed by a member access,
+    /// call, subscript, or postfix operator, like `foo` in `foo.bar`, `foo()`, `foo[0]`, or `foo!`
+    func isFollowedByPostfixExpression(at index: Int) -> Bool {
+        if next(.nonSpaceOrCommentOrLinebreak, after: index)?.isOperator(".") == true {
+            return true
+        }
+        // A paren or bracket on the next line is a separate statement
+        switch next(.nonSpaceOrComment, after: index) {
+        case .startOfScope("[")?, .startOfScope("(")?, .operator(_, .postfix)?:
+            return true
+        default:
+            return false
+        }
+    }
+
     /// Parses the expression starting at the given index.
     ///
     /// A full list of expression types are available here:

@@ -1178,6 +1178,56 @@ final class PropertyTypesTests: XCTestCase {
                        options: FormatOptions(propertyTypesMode: .redundantOnly))
     }
 
+    func testExplicitTypePreservesCapitalizedSDKFunctionCalls() {
+        let input = """
+        enum Strings {
+            static let title = NSLocalizedString("title", comment: "")
+        }
+
+        final class Player {
+            let startTime = CACurrentMediaTime()
+            let colorSpace = CGColorSpaceCreateDeviceRGB()
+            let context = UIGraphicsGetCurrentContext()!
+            let device = MTLCreateSystemDefaultDevice()
+            let policy = SecPolicyCreateSSL(true, nil)
+            let name = NSStringFromClass(Player.self)
+        }
+        """
+        testFormatting(for: input, rules: [.propertyTypes, .implicitMemberExpressions],
+                       options: FormatOptions(initTypeMinLength: 0, propertyTypes: .explicit))
+    }
+
+    func testExplicitTypePreservesCapitalizedGlobalFunctionCalls() {
+        let input = """
+        func Localized(_ key: String) -> String {
+            key
+        }
+
+        let title = Localized("title")
+        """
+        testFormatting(for: input, rule: .propertyTypes,
+                       options: FormatOptions(propertyTypes: .explicit))
+    }
+
+    func testExplicitTypeAnnotatesTypesNamedLikeSDKFunctions() {
+        let input = """
+        struct CGImageCreateRequest {}
+
+        let request = CGImageCreateRequest()
+        let flags = CFGetterFlags()
+        let copy = HTTPCopyRequest()
+        """
+        let output = """
+        struct CGImageCreateRequest {}
+
+        let request: CGImageCreateRequest = CGImageCreateRequest()
+        let flags: CFGetterFlags = CFGetterFlags()
+        let copy: HTTPCopyRequest = HTTPCopyRequest()
+        """
+        testFormatting(for: input, output, rule: .propertyTypes,
+                       options: FormatOptions(initTypes: .always, propertyTypes: .explicit))
+    }
+
     func testPropertyTypesDisabledByDefault() {
         XCTAssertTrue(FormatRule.propertyTypes.disabledByDefault)
         XCTAssertTrue(FormatRule.redundantType.isDeprecated)

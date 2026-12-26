@@ -2883,6 +2883,52 @@ extension ProjectIndex {
         guard resultTypes.count == 1, let type = resultTypes.first else { return .unsafe }
         return .type(type)
     }
+
+    /// Whether the capitalized name in a call like `Foo()` is a global function rather than a type.
+    /// Types declared in the project take precedence over SDK functions.
+    func isCapitalizedFunction(named name: String, visibleFrom fileURL: URL) -> Bool {
+        guard !containsType(named: name, visibleFrom: fileURL) else { return false }
+        if name.isCapitalizedSDKFunction { return true }
+        let modules = files[fileURL.standardizedFileURL.path]?.moduleIdentifiers ?? []
+        return modules.contains { module in
+            functionDeclarationsByModule[module]?[name]?.contains {
+                $0.kind == .function && $0.declaringType == nil
+            } == true
+        }
+    }
+}
+
+private extension String {
+    /// Whether this is the name of a global function in the Apple SDKs that starts with a capital letter.
+    var isCapitalizedSDKFunction: Bool {
+        if String.capitalizedSDKFunctions.contains(self) { return true }
+
+        // C frameworks name functions with a verb after the type, like `CGColorSpaceCreateDeviceRGB`.
+        guard let prefix = String.cFrameworkPrefixes.first(where: hasPrefix) else { return false }
+        let suffix = String(dropFirst(prefix.count))
+        return ["Copy", "Create", "Get", "Make"].contains { verb in
+            suffix.ranges(of: verb).contains { range in
+                range.upperBound == suffix.endIndex || suffix[range.upperBound].isUppercase
+            }
+        }
+    }
+
+    static let cFrameworkPrefixes = [
+        "AV", "CF", "CG", "CM", "CT", "CV", "MTL", "NS", "SC", "Sec", "UI", "VT",
+    ]
+
+    /// Commonly used functions that don't follow the C framework naming convention
+    static let capitalizedSDKFunctions: Set = [
+        "CACurrentMediaTime", "CATransform3DConcat", "CATransform3DInvert", "CATransform3DRotate",
+        "CATransform3DScale", "CATransform3DTranslate", "CGAffineTransformConcat", "CGAffineTransformInvert",
+        "CGAffineTransformRotate", "CGAffineTransformScale", "CGAffineTransformTranslate", "CMTimeAdd",
+        "CMTimeConvertScale", "CMTimeMultiply", "CMTimeMultiplyByFloat64", "CMTimeSubtract",
+        "NSClassFromString", "NSFullUserName", "NSHomeDirectory", "NSHomeDirectoryForUser",
+        "NSIntersectionRange", "NSLocalizedString", "NSMaxRange", "NSProtocolFromString",
+        "NSRangeFromString", "NSSearchPathForDirectoriesInDomains", "NSSelectorFromString",
+        "NSStringFromClass", "NSStringFromProtocol", "NSStringFromRange", "NSStringFromSelector",
+        "NSTemporaryDirectory", "NSUnionRange", "NSUserName",
+    ]
 }
 
 extension ProjectIndex {

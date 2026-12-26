@@ -93,6 +93,14 @@ public extension FormatRule {
                     startIndex = prevIndex
                 }
 
+                // Removing the closure could change the meaning of operators in its body,
+                // like in `2 * { 1 + 2 }()` or `{ foo ?? bar }().baaz`
+                if formatter.isOperand(startIndex ... closureCallCloseParenIndex),
+                   formatter.bodyContainsNonPostfixOperator(atStartOfScope: closureStartIndex)
+                {
+                    return
+                }
+
                 // Since if/switch expressions are only valid in the `return` position or as an `=` assignment,
                 // these closures can only sometimes be simplified / removed.
                 if hasSingleConditionalExpression {
@@ -206,6 +214,55 @@ public extension FormatRule {
 }
 
 extension Formatter {
+    /// Whether the expression in the given range is part of a larger expression,
+    /// like `foo` in `foo + 1`, `!foo`, `foo as Bar`, `foo.bar`, or `foo[0]`
+    func isOperand(_ range: ClosedRange<Int>) -> Bool {
+        if let prevIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: range.lowerBound) {
+            switch tokens[prevIndex] {
+            case .operator("=", .infix):
+                break
+            case .operator(_, .infix), .operator(_, .prefix):
+                return true
+            default:
+                break
+            }
+        }
+
+        guard let nextIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: range.upperBound) else { return false }
+        switch tokens[nextIndex] {
+        case .operator(".", _), .operator(_, .infix), .operator(_, .postfix), .keyword("as"), .keyword("is"):
+            return true
+        case .startOfScope("("), .startOfScope("["):
+            // A paren or bracket on the next line is a separate statement
+            return !tokens[range.upperBound ..< nextIndex].contains(where: \.isLinebreak)
+        default:
+            return false
+        }
+    }
+
+    /// Whether the body of the given scope contains a top-level operator that binds
+    /// less tightly than a postfix operator, like `foo + bar`, `!foo`, `foo as Bar`, or `try? foo`
+    func bodyContainsNonPostfixOperator(atStartOfScope startOfScopeIndex: Int) -> Bool {
+        var index = startOfScopeIndex + 1
+        while index < tokens.count, !tokens[index].isEndOfScope {
+            switch tokens[index] {
+            case .operator(".", _):
+                break
+            case .operator(_, .infix), .operator(_, .prefix), .keyword("as"), .keyword("is"):
+                return true
+            case .operator(_, .postfix) where tokens[index - 1] == .keyword("try"):
+                return true
+            case .startOfScope:
+                guard let endOfScope = endOfScope(at: index) else { return true }
+                index = endOfScope
+            default:
+                break
+            }
+            index += 1
+        }
+        return false
+    }
+
     /// Whether the closure at the given index is a trailing closure argument of the preceding expression
     func isTrailingClosureArgument(at closureStartIndex: Int) -> Bool {
         // A statement condition can't take a trailing closure, like `repeat { ... } while foo` + `{ ... }()`

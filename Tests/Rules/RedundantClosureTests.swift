@@ -1292,4 +1292,37 @@ final class RedundantClosureTests: XCTestCase {
         """
         testFormatting(for: input, output, rule: .redundantClosure)
     }
+
+    func testPreservesClosureContainingOperatorWithinLargerExpression() {
+        let input = """
+        let product = 2 * { 1 + 2 }()
+        let sum = { foo ? 1 : 2 }() + 1
+        let negated = !{ foo == bar }()
+        let description = { foo ?? bar }().description
+        let element = { foo + bar }()[0]
+        let isString = { foo as Any }() is String
+        let value = { try? foo() }() ?? bar
+        let chained = { foo ?? bar }()
+            .map(\\.baaz)
+        """
+        testFormatting(for: input, rule: .redundantClosure)
+    }
+
+    func testRemovesRedundantClosureWhereOperatorPrecedenceIsUnaffected() {
+        let input = """
+        let sum = { 1 + 2 }()
+        let array = [{ foo ?? bar }(), { !baaz }()]
+        let product = 2 * { foo(1 + 2).bar }()
+        let description = { foo! }().description
+        print({ foo ? 1 : 2 }())
+        """
+        let output = """
+        let sum = 1 + 2
+        let array = [foo ?? bar, !baaz]
+        let product = 2 * foo(1 + 2).bar
+        let description = foo!.description
+        print(foo ? 1 : 2)
+        """
+        testFormatting(for: input, output, rule: .redundantClosure)
+    }
 }

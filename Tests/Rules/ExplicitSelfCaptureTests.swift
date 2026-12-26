@@ -262,6 +262,111 @@ final class ExplicitSelfCaptureTests: XCTestCase {
         testFormatting(for: input, rule: .explicitSelfCapture)
     }
 
+    func testDoesNotCaptureNoncopyableSelf() {
+        let input = """
+        struct Handle: ~Copyable {
+            func use() {
+                run { self.log(self.id) }
+            }
+        }
+
+        extension Handle {
+            func reuse() {
+                run { self.log(self.id) }
+            }
+        }
+
+        extension Resource where Self: ~Copyable {
+            func use() {
+                run { self.log(self.id) }
+            }
+        }
+
+        struct Token: ~Swift.Copyable {
+            func use() {
+                run { self.log(self.id) }
+            }
+        }
+        """
+        testFormatting(for: input, rule: .explicitSelfCapture)
+    }
+
+    func testDoesNotCaptureNoncopyableSelfDeclaredInAnotherFile() throws {
+        _ = FormatRules.all
+        let input = """
+        extension Handle {
+            func use() {
+                run { self.log(self.id) }
+            }
+        }
+
+        extension Token {
+            func use() {
+                run { self.log(self.id) }
+            }
+        }
+        """
+        let declarations = """
+        struct Handle: ~Copyable {}
+        struct Token: ~Swift.Copyable {}
+        """
+        let declarationsURL = URL(fileURLWithPath: "/Project/Sources/App/Declarations.swift")
+        let inputURL = URL(fileURLWithPath: "/Project/Sources/App/Input.swift")
+        let projectIndex = ProjectIndex(files: [
+            declarationsURL.path: makeSourceFileIndex(from: declarations, moduleIdentifiers: ["App"]),
+            inputURL.path: makeSourceFileIndex(from: input, moduleIdentifiers: ["App"]),
+        ])
+        let result = try applyRules(
+            [.explicitSelfCapture],
+            to: tokenize(input),
+            with: .default,
+            trackChanges: false,
+            range: nil,
+            context: FormattingContext(currentFileURL: inputURL, projectIndex: projectIndex)
+        )
+        XCTAssertEqual(sourceCode(for: result.tokens), input)
+    }
+
+    func testCapturesSelfInClassWithNoncopyableGenericParameter() {
+        let input = """
+        final class Box<Value: ~Copyable> {
+            func use() {
+                run { self.log(self.id) }
+            }
+        }
+        """
+        let output = """
+        final class Box<Value: ~Copyable> {
+            func use() {
+                run { [self] in self.log(self.id) }
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .explicitSelfCapture)
+    }
+
+    func testCapturesSelfInExtensionOfClassWithNoncopyableGenericParameter() {
+        let input = """
+        final class Box<Value: ~Copyable> {}
+
+        extension Box where Value: ~Copyable {
+            func use() {
+                run { self.log(self.id) }
+            }
+        }
+        """
+        let output = """
+        final class Box<Value: ~Copyable> {}
+
+        extension Box where Value: ~Copyable {
+            func use() {
+                run { [self] in self.log(self.id) }
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .explicitSelfCapture)
+    }
+
     func testDoesNotInsertBeforeSwift53() {
         let input = """
         run { self.refresh() }

@@ -14,33 +14,7 @@ public extension FormatRule {
         disabledByDefault: true
     ) { formatter in
         // Ownership modifiers can't be removed from noncopyable types
-        let noncopyableTypeNames = formatter.noncopyableTypeNames()
-        let typeAliasTargets = formatter.typeAliasTargetNames()
-        func isNoncopyableType(named name: String?, visitedAliases: Set<String> = []) -> Bool {
-            guard let name else { return false }
-            if noncopyableTypeNames.contains(name) {
-                return true
-            }
-            // A type alias like `typealias Storage = Handle<Element>` is noncopyable if its target is
-            if let target = typeAliasTargets[name], !visitedAliases.contains(name),
-               isNoncopyableType(named: target, visitedAliases: visitedAliases.union([name]))
-            {
-                return true
-            }
-            guard let fileURL = formatter.currentFileURL else { return false }
-            return formatter.projectIndex(requiring: [.declarations])?.isNoncopyableType(
-                named: name,
-                visibleFrom: fileURL
-            ) ?? false
-        }
-
-        // Whether `Self` in the type enclosing the given index may be noncopyable,
-        // e.g. in `struct Foo: ~Copyable` or `extension Foo where Element: ~Copyable`
-        func enclosingTypeMayBeNoncopyable(at index: Int) -> Bool {
-            guard let type = formatter.parseEnclosingType(containing: index) else { return false }
-            return formatter.containsCopyableSuppression(in: type.keywordIndex ..< type.openBraceIndex)
-                || isNoncopyableType(named: type.name?.unqualifiedTypeName)
-        }
+        let noncopyableTypes = formatter.noncopyableTypes()
 
         formatter.forEachToken { keywordIndex, token in
             guard [.identifier("borrowing"), .identifier("consuming")].contains(token),
@@ -64,7 +38,9 @@ public extension FormatRule {
             let isValidOwnershipModifier: Bool
             if formatter.tokens[nextTokenIndex] == .keyword("func") {
                 // A `consuming` method of a noncopyable type can consume or mutate `self`
-                if token == .identifier("consuming"), enclosingTypeMayBeNoncopyable(at: keywordIndex) {
+                if token == .identifier("consuming"),
+                   formatter.enclosingTypeMayBeNoncopyable(at: keywordIndex, noncopyableTypes: noncopyableTypes)
+                {
                     return
                 }
                 isValidOwnershipModifier = true
@@ -74,7 +50,7 @@ public extension FormatRule {
                     type.string.first?.isLowercase == false
             {
                 // A parameter of a noncopyable type must specify its ownership
-                if isNoncopyableType(named: type.nominalTypeName) {
+                if formatter.isNoncopyableType(named: type.nominalTypeName, noncopyableTypes: noncopyableTypes) {
                     return
                 }
                 // `Optional<T>` is noncopyable when `T` is, like `T?`
@@ -82,12 +58,17 @@ public extension FormatRule {
                    let genericStart = formatter.index(of: .startOfScope("<"), after: nextTokenIndex),
                    genericStart < type.range.upperBound,
                    let wrappedIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: genericStart),
-                   isNoncopyableType(named: formatter.parseType(at: wrappedIndex)?.nominalTypeName)
+                   formatter.isNoncopyableType(
+                       named: formatter.parseType(at: wrappedIndex)?.nominalTypeName,
+                       noncopyableTypes: noncopyableTypes
+                   )
                 {
                     return
                 }
                 // `Self` is the enclosing type, which may be declared in another file
-                if type.nominalTypeName == "Self", enclosingTypeMayBeNoncopyable(at: keywordIndex) {
+                if type.nominalTypeName == "Self",
+                   formatter.enclosingTypeMayBeNoncopyable(at: keywordIndex, noncopyableTypes: noncopyableTypes)
+                {
                     return
                 }
                 isValidOwnershipModifier = true
@@ -108,81 +89,5 @@ public extension FormatRule {
         + func foo(_ bar: Bar) { ... }
         ```
         """
-    }
-}
-
-extension Formatter {
-    /// The type aliases declared in this file, mapped to the name of the type they refer to,
-    /// e.g. `Storage` to `Handle` for `typealias Storage = Handle<Element>`.
-    func typeAliasTargetNames() -> [String: String] {
-        var targets = [String: String]()
-        forEach(.keyword("typealias")) { i, _ in
-            guard let nameIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: i),
-                  tokens[nameIndex].isIdentifier,
-                  var equalsIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: nameIndex)
-            else { return }
-
-            // Skip over the generic parameters in `typealias Storage<T> = Handle<T>`
-            if tokens[equalsIndex] == .startOfScope("<"),
-               let endOfGenericParameters = endOfScope(at: equalsIndex),
-               let next = index(of: .nonSpaceOrCommentOrLinebreak, after: endOfGenericParameters)
-            {
-                equalsIndex = next
-            }
-
-            guard tokens[equalsIndex] == .operator("=", .infix),
-                  let typeIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: equalsIndex),
-                  let target = parseType(at: typeIndex)?.nominalTypeName
-            else { return }
-            targets[tokens[nameIndex].string] = target
-        }
-        return targets
-    }
-
-    /// The names of the types and generic parameters in this file that suppress `Copyable`,
-    /// e.g. `Foo` in `struct Foo: Sendable, ~Copyable` or `T` in `<T: ~Copyable>` and `where T: ~Copyable`.
-    func noncopyableTypeNames() -> Set<String> {
-        var names = Set<String>()
-        forEach(.operator("~", .prefix)) { i, _ in
-            guard isCopyableSuppression(at: i),
-                  let previousToken = last(.nonSpaceOrCommentOrLinebreak, before: i),
-                  [.delimiter(":"), .delimiter(","), .operator("&", .infix)].contains(previousToken),
-                  let colonIndex = index(of: .delimiter(":"), before: i),
-                  var nameIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: colonIndex)
-            else { return }
-
-            // Skip over the generic parameters in `struct Foo<T>: ~Copyable`
-            if tokens[nameIndex] == .endOfScope(">"),
-               let startOfGenericParameters = index(of: .startOfScope("<"), before: nameIndex),
-               let typeNameIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: startOfGenericParameters)
-            {
-                nameIndex = typeNameIndex
-            }
-
-            if tokens[nameIndex].isIdentifier {
-                names.insert(tokens[nameIndex].string)
-            }
-        }
-        return names
-    }
-
-    /// Whether the given range contains a `~Copyable` suppression,
-    /// e.g. the declaration of `struct Foo: ~Copyable` or `extension Foo where Self: ~Copyable`
-    func containsCopyableSuppression(in range: Range<Int>) -> Bool {
-        range.contains { isCopyableSuppression(at: $0) }
-    }
-
-    /// Whether the token at the given index is the `~` of a `~Copyable` suppression
-    func isCopyableSuppression(at index: Int) -> Bool {
-        tokens[index] == .operator("~", .prefix)
-            && next(.nonSpaceOrCommentOrLinebreak, after: index) == .identifier("Copyable")
-    }
-}
-
-extension TypeName {
-    /// The unqualified name of the nominal type, e.g. `Bar` for `Foo.Bar<Baz>?`
-    var nominalTypeName: String? {
-        guard tokens.first?.isIdentifier == true else { return nil }
-        return tokens.prefix { $0 != .startOfScope("<") }.last(where: \.isIdentifier)?.string
     }
 }

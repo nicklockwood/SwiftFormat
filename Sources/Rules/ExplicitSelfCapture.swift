@@ -21,6 +21,8 @@ public extension FormatRule {
             token == .identifier("`self`") || (token == .identifier("self") && formatter.isMutableSelfBinding(at: index))
         }
 
+        let noncopyableTypes = formatter.noncopyableTypes()
+
         formatter.forEach(.startOfScope("{")) { start, _ in
             guard formatter.isStartOfClosure(at: start),
                   formatter.indexOfAccessor(forBodyAt: start) == nil,
@@ -37,7 +39,11 @@ public extension FormatRule {
             let bodyStart = (arguments?.inKeywordIndex ?? start) + 1
             guard bodyStart < end,
                   formatter.hasSelfReferences(in: bodyStart ..< end, closureStart: start, minimum: minimumReferences),
-                  formatter.canInsertSelfCapture(at: start, checkingShadowing: checkingShadowing)
+                  formatter.canInsertSelfCapture(
+                      at: start,
+                      checkingShadowing: checkingShadowing,
+                      noncopyableTypes: noncopyableTypes
+                  )
             else { return }
 
             if let captures {
@@ -108,7 +114,11 @@ extension Formatter {
         return false
     }
 
-    func canInsertSelfCapture(at closureStart: Int, checkingShadowing: Bool) -> Bool {
+    func canInsertSelfCapture(
+        at closureStart: Int,
+        checkingShadowing: Bool,
+        noncopyableTypes: NoncopyableTypes
+    ) -> Bool {
         // A lazy initializer may access mutable self on a value type.
         var mightMutateSelf = isInLazyInitializer(at: closureStart)
         var index = closureStart
@@ -134,7 +144,14 @@ extension Formatter {
 
             if let keyword = indexOfLastSignificantKeyword(at: scope, excluding: ["where", "throws", "rethrows"]) {
                 if Token.swiftTypeKeywords.contains(tokens[keyword].string) {
-                    return !mightMutateSelf || [.keyword("class"), .keyword("actor")].contains(tokens[keyword])
+                    if [.keyword("class"), .keyword("actor")].contains(tokens[keyword]) {
+                        return true
+                    }
+                    // A noncopyable `self` can't be captured by value.
+                    return !mightMutateSelf && (
+                        !enclosingTypeMayBeNoncopyable(at: closureStart, noncopyableTypes: noncopyableTypes)
+                            || isExtensionOfClass(at: keyword, noncopyableTypes: noncopyableTypes)
+                    )
                 }
                 if tokens[keyword] == .keyword("deinit") {
                     return false
@@ -156,6 +173,19 @@ extension Formatter {
             }
         }
         return !mightMutateSelf && (!checkingShadowing || !hasShadowingSelf(in: 0 ..< index))
+    }
+
+    /// Whether the keyword at the given index extends a class or actor declared in this file.
+    func isExtensionOfClass(at keywordIndex: Int, noncopyableTypes: NoncopyableTypes) -> Bool {
+        guard tokens[keywordIndex] == .keyword("extension"),
+              let nameIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: keywordIndex),
+              let name = parseType(at: nameIndex)?.nominalTypeName,
+              !noncopyableTypes.names.contains(name)
+        else { return false }
+        return tokens.indices.contains { index in
+            [.keyword("class"), .keyword("actor")].contains(tokens[index])
+                && next(.nonSpaceOrCommentOrLinebreak, after: index) == .identifier(name)
+        }
     }
 
     /// The accessor keyword for the body at the given index, or `nil` if it isn't an accessor body.

@@ -1263,6 +1263,12 @@ struct _Descriptors {
         help: "Require a blank line after each subgroup. Default: true",
         keyPath: \.blankLineAfterSubgroups
     )
+    let groupPropertyWrappers = OptionDescriptor(
+        argumentName: "group-property-wrappers",
+        displayName: "Group Property Wrappers",
+        help: "Group instance properties by wrapper or macro attribute name. Default: false",
+        keyPath: \.groupPropertyWrappers
+    )
     let alphabeticallySortedDeclarationPatterns = OptionDescriptor(
         argumentName: "sorted-patterns",
         displayName: "Declaration Name Patterns To Sort Alphabetically",

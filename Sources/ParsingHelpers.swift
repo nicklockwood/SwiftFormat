@@ -518,8 +518,7 @@ extension Formatter {
                 guard identifierToken.isAttribute
                     || _FormatRules.allModifiers.contains(identifierToken.string)
                     || identifierToken == .endOfScope(">")
-                    || (identifierToken.isIdentifier
-                        && self.index(of: .nonSpaceOrCommentOrLinebreak, before: identifierIndex, if: { $0.isOperator("::") }) != nil)
+                    || (identifierToken.isIdentifier && startOfAttribute(at: identifierIndex) != nil)
                 else {
                     return false
                 }
@@ -531,16 +530,15 @@ extension Formatter {
                 prevIndex = startIndex
             case .endOfScope(">"):
                 guard let startIndex = self.index(of: .startOfScope("<"), before: prevIndex),
-                      last(.nonSpaceOrCommentOrLinebreak, before: startIndex, if: { $0.isAttribute }) != nil
+                      let identifierIndex = self.index(of: .nonSpaceOrCommentOrLinebreak, before: startIndex),
+                      startOfAttribute(at: identifierIndex) != nil
                 else {
                     return false
                 }
                 prevIndex = startIndex
             case .identifier:
                 guard let startIndex = startOfAttribute(at: prevIndex),
-                      let nextIndex = self.index(of: .nonSpaceOrCommentOrLinebreak, after: startIndex, if: {
-                          $0.isOperator(".") || $0.isOperator("::")
-                      })
+                      let nextIndex = self.index(of: .nonSpaceOrCommentOrLinebreak, after: startIndex)
                 else {
                     return false
                 }
@@ -1276,6 +1274,13 @@ extension Formatter {
                 return nil
             }
             return startOfAttribute(at: prevTokenIndex)
+        case .endOfScope(">"):
+            guard let openAngleIndex = index(of: .startOfScope("<"), before: i),
+                  let prevTokenIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: openAngleIndex)
+            else {
+                return nil
+            }
+            return startOfAttribute(at: prevTokenIndex)
         case .identifier:
             guard let separatorIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: i, if: {
                 $0.isOperator(".") || $0.isOperator("::")
@@ -1330,15 +1335,22 @@ extension Formatter {
         }
 
         // If this property doesn't have a body, then it's definitely a stored property.
-        guard let bodyRange = property.body?.range,
-              let firstTokenInBody = token(at: bodyRange.lowerBound)
-        else {
-            return true
+        guard let bodyRange = property.body?.range else { return true }
+
+        var firstIndex = bodyRange.lowerBound
+        while tokens[firstIndex].isAttribute || tokens[firstIndex] == .startOfScope("#if") {
+            let end = tokens[firstIndex].isAttribute
+                ? endOfAttribute(at: firstIndex)
+                : endOfConditionalAttributeBlock(at: firstIndex, followedByDeclaration: false)
+            guard let attributeEnd = end,
+                  let nextIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: attributeEnd),
+                  bodyRange.contains(nextIndex)
+            else { return false }
+            firstIndex = nextIndex
         }
 
-        // If this property has a body, then its a stored property if and only if the body
-        // has a `didSet` or `willSet` keyword, based on the grammar for a variable declaration.
-        return [.identifier("willSet"), .identifier("didSet")].contains(firstTokenInBody)
+        // A stored property body starts with a `didSet` or `willSet` observer.
+        return [.identifier("willSet"), .identifier("didSet")].contains(tokens[firstIndex])
     }
 
     /// Determine if next line after this token should be indented
@@ -2586,18 +2598,22 @@ extension Formatter {
     ///     #endif
     ///     public enum Kind { ... }
     ///
-    func endOfConditionalAttributeBlock(at ifIndex: Int) -> Int? {
+    func endOfConditionalAttributeBlock(at ifIndex: Int, followedByDeclaration: Bool = true) -> Int? {
         guard tokens[ifIndex] == .startOfScope("#if"),
               let firstTokenInBlock = index(of: .nonSpaceOrCommentOrLinebreak, after: endOfLine(at: ifIndex)),
               tokens[firstTokenInBlock].isAttribute || [.keyword("#else"), .keyword("#elseif")].contains(tokens[firstTokenInBlock]),
               let branches = conditionalCompilationBranches(at: ifIndex),
-              let endifIndex = branches.last?.endOfBranch,
-              let nextIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: endifIndex),
-              let declarationIndex = indexOfNextDeclarationStart(after: endifIndex),
-              startOfModifiers(at: declarationIndex, includingAttributes: true) == nextIndex,
-              // Another block of conditional attributes can follow, but not other conditional code
-              tokens[declarationIndex] != .startOfScope("#if") || endOfConditionalAttributeBlock(at: declarationIndex) != nil
+              let endifIndex = branches.last?.endOfBranch
         else { return nil }
+
+        if followedByDeclaration {
+            guard let nextIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: endifIndex),
+                  let declarationIndex = indexOfNextDeclarationStart(after: endifIndex),
+                  startOfModifiers(at: declarationIndex, includingAttributes: true) == nextIndex,
+                  // Another block of conditional attributes can follow, but not other conditional code
+                  tokens[declarationIndex] != .startOfScope("#if") || endOfConditionalAttributeBlock(at: declarationIndex) != nil
+            else { return nil }
+        }
 
         var containsAttribute = false
         for branch in branches {
@@ -2617,9 +2633,10 @@ extension Formatter {
 
     /// The start of any conditional attribute blocks directly before the given index,
     /// or the index itself if there are none
-    func startOfConditionalAttributeBlocks(before index: Int) -> Int {
+    func startOfConditionalAttributeBlocks(before index: Int, skippingComments: Bool = false) -> Int {
         var startIndex = index
-        while let endifIndex = self.index(of: .nonSpaceOrLinebreak, before: startIndex),
+        let precedingTokenType: TokenType = skippingComments ? .nonSpaceOrCommentOrLinebreak : .nonSpaceOrLinebreak
+        while let endifIndex = self.index(of: precedingTokenType, before: startIndex),
               tokens[endifIndex] == .endOfScope("#endif"),
               let ifIndex = self.index(of: .startOfScope("#if"), before: endifIndex),
               endOfConditionalAttributeBlock(at: ifIndex) == endifIndex

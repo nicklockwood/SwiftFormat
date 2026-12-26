@@ -15,18 +15,7 @@ public extension FormatRule {
     ) { formatter in
         guard formatter.tokens.contains(.identifier("compactMap")) else { return }
         let fileURL = formatter.currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")
-        let filePath = fileURL.standardizedFileURL.path
-        let indexedProject = formatter.projectIndex(requiring: [.declarations]).flatMap { index in
-            index.files[filePath]?.moduleIdentifiers.isEmpty == false ? index : nil
-        }
-        let project = indexedProject ?? ProjectIndex(files: [
-            filePath: makeSourceFileIndex(
-                from: sourceCode(for: formatter.tokens),
-                moduleIdentifiers: ["SwiftFormat.CurrentFile"],
-                includeFunctionReferences: false,
-                includeSymbolReferences: false
-            ),
-        ])
+        let project = formatter.projectIndexOrCurrentFile()
         let shadowedNames = formatter.compactMapShadowedFunctionNames()
         formatter.forEach(.identifier("compactMap")) { i, _ in
             guard formatter.last(.nonSpaceOrCommentOrLinebreak, before: i) == .operator(".", .infix),

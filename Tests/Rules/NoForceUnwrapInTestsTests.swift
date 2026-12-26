@@ -1619,6 +1619,54 @@ final class NoForceUnwrapInTestsTests: XCTestCase {
         testFormatting(for: input, output, rule: .noForceUnwrapInTests)
     }
 
+    func testForceUnwrappedValueOfProperty() {
+        let input = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func test_something() {
+                let pet = owner!
+                XCTAssertEqual(pet.name, "Whiskers")
+            }
+        }
+        """
+        let output = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func test_something() throws {
+                let pet = try XCTUnwrap(owner)
+                XCTAssertEqual(pet.name, "Whiskers")
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .noForceUnwrapInTests)
+    }
+
+    func testForceUnwrappedValueOfPropertyComparedWithNilLater() {
+        let input = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func test_something() {
+                let error = errorsByID["foo"]!
+                XCTAssertNil(error)
+            }
+        }
+        """
+        let output = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func test_something() throws {
+                let error = try XCTUnwrap(errorsByID["foo"])
+                XCTAssertNil(error)
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .noForceUnwrapInTests)
+    }
+
     func testPropertyWithSameNameAsUnwrappedMember() {
         let input = """
         import XCTest

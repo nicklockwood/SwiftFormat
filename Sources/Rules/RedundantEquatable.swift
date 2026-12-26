@@ -1,6 +1,8 @@
 // Created by Cal Stephens on 9/25/24.
 // Copyright © 2024 Airbnb Inc. All rights reserved.
 
+import Foundation
+
 public extension FormatRule {
     static let redundantEquatable = FormatRule(
         help: "Omit a hand-written Equatable implementation when the compiler-synthesized conformance would be equivalent.",
@@ -319,8 +321,13 @@ extension Formatter {
 extension TypeName {
     /// Whether or not this type name is known to be non-Equatable
     var isKnownNonEquatableType: Bool {
-        let knownNonEquatableTypes = ["AnyClass", "Any.Type"]
-        return knownNonEquatableTypes.contains(string) || isTuple
+        isMetatype || isTuple
+    }
+
+    /// Whether or not this type is a metatype like `Foo.Type` or `AnyClass`. The metatype could be optional.
+    var isMetatype: Bool {
+        let unwrappedType = string.trimmingCharacters(in: CharacterSet(charactersIn: "()?!"))
+        return unwrappedType == "AnyClass" || unwrappedType.hasSuffix(".Type")
     }
 }
 

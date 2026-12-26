@@ -159,4 +159,43 @@ final class EmptyExtensionsTests: XCTestCase {
         """
         testFormatting(for: input, rule: .emptyExtensions)
     }
+
+    func testPreserveStatementAfterEmptyExtension() throws {
+        let input = """
+        struct Foo {}
+        extension Foo {}
+        print(Foo())
+        """
+        let output = """
+        struct Foo {}
+        print(Foo())
+        """
+        XCTAssertEqual(try format(input, rules: [.emptyExtensions]).output, output)
+        XCTAssertEqual(try format(input, rules: [.emptyExtensions], lineRange: 2 ... 3).output, output)
+    }
+
+    func testPreserveStatementOnSameLineAsEmptyExtension() {
+        let input = """
+        struct Foo {}
+        extension Foo {}; print(Foo())
+        """
+        let output = """
+        struct Foo {}
+        print(Foo())
+        """
+        testFormatting(for: input, output, rule: .emptyExtensions)
+    }
+
+    func testPreserveTrailingCommentAfterEmptyExtension() {
+        let input = """
+        struct Foo {}
+        extension Foo {}
+        // End of file
+        """
+        let output = """
+        struct Foo {}
+        // End of file
+        """
+        testFormatting(for: input, output, rule: .emptyExtensions)
+    }
 }

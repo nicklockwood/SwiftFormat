@@ -10,6 +10,18 @@ import XCTest
 @testable import SwiftFormat
 
 final class DeclarationTests: XCTestCase {
+    func testTypeRangesExcludeInterveningAndTrailingStatements() {
+        let input = """
+        class Foo {}
+        print(Foo())
+        extension Foo {}; print(Foo())
+        """
+
+        let formatter = Formatter(tokenize(input))
+        let declarations = formatter.parseDeclarations()
+        XCTAssertEqual(declarations.map(\.tokens.string), ["class Foo {}\n", "extension Foo {}; "])
+    }
+
     func testModifyingDeclarations() throws {
         let input = """
         import FooLib

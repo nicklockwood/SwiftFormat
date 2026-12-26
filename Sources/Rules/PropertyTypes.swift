@@ -276,6 +276,12 @@ extension Formatter {
                 if tokens[indexAfterType] == .startOfScope("("),
                    let endOfInitCallScope = endOfScope(at: indexAfterType)
                 {
+                    // Preserve calls to functions with capitalized names, like `NSLocalizedString("foo", comment: "")`,
+                    // since the function name isn't a type.
+                    guard !typeContext.project.isCapitalizedFunction(
+                        named: rhsType.string, visibleFrom: typeContext.fileURL
+                    ) else { return }
+
                     // Preserve the existing format if `init` is manually excluded
                     if options.preservedPropertyTypes.contains("init") {
                         return

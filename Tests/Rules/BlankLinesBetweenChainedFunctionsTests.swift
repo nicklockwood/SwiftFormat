@@ -50,6 +50,31 @@ final class BlankLinesBetweenChainedFunctionsTests: XCTestCase {
         testFormatting(for: input, output, rule: .blankLinesBetweenChainedFunctions)
     }
 
+    func testBlankLinesBeforeCommentOnSameLineAsChainedFunction() {
+        let input = """
+        [0, 1, 2]
+            .map { $0 * 2 }
+
+            /* .filter { $0 > 1 } */ .map { $0 * 3 }
+        """
+        let output = """
+        [0, 1, 2]
+            .map { $0 * 2 }
+            /* .filter { $0 > 1 } */ .map { $0 * 3 }
+        """
+        testFormatting(for: input, output, rule: .blankLinesBetweenChainedFunctions)
+    }
+
+    func testMultilineCommentEndingOnSameLineAsChainedFunction() {
+        let input = """
+        [0, 1, 2]
+            .map { $0 * 2 }
+            /* .filter { $0 > 1 }
+             .filter { $0 > 2 } */ .map { $0 * 3 }
+        """
+        testFormatting(for: input, rule: .blankLinesBetweenChainedFunctions)
+    }
+
     func testBlankLinesWithMarkCommentBetweenChainedFunctions() {
         let input = """
         [0, 1, 2]

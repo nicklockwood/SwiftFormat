@@ -30,7 +30,10 @@ public extension FormatRule {
                     if let endOfComment = formatter.index(of: .comment, before: nextIndex) {
                         let endOfLine = formatter.endOfLine(at: endOfComment)
                         let startOfLine = formatter.startOfLine(at: nextIndex)
-                        formatter.removeTokens(in: endOfLine + 1 ..< startOfLine)
+                        // The comment may end on the same line as the next function call
+                        if endOfLine < startOfLine {
+                            formatter.removeTokens(in: endOfLine + 1 ..< startOfLine)
+                        }
                     }
                 }
                 let startOfLine = formatter.startOfLine(at: nextTokenOrComment)

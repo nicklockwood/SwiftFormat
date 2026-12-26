@@ -96,8 +96,8 @@ public extension FormatRule {
                 // Removing the closure could change the meaning of operators in its body, like in
                 // `2 * { 1 + 2 }()` or `{ foo ?? bar }().baaz`, so we replace it with parens instead.
                 let needsParens = formatter.needsParens(
-                    replacingScopeAt: closureStartIndex,
-                    inOperand: startIndex ... closureCallCloseParenIndex
+                    in: closureStartIndex + 1 ..< closureEndIndex,
+                    replacing: startIndex ... closureCallCloseParenIndex
                 )
 
                 if needsParens {
@@ -231,75 +231,45 @@ public extension FormatRule {
 }
 
 extension Formatter {
-    /// Whether the body of the given scope has to be wrapped in parens to preserve its meaning
-    /// if it replaces the given operand, like `{ 1 + 2 }()` in `2 * { 1 + 2 }()`.
-    ///  - This is based on the logic in the `redundantParens` rule, but only considers top-level tokens in the body.
-    func needsParens(replacingScopeAt startOfScopeIndex: Int, inOperand operandRange: ClosedRange<Int>) -> Bool {
-        var followsPrefixOperator = false
-        var followsOperator = false
-        if let prevIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: operandRange.lowerBound) {
-            switch tokens[prevIndex] {
-            case .operator(_, .prefix):
-                followsPrefixOperator = true
-                followsOperator = true
-            case let .operator(name, .infix):
-                // Assignments have a lower precedence than any operator in the body
-                let isComparison = ["==", "!=", "===", "!==", "<=", ">=", "~="].contains(name)
-                followsOperator = isComparison || !name.hasSuffix("=")
-            default:
-                break
-            }
+    /// Whether the expression in the given body has to be wrapped in parens to preserve its meaning
+    /// if it replaces the given closure call, like `{ 1 + 2 }()` in `2 * { 1 + 2 }()`
+    func needsParens(in body: CountableRange<Int>, replacing closureCall: ClosedRange<Int>) -> Bool {
+        let prevToken = last(.nonSpaceOrCommentOrLinebreak, before: closureCall.lowerBound)
+        // Assignments have a lower precedence than any operator in the body
+        let isPrecededByOperator = isPrecededByOperator(at: closureCall.lowerBound) && prevToken?.isAssignmentOperator != true
+        let isFollowedByOperator = isFollowedByOperator(at: closureCall.upperBound)
+
+        // Unlike `try`, `try?` changes the type of the expression, so can't be extended to cover the following tokens
+        if isPrecededByOperator || isFollowedByOperator,
+           let tryIndex = index(of: .keyword("try"), in: body),
+           token(at: tryIndex + 1)?.isUnwrapOperator == true
+        {
+            return true
         }
 
-        var precedesPostfixOperator = false
-        var precedesOperator = false
-        if let nextIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: operandRange.upperBound) {
-            switch tokens[nextIndex] {
-            case .operator(".", _), .operator(_, .postfix):
-                precedesPostfixOperator = true
-            case .operator(_, .infix), .keyword("as"), .keyword("is"):
-                precedesOperator = true
-            case .startOfScope("("), .startOfScope("["):
-                // A paren or bracket on the next line is a separate statement
-                precedesPostfixOperator = onSameLine(operandRange.upperBound, nextIndex)
-            default:
-                break
-            }
+        // `unsafe` can't appear to the right of an operator
+        if isPrecededByOperator,
+           let unsafeIndex = index(of: .identifier("unsafe"), in: body),
+           isUnsafeExpression(at: unsafeIndex)
+        {
+            return true
         }
 
-        guard followsOperator || precedesOperator || precedesPostfixOperator else { return false }
-
-        var index = startOfScopeIndex + 1
-        while index < tokens.count, !tokens[index].isEndOfScope {
-            switch tokens[index] {
+        return index(in: body, where: { token in
+            switch token {
             case .operator(".", _):
-                break
+                return false
             case .operator(_, .infix), .keyword("as"), .keyword("is"):
-                return true
+                return isPrecededByOperator || isFollowedByOperator
             case .operator(_, .prefix):
-                if followsPrefixOperator || precedesPostfixOperator {
-                    return true
-                }
-            case .keyword("try") where token(at: index + 1)?.isUnwrapOperator == true:
-                return true
+                return prevToken?.isPrefixOperator == true || isFollowedByPostfixExpression(at: closureCall.upperBound)
             case .keyword("try"), .keyword("await"):
                 // `try` and `await` can't appear to the right of an operator, but cover everything to their right
-                if followsOperator {
-                    return true
-                }
-            case .identifier("unsafe") where isUnsafeExpression(at: index):
-                if followsOperator {
-                    return true
-                }
-            case .startOfScope:
-                guard let endOfScope = endOfScope(at: index) else { return true }
-                index = endOfScope
+                return isPrecededByOperator
             default:
-                break
+                return false
             }
-            index += 1
-        }
-        return false
+        }) != nil
     }
 
     /// Whether the closure at the given index is a trailing closure argument of the preceding expression
@@ -322,5 +292,18 @@ extension Formatter {
         default:
             return false
         }
+    }
+}
+
+extension Token {
+    /// Whether this is an assignment operator like `=` or `+=`
+    var isAssignmentOperator: Bool {
+        guard case let .operator(name, .infix) = self else { return false }
+        return name.hasSuffix("=") && !["==", "!=", "===", "!==", "<=", ">=", "~="].contains(name)
+    }
+
+    var isPrefixOperator: Bool {
+        guard case .operator(_, .prefix) = self else { return false }
+        return true
     }
 }

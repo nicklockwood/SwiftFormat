@@ -76,8 +76,10 @@ public extension FormatRule {
                     // e.g. a `fileprivate extension` of a `private` type doesn't compile.
                     // Types declared in other files of the module are looked up in the project index.
                     if let extendedTypeName = extensionDeclaration.name,
-                       let typeVisibility = typeVisibilityByName[extendedTypeName] ?? formatter.currentFileURL.flatMap({
-                           formatter.projectIndex(requiring: [.declarations])?.typeVisibility(named: extendedTypeName, from: $0)
+                       let typeVisibility = formatter.effectiveVisibility(ofTypeNamed: extendedTypeName, declaredVisibility: { typeName in
+                           typeVisibilityByName[typeName] ?? formatter.currentFileURL.flatMap {
+                               formatter.projectIndex(requiring: [.declarations])?.typeVisibility(named: typeName, from: $0)
+                           }
                        }),
                        typeVisibility < memberVisibility
                     {
@@ -148,6 +150,19 @@ public extension FormatRule {
           }
         ```
         """
+    }
+}
+
+extension Formatter {
+    /// The visibility of the type with the given fully-qualified name, which can't be higher than
+    /// the visibility of the types it's nested in. Returns `nil` if none of the types are known.
+    func effectiveVisibility(ofTypeNamed name: String, declaredVisibility: (String) -> Visibility?) -> Visibility? {
+        let components = name.components(separatedBy: ".")
+        let enclosingTypeVisibilities = components.indices.dropFirst().compactMap { index in
+            // Types nested in a `private` type can be `fileprivate`
+            declaredVisibility(components[..<index].joined(separator: ".")).map { max($0, .fileprivate) }
+        }
+        return ([declaredVisibility(name)].compactMap { $0 } + enclosingTypeVisibilities).min()
     }
 }
 

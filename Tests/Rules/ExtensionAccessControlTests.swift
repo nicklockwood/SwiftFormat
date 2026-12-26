@@ -467,6 +467,60 @@ final class ExtensionAccessControlTests: XCTestCase {
         testFormatting(for: input, rule: .extensionAccessControl, exclude: [.redundantPublic])
     }
 
+    func testAccessNotHoistedIfEnclosingTypeVisibilityIsLower() {
+        // `Inner` is marked `public`, but is effectively internal since `Outer` is internal
+        let input = """
+        enum Outer {
+            public struct Inner {}
+        }
+
+        extension Outer.Inner {
+            public func foo() {}
+        }
+        """
+        testFormatting(for: input, rule: .extensionAccessControl, exclude: [.redundantPublic])
+    }
+
+    func testAccessNotHoistedIfTypeExtendedToAddNestedTypeIsInternal() {
+        let input = """
+        extension Outer.Middle.Inner {
+            public func foo() {}
+        }
+
+        enum Outer {}
+
+        extension Outer {
+            public enum Middle {
+                public struct Inner {}
+            }
+        }
+        """
+        testFormatting(for: input, rule: .extensionAccessControl, exclude: [.redundantPublic])
+    }
+
+    func testPublicRemovedFromExtensionOfPublicTypeNestedInInternalType() {
+        // `public extension Outer.Inner` wouldn't compile once `redundantPublic` makes `Inner` internal
+        let input = """
+        enum Outer {
+            public struct Inner {}
+        }
+
+        extension Outer.Inner {
+            public func foo() {}
+        }
+        """
+        let output = """
+        enum Outer {
+            struct Inner {}
+        }
+
+        extension Outer.Inner {
+            func foo() {}
+        }
+        """
+        testFormatting(for: input, [output], rules: [.extensionAccessControl, .redundantPublic])
+    }
+
     func testFileprivateAccessNotHoistedIfTypeIsPrivate() {
         // `fileprivate extension` of a `private` type doesn't compile
         let input = """
@@ -483,6 +537,28 @@ final class ExtensionAccessControlTests: XCTestCase {
         }
         """
         testFormatting(for: input, rule: .extensionAccessControl)
+    }
+
+    func testFileprivateAccessHoistedForTypeNestedInPrivateType() {
+        let input = """
+        private enum Outer {
+            struct Inner {}
+        }
+
+        extension Outer.Inner {
+            fileprivate func foo() {}
+        }
+        """
+        let output = """
+        private enum Outer {
+            struct Inner {}
+        }
+
+        fileprivate extension Outer.Inner {
+            func foo() {}
+        }
+        """
+        testFormatting(for: input, output, rule: .extensionAccessControl, exclude: [.redundantFileprivate])
     }
 
     func testAccessHoistedForPublicNestedType() {
@@ -576,6 +652,20 @@ final class ExtensionAccessControlTests: XCTestCase {
         let otherFile = """
         public struct Rope {
             internal struct _Node {}
+        }
+        """
+        try testProjectFormatting(for: input, otherFile: otherFile)
+    }
+
+    func testDoesNotHoistPublicOntoExtensionOfTypeNestedInInternalTypeDeclaredInOtherFile() throws {
+        let input = """
+        extension Foo.Bar {
+            public func baaz() {}
+        }
+        """
+        let otherFile = """
+        struct Foo {
+            public struct Bar {}
         }
         """
         try testProjectFormatting(for: input, otherFile: otherFile)

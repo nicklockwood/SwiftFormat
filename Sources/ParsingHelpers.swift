@@ -2803,9 +2803,22 @@ extension Formatter {
                     )
                 }
 
+                // The next declaration (or EOF) can be separated from this type by
+                // executable statements. Leave those tokens outside the type's range.
+                var typeRange = declaration.range
+                if range == tokens.indices, typeRange.contains(endOfScope),
+                   let next = index(in: (endOfScope + 1) ..< (typeRange.upperBound + 1), where: {
+                       !$0.isSpaceOrLinebreak && $0 != .delimiter(";")
+                   })
+                {
+                    let lineStart = startOfLine(at: next)
+                    let end = lineStart > endOfScope ? lineStart : next
+                    typeRange = typeRange.lowerBound ... end - 1
+                }
+
                 return TypeDeclaration(
                     keyword: declaration.keyword,
-                    range: declaration.range,
+                    range: typeRange,
                     body: body,
                     formatter: self
                 )

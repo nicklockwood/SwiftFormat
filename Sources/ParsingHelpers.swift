@@ -3164,10 +3164,12 @@ extension Formatter {
         range.contains { isCopyableSuppression(at: $0) }
     }
 
-    /// Whether the token at the given index is the `~` of a `~Copyable` suppression
+    /// Whether the token at the given index is the `~` of a `~Copyable` or `~Swift.Copyable` suppression
     func isCopyableSuppression(at index: Int) -> Bool {
-        tokens[index] == .operator("~", .prefix)
-            && next(.nonSpaceOrCommentOrLinebreak, after: index) == .identifier("Copyable")
+        guard tokens[index] == .operator("~", .prefix) else { return false }
+        let nextTokens = Array(tokens[(index + 1)...].lazy.filter { !$0.isSpaceOrCommentOrLinebreak }.prefix(3))
+        return nextTokens.first == .identifier("Copyable")
+            || nextTokens == [.identifier("Swift"), .operator(".", .infix), .identifier("Copyable")]
     }
 
     /// Whether the given type conforms to View

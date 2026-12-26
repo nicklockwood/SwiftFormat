@@ -148,8 +148,10 @@ extension Formatter {
                         return true
                     }
                     // A noncopyable `self` can't be captured by value.
-                    return !mightMutateSelf &&
+                    return !mightMutateSelf && (
                         !enclosingTypeMayBeNoncopyable(at: closureStart, noncopyableTypes: noncopyableTypes)
+                            || isExtensionOfClass(at: keyword, noncopyableTypes: noncopyableTypes)
+                    )
                 }
                 if tokens[keyword] == .keyword("deinit") {
                     return false
@@ -171,6 +173,19 @@ extension Formatter {
             }
         }
         return !mightMutateSelf && (!checkingShadowing || !hasShadowingSelf(in: 0 ..< index))
+    }
+
+    /// Whether the keyword at the given index extends a class or actor declared in this file.
+    func isExtensionOfClass(at keywordIndex: Int, noncopyableTypes: NoncopyableTypes) -> Bool {
+        guard tokens[keywordIndex] == .keyword("extension"),
+              let nameIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: keywordIndex),
+              let name = parseType(at: nameIndex)?.nominalTypeName,
+              !noncopyableTypes.names.contains(name)
+        else { return false }
+        return tokens.indices.contains { index in
+            [.keyword("class"), .keyword("actor")].contains(tokens[index])
+                && next(.nonSpaceOrCommentOrLinebreak, after: index) == .identifier(name)
+        }
     }
 
     /// The accessor keyword for the body at the given index, or `nil` if it isn't an accessor body.

@@ -1769,7 +1769,9 @@ func makeSourceFileIndex(
                             }),
                         isResultBuilder: declaration.attributes.contains("@resultBuilder"),
                         isDynamicMemberLookup: declaration.attributes.contains("@dynamicMemberLookup"),
-                        isNoncopyable: typeDeclaration.conformances.contains { $0.conformance.string == "~Copyable" },
+                        isNoncopyable: typeDeclaration.conformances.contains {
+                            ["~Copyable", "~Swift.Copyable"].contains($0.conformance.string)
+                        },
                         isUsableFromInline: declaration.hasModifier("@usableFromInline")
                     ))
                 }

@@ -228,6 +228,25 @@ final class ParsingHelpersTests: XCTestCase {
         XCTAssertFalse(formatter.isStartOfClosure(at: 18))
     }
 
+    func testTrailingClosureFollowedByRestOfCondition() {
+        for condition in [
+            "if foo.contains { $0 }, bar {}",
+            "if foo.contains { $0 } && bar {}",
+            "if foo.contains { $0 }\n    && bar {}",
+            "if foo.first { $0 }! > 1 {}",
+            "if foo.first { $0 }?.bar == 1 {}",
+            "if foo.first { $0 } is Bar {}",
+            "if foo.map { $0 }[0] {}",
+            "for bar in foo.map { $0 } + baz {}",
+            "for bar in foo.filter { $0 } where bar {}",
+        ] {
+            let formatter = Formatter(tokenize(condition))
+            let braces = formatter.tokens.indices.filter { formatter.tokens[$0] == .startOfScope("{") }
+            XCTAssertTrue(formatter.isStartOfClosure(at: braces[0]), condition)
+            XCTAssertFalse(formatter.isStartOfClosure(at: braces[1]), condition)
+        }
+    }
+
     func testClosureInIfCondition() {
         let formatter = Formatter(tokenize("""
         if let btn = btns.first { !$0.isHidden } {}
@@ -3075,7 +3094,7 @@ final class ParsingHelpersTests: XCTestCase {
         XCTAssertEqual(parseExpression(in: input, at: 25), "foo.contains(where: { $0.isEmpty })")
     }
 
-    func testParsedExpressionInIfConditionExcludesConditionBody_trailingClosureEdgeCase() {
+    func testParsedExpressionInIfConditionIncludesTrailingClosure() {
         // This code is generally considered an anti-pattern, and outputs the following warning when compiled:
         // warning: trailing closure in this context is confusable with the body of the statement; pass as a parenthesized argument to silence this warning
         let input = """
@@ -3084,9 +3103,7 @@ final class ParsingHelpersTests: XCTestCase {
         }
         """
 
-        // We don't bother supporting this, since it would increase the complexity of the parser.
-        // A more correct result would be `foo.contains { $0.isEmpty }`.
-        XCTAssertEqual(parseExpression(in: input, at: 2), "foo.contains")
+        XCTAssertEqual(parseExpression(in: input, at: 2), "foo.contains { $0.isEmpty }")
     }
 
     func testParsePostfixIfdefExpressions() {

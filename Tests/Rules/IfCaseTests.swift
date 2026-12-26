@@ -1203,4 +1203,15 @@ final class IfCaseTests: XCTestCase {
         """
         testFormatting(for: input, output, rule: .ifCase, options: FormatOptions(indentCase: true))
     }
+
+    func testPreservesIfCaseWithTrailingClosureFollowedByAnotherCondition() {
+        let input = """
+        if case .foo = foos.first { $0 > 1 }, bar {
+            print(foo)
+        } else {
+            print("bar")
+        }
+        """
+        testFormatting(for: input, rule: .ifCase)
+    }
 }

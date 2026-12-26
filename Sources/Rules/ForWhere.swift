@@ -64,6 +64,8 @@ extension Formatter {
               ifIndex < loopBodyEnd,
               tokens[ifIndex] == .keyword("if"),
               let ifBodyStart = startOfConditionalBranchBody(after: ifIndex),
+              // A trailing closure in the condition would be confusable with the body of the loop
+              index(of: .startOfScope("{"), after: ifIndex) == ifBodyStart,
               let ifBodyEnd = endOfScope(at: ifBodyStart),
               index(of: .nonSpaceOrCommentOrLinebreak, after: ifBodyEnd) == loopBodyEnd,
               let loopHeaderEnd = index(of: .nonSpaceOrCommentOrLinebreak, before: loopBodyStart),

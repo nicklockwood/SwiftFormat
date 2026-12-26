@@ -808,14 +808,25 @@ extension Formatter {
             return false
         }
         if isConditionalStatement(at: i) {
-            if let endIndex = endOfScope(at: i),
-               [.startOfScope("("), .operator(".", .infix)]
-                   .contains(next(.nonSpaceOrComment, after: endIndex) ?? .space("")) ||
-                   next(.nonSpaceOrCommentOrLinebreak, after: endIndex) == .startOfScope("{")
-            {
-                return true
+            guard let endIndex = endOfScope(at: i) else {
+                return false
             }
-            return false
+            switch next(.nonSpaceOrComment, after: endIndex) {
+            case .startOfScope("("), .startOfScope("["), .operator(".", .infix):
+                return true
+            default:
+                break
+            }
+            // The body of a statement can't be followed by any of these tokens, so this must be a closure in the condition
+            switch next(.nonSpaceOrCommentOrLinebreak, after: endIndex) {
+            case .startOfScope("{"), .delimiter(","), .keyword("as"), .keyword("is"), .keyword("where"),
+                 .operator("?", .postfix), .operator("!", .postfix):
+                return true
+            case let .operator(name, .infix):
+                return name != "."
+            default:
+                return false
+            }
         }
         guard var prevIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: i) else {
             return true
@@ -1204,6 +1215,11 @@ extension Formatter {
             return nil
         }
 
+        func isFollowedByInfixOperatorOnNextLine(_ braceIndex: Int) -> Bool {
+            guard let nextToken = next(.nonSpaceOrCommentOrLinebreak, after: braceIndex) else { return false }
+            return nextToken.isOperator(ofType: .infix) && nextToken != .operator(".", .infix)
+        }
+
         func isAfterBrace(_ index: Int, _ i: Int) -> Bool {
             if let scopeStart = lastIndex(of: .startOfScope, in: index ..< i) {
                 return isAfterBrace(index, scopeStart)
@@ -1219,7 +1235,9 @@ extension Formatter {
                   !nextToken.isOperator(ofType: .postfix),
                   nextToken != .startOfScope("("),
                   nextToken != .startOfScope("{"),
-                  nextToken != .delimiter(",")
+                  nextToken != .delimiter(","),
+                  ![.keyword("as"), .keyword("is"), .keyword("where")].contains(nextToken),
+                  !isFollowedByInfixOperatorOnNextLine(braceIndex)
             else {
                 return isAfterBrace(index, braceIndex)
             }
@@ -2299,13 +2317,6 @@ extension Formatter {
             // Any value can be followed by a trailing closure
             case .startOfScope("{") where isStartOfClosure(at: nextTokenIndex):
                 guard let endOfScope = endOfScope(at: nextTokenIndex) else { return nil }
-
-                // Within a conditional statement, an open brace is most likely
-                // to instead represent the body of the condition.
-                if isConditionalStatement(at: startIndex) {
-                    return startIndex ... endOfExpression
-                }
-
                 endOfExpression = endOfScope
 
             // Some values can be followed by a labeled trailing closure,
@@ -5111,7 +5122,15 @@ extension Formatter {
         // Find the else keyword (or opening brace for if)
         var endIndex: Int?
 
-        if let braceIndex = index(of: .startOfScope("{"), after: guardOrIfIndex) {
+        // Skip any trailing closures within the conditions
+        var braceIndex = index(of: .startOfScope("{"), after: guardOrIfIndex)
+        while let closureIndex = braceIndex, isStartOfClosure(at: closureIndex),
+              let endOfClosure = endOfScope(at: closureIndex)
+        {
+            braceIndex = index(of: .startOfScope("{"), after: endOfClosure)
+        }
+
+        if let braceIndex {
             if tokens[guardOrIfIndex] == .keyword("if") {
                 // For if statements without else
                 endIndex = braceIndex

@@ -95,4 +95,16 @@ final class WrapLoopBodiesTests: XCTestCase {
         """
         testFormatting(for: input, output, rule: .wrapLoopBodies)
     }
+
+    func testDoesNotWrapTrailingClosureFollowedByRestOfSequence() {
+        let input = """
+        for foo in foos.map { $0 + 1 } + bars { print(foo) }
+        """
+        let output = """
+        for foo in foos.map { $0 + 1 } + bars {
+            print(foo)
+        }
+        """
+        testFormatting(for: input, output, rule: .wrapLoopBodies)
+    }
 }

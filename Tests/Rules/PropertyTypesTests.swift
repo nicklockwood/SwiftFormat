@@ -1197,6 +1197,27 @@ final class PropertyTypesTests: XCTestCase {
                        options: FormatOptions(initTypeMinLength: 0, propertyTypes: .explicit))
     }
 
+    func testExplicitTypePreservesCapitalizedCFunctionCalls() {
+        let input = """
+        final class Player {
+            let addStatus = SecItemAdd(query as CFDictionary, nil)
+            let deleteStatus = SecItemDelete(query as CFDictionary)
+            let isTrusted = SecTrustEvaluateWithError(trust, nil)
+            let transform = CATransform3DMakeScale(2, 2, 1)
+            let region = MTLRegionMake2D(0, 0, 16, 16)
+            let didWrite = CGImageDestinationFinalize(destination)
+            let lockStatus = CVPixelBufferLockBaseAddress(buffer, [])
+            let comparison = CMTimeCompare(start, end)
+            let areEqual = CFEqual(lhs, rhs)
+            let service = IOServiceGetMatchingService(kIOMainPortDefault, matching)
+            let audioStatus = AudioComponentInstanceNew(component, &unit)
+            let digest = CC_SHA256(bytes, count, &hash)
+        }
+        """
+        testFormatting(for: input, rules: [.propertyTypes, .implicitMemberExpressions],
+                       options: FormatOptions(initTypeMinLength: 0, propertyTypes: .explicit))
+    }
+
     func testExplicitTypePreservesCapitalizedGlobalFunctionCalls() {
         let input = """
         func Localized(_ key: String) -> String {
@@ -1216,6 +1237,8 @@ final class PropertyTypesTests: XCTestCase {
         let request = CGImageCreateRequest()
         let flags = CFGetterFlags()
         let copy = HTTPCopyRequest()
+        let set = NSSet()
+        let context = CC_SHA256_CTX()
         """
         let output = """
         struct CGImageCreateRequest {}
@@ -1223,6 +1246,8 @@ final class PropertyTypesTests: XCTestCase {
         let request: CGImageCreateRequest = CGImageCreateRequest()
         let flags: CFGetterFlags = CFGetterFlags()
         let copy: HTTPCopyRequest = HTTPCopyRequest()
+        let set: NSSet = NSSet()
+        let context: CC_SHA256_CTX = CC_SHA256_CTX()
         """
         testFormatting(for: input, output, rule: .propertyTypes,
                        options: FormatOptions(initTypes: .always, propertyTypes: .explicit))

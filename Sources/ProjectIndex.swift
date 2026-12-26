@@ -2888,7 +2888,9 @@ extension ProjectIndex {
     /// Types declared in the project take precedence over SDK functions.
     func isCapitalizedFunction(named name: String, visibleFrom fileURL: URL) -> Bool {
         guard !containsType(named: name, visibleFrom: fileURL) else { return false }
-        if name.isCapitalizedSDKFunction { return true }
+        if name.isCapitalizedSDKFunction {
+            return true
+        }
         let modules = files[fileURL.standardizedFileURL.path]?.moduleIdentifiers ?? []
         return modules.contains { module in
             functionDeclarationsByModule[module]?[name]?.contains {
@@ -2901,33 +2903,66 @@ extension ProjectIndex {
 private extension String {
     /// Whether this is the name of a global function in the Apple SDKs that starts with a capital letter.
     var isCapitalizedSDKFunction: Bool {
-        if String.capitalizedSDKFunctions.contains(self) { return true }
+        if String.capitalizedSDKFunctions.contains(self) {
+            return true
+        }
 
         // C frameworks name functions with a verb after the type, like `CGColorSpaceCreateDeviceRGB`.
+        // Verbs that also appear in SDK type names, like `Set` in `NSSet`, are deliberately left out.
         guard let prefix = String.cFrameworkPrefixes.first(where: hasPrefix) else { return false }
         let suffix = String(dropFirst(prefix.count))
-        return ["Copy", "Create", "Get", "Make"].contains { verb in
+        return String.cFunctionVerbs.contains { verb in
             suffix.ranges(of: verb).contains { range in
-                range.upperBound == suffix.endIndex || suffix[range.upperBound].isUppercase
+                range.upperBound == suffix.endIndex || !suffix[range.upperBound].isLowercase
             }
         }
     }
 
     static let cFrameworkPrefixes = [
-        "AV", "CF", "CG", "CM", "CT", "CV", "MTL", "NS", "SC", "Sec", "UI", "VT",
+        "AU", "AV", "Audio", "CA", "CC", "CF", "CG", "CM", "CT", "CV", "IO", "MTK", "MTL", "NS", "SC", "Sec",
+        "UI", "VT",
+    ]
+
+    static let cFunctionVerbs = [
+        "Add", "Contains", "Convert", "Copy", "Create", "Dispose", "Equal", "Evaluate", "Get", "Is", "Make",
+        "New", "Remove", "Verify",
     ]
 
     /// Commonly used functions that don't follow the C framework naming convention
     static let capitalizedSDKFunctions: Set = [
-        "CACurrentMediaTime", "CATransform3DConcat", "CATransform3DInvert", "CATransform3DRotate",
-        "CATransform3DScale", "CATransform3DTranslate", "CGAffineTransformConcat", "CGAffineTransformInvert",
-        "CGAffineTransformRotate", "CGAffineTransformScale", "CGAffineTransformTranslate", "CMTimeAdd",
-        "CMTimeConvertScale", "CMTimeMultiply", "CMTimeMultiplyByFloat64", "CMTimeSubtract",
-        "NSClassFromString", "NSFullUserName", "NSHomeDirectory", "NSHomeDirectoryForUser",
-        "NSIntersectionRange", "NSLocalizedString", "NSMaxRange", "NSProtocolFromString",
-        "NSRangeFromString", "NSSearchPathForDirectoriesInDomains", "NSSelectorFromString",
-        "NSStringFromClass", "NSStringFromProtocol", "NSStringFromRange", "NSStringFromSelector",
-        "NSTemporaryDirectory", "NSUnionRange", "NSUserName",
+        "AudioComponentFindNext", "AudioConverterFillComplexBuffer", "AudioDeviceStart", "AudioDeviceStop",
+        "AudioFileClose", "AudioObjectHasProperty", "AudioObjectSetPropertyData", "AudioOutputUnitStart",
+        "AudioOutputUnitStop", "AudioQueueAllocateBuffer", "AudioQueueEnqueueBuffer", "AudioQueueStart",
+        "AudioQueueStop", "AudioUnitInitialize", "AudioUnitRender", "AudioUnitSetProperty", "AudioUnitUninitialize",
+        "CACurrentMediaTime", "CATransform3DConcat", "CATransform3DInvert", "CATransform3DRotate", "CATransform3DScale",
+        "CATransform3DTranslate", "CCCrypt", "CCCryptorFinal", "CCCryptorUpdate", "CCKeyDerivationPBKDF",
+        "CCRandomGenerateBytes", "CCSymmetricKeyUnwrap", "CCSymmetricKeyWrap", "CC_MD5", "CC_SHA1", "CC_SHA224",
+        "CC_SHA256", "CC_SHA384", "CC_SHA512", "CFDateCompare", "CFNumberCompare", "CFPreferencesAppSynchronize",
+        "CFPreferencesSynchronize", "CFStringCompare", "CFStringFind", "CFStringHasPrefix", "CFStringHasSuffix",
+        "CFStringTransform", "CFURLStartAccessingSecurityScopedResource", "CGAffineTransformConcat",
+        "CGAffineTransformInvert", "CGAffineTransformRotate", "CGAffineTransformScale", "CGAffineTransformTranslate",
+        "CGImageDestinationFinalize", "CMTimeAbsoluteValue", "CMTimeCompare", "CMTimeMaximum", "CMTimeMinimum",
+        "CMTimeMultiply", "CMTimeMultiplyByFloat64", "CMTimeMultiplyByRatio", "CMTimeSubtract",
+        "CTFontManagerRegisterFontsForURL", "CTFontManagerRegisterGraphicsFont",
+        "CTFramesetterSuggestFrameSizeWithConstraints", "CTTypesetterSuggestLineBreak", "CVPixelBufferLockBaseAddress",
+        "CVPixelBufferUnlockBaseAddress", "IOBSDNameMatching", "IOConnectCallMethod", "IOConnectCallScalarMethod",
+        "IOConnectCallStructMethod", "IOIteratorNext", "IOObjectConformsTo", "IOObjectRelease", "IOObjectRetain",
+        "IORegistryEntrySearchCFProperty", "IORegistryEntrySetCFProperty", "IOServiceClose", "IOServiceMatching",
+        "IOServiceNameMatching", "IOServiceOpen", "MTKMetalVertexDescriptorFromModelIO",
+        "MTKMetalVertexFormatFromModelIO", "MTKModelIOVertexDescriptorFromMetal", "MTKModelIOVertexFormatFromMetal",
+        "NSClassFromString", "NSDecimalCompare", "NSDecimalDivide", "NSDecimalMultiply", "NSDecimalPower",
+        "NSDecimalString", "NSDecimalSubtract", "NSFullUserName", "NSHomeDirectory", "NSHomeDirectoryForUser",
+        "NSIntersectionRange", "NSLocalizedString", "NSLocationInRange", "NSMaxRange", "NSOpenStepRootDirectory",
+        "NSPageSize", "NSProtocolFromString", "NSRangeFromString", "NSSearchPathForDirectoriesInDomains",
+        "NSSelectorFromString", "NSStringFromClass", "NSStringFromProtocol", "NSStringFromRange",
+        "NSStringFromSelector", "NSTemporaryDirectory", "NSUnionRange", "NSUserName", "SCError", "SCErrorString",
+        "SCNetworkReachabilityScheduleWithRunLoop", "SCNetworkReachabilitySetCallback",
+        "SCNetworkReachabilitySetDispatchQueue", "SecItemDelete", "SecItemUpdate", "SecKeyDecrypt", "SecKeyEncrypt",
+        "SecKeyGeneratePair", "SecKeyRawSign", "SecPKCS12Import", "SecTrustSetAnchorCertificates",
+        "SecTrustSetAnchorCertificatesOnly", "SecTrustSetPolicies", "UIApplicationMain",
+        "VTCompressionSessionCompleteFrames", "VTCompressionSessionEncodeFrame",
+        "VTCompressionSessionPrepareToEncodeFrames", "VTDecompressionSessionDecodeFrame", "VTSessionSetProperties",
+        "VTSessionSetProperty",
     ]
 }
 

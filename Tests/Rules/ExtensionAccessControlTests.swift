@@ -521,6 +521,59 @@ final class ExtensionAccessControlTests: XCTestCase {
         testFormatting(for: input, [output], rules: [.extensionAccessControl, .redundantPublic])
     }
 
+    func testAccessNotHoistedIfProtocolVisibilityIsLower() {
+        let input = """
+        protocol Foo {}
+
+        extension Foo {
+            public func bar() {}
+        }
+        """
+        testFormatting(for: input, rule: .extensionAccessControl)
+    }
+
+    func testFileprivateAccessNotHoistedIfProtocolIsPrivate() {
+        let input = """
+        private protocol Foo {}
+
+        extension Foo {
+            fileprivate func bar() {}
+        }
+        """
+        testFormatting(for: input, rule: .extensionAccessControl)
+    }
+
+    func testAccessNotHoistedIfTypeIsNestedInPackageExtension() {
+        let input = """
+        public struct Foo {}
+
+        package extension Foo {
+            struct Bar {}
+        }
+
+        extension Foo.Bar {
+            public func baaz() {}
+        }
+        """
+        testFormatting(for: input, rule: .extensionAccessControl)
+    }
+
+    func testAccessNotHoistedIfTypeInPublicExtensionIsInternal() {
+        let input = """
+        public struct Foo {}
+
+        public extension Foo {
+            internal struct Bar {}
+            struct Baaz {}
+        }
+
+        extension Foo.Bar {
+            public func quux() {}
+        }
+        """
+        testFormatting(for: input, rule: .extensionAccessControl)
+    }
+
     func testFileprivateAccessNotHoistedIfTypeIsPrivate() {
         // `fileprivate extension` of a `private` type doesn't compile
         let input = """
@@ -667,6 +720,18 @@ final class ExtensionAccessControlTests: XCTestCase {
         struct Foo {
             public struct Bar {}
         }
+        """
+        try testProjectFormatting(for: input, otherFile: otherFile)
+    }
+
+    func testDoesNotHoistPublicOntoExtensionOfInternalProtocolDeclaredInOtherFile() throws {
+        let input = """
+        extension Foo {
+            public func bar() {}
+        }
+        """
+        let otherFile = """
+        protocol Foo {}
         """
         try testProjectFormatting(for: input, otherFile: otherFile)
     }

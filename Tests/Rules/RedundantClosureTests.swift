@@ -1293,36 +1293,78 @@ final class RedundantClosureTests: XCTestCase {
         testFormatting(for: input, output, rule: .redundantClosure)
     }
 
-    func testPreservesClosureContainingOperatorWithinLargerExpression() {
+    func testReplacesClosureWithParensWhereNeededToPreservePrecedence() {
         let input = """
         let product = 2 * { 1 + 2 }()
         let sum = { foo ? 1 : 2 }() + 1
         let negated = !{ foo == bar }()
-        let description = { foo ?? bar }().description
+        let description = { return foo ?? bar }().description
         let element = { foo + bar }()[0]
         let isString = { foo as Any }() is String
         let value = { try? foo() }() ?? bar
-        let chained = { foo ?? bar }()
+        let magnitude = { -foo }().magnitude
+        let chained = {
+            foo ?? bar
+        }()
+        .map(\\.baaz)
+        """
+        let output = """
+        let product = 2 * (1 + 2)
+        let sum = (foo ? 1 : 2) + 1
+        let negated = !(foo == bar)
+        let description = (foo ?? bar).description
+        let element = (foo + bar)[0]
+        let isString = (foo as Any) is String
+        let value = (try? foo()) ?? bar
+        let magnitude = (-foo).magnitude
+        let chained = (foo ?? bar)
             .map(\\.baaz)
         """
-        testFormatting(for: input, rule: .redundantClosure)
+        testFormatting(for: input, [output], rules: [.redundantClosure, .redundantReturn, .indent])
     }
 
-    func testRemovesRedundantClosureWhereOperatorPrecedenceIsUnaffected() {
+    func testReplacesThrowingClosureWithParensWhereNeeded() {
+        let input = """
+        let foo = try 2 * { try bar() }()
+        let baaz = try { try bar() + 1 }() * quux()
+        """
+        let output = """
+        let foo = try 2 * (try bar())
+        let baaz = try (try bar() + 1) * quux()
+        """
+        testFormatting(for: input, output, rule: .redundantClosure, exclude: [.hoistTry])
+    }
+
+    func testRemovesRedundantClosureWithoutAddingUnnecessaryParens() {
         let input = """
         let sum = { 1 + 2 }()
         let array = [{ foo ?? bar }(), { !baaz }()]
-        let product = 2 * { foo(1 + 2).bar }()
+        let product = 2 * { foo(1 + 2, 3).bar }()
+        let difference = 2 - { -foo }()
+        let conjunction = { !foo }() && bar
         let description = { foo! }().description
         print({ foo ? 1 : 2 }())
+        total += { foo + bar }()
         """
         let output = """
         let sum = 1 + 2
         let array = [foo ?? bar, !baaz]
-        let product = 2 * foo(1 + 2).bar
+        let product = 2 * foo(1 + 2, 3).bar
+        let difference = 2 - -foo
+        let conjunction = !foo && bar
         let description = foo!.description
         print(foo ? 1 : 2)
+        total += foo + bar
         """
         testFormatting(for: input, output, rule: .redundantClosure)
+    }
+
+    func testPreservesClosureEndingInLineCommentWhereParensAreNeeded() {
+        let input = """
+        let product = 2 * {
+            1 + 2 // three
+        }()
+        """
+        testFormatting(for: input, rule: .redundantClosure)
     }
 }

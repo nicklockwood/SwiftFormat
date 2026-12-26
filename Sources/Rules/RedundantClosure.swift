@@ -93,12 +93,20 @@ public extension FormatRule {
                     startIndex = prevIndex
                 }
 
-                // Removing the closure could change the meaning of operators in its body,
-                // like in `2 * { 1 + 2 }()` or `{ foo ?? bar }().baaz`
-                if formatter.isOperand(startIndex ... closureCallCloseParenIndex),
-                   formatter.bodyContainsNonPostfixOperator(atStartOfScope: closureStartIndex)
-                {
-                    return
+                // Removing the closure could change the meaning of operators in its body, like in
+                // `2 * { 1 + 2 }()` or `{ foo ?? bar }().baaz`, so we replace it with parens instead.
+                let needsParens = formatter.needsParens(
+                    replacingScopeAt: closureStartIndex,
+                    inOperand: startIndex ... closureCallCloseParenIndex
+                )
+
+                if needsParens {
+                    // An if/switch expression isn't valid within parens, and
+                    // a trailing line comment would comment out the closing paren.
+                    guard !hasSingleConditionalExpression,
+                          let lastBodyIndex = formatter.index(of: .nonSpaceOrLinebreak, before: closureEndIndex),
+                          !formatter.tokens[formatter.startOfLine(at: lastBodyIndex) ... lastBodyIndex].contains(.startOfScope("//"))
+                    else { return }
                 }
 
                 // Since if/switch expressions are only valid in the `return` position or as an `=` assignment,
@@ -179,7 +187,11 @@ public extension FormatRule {
                 // remove the trailing }() tokens, working backwards to not invalidate any indices
                 formatter.removeToken(at: closureCallCloseParenIndex)
                 formatter.removeToken(at: closureCallOpenParenIndex)
-                formatter.removeToken(at: closureEndIndex)
+                if needsParens {
+                    formatter.replaceToken(at: closureEndIndex, with: .endOfScope(")"))
+                } else {
+                    formatter.removeToken(at: closureEndIndex)
+                }
 
                 // Remove the initial return token, and any trailing space, if present.
                 if let returnIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: closureStartIndex),
@@ -193,7 +205,12 @@ public extension FormatRule {
                 }
 
                 // Finally, remove then open `{` token
-                formatter.removeTokens(in: startIndex ... closureStartIndex)
+                if needsParens {
+                    // Any `try` or `await` before the closure also covers the rest of the expression, so has to be kept
+                    formatter.replaceToken(at: closureStartIndex, with: .startOfScope("("))
+                } else {
+                    formatter.removeTokens(in: startIndex ... closureStartIndex)
+                }
             }
         }
     } examples: {
@@ -214,44 +231,66 @@ public extension FormatRule {
 }
 
 extension Formatter {
-    /// Whether the expression in the given range is part of a larger expression,
-    /// like `foo` in `foo + 1`, `!foo`, `foo as Bar`, `foo.bar`, or `foo[0]`
-    func isOperand(_ range: ClosedRange<Int>) -> Bool {
-        if let prevIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: range.lowerBound) {
+    /// Whether the body of the given scope has to be wrapped in parens to preserve its meaning
+    /// if it replaces the given operand, like `{ 1 + 2 }()` in `2 * { 1 + 2 }()`.
+    ///  - This is based on the logic in the `redundantParens` rule, but only considers top-level tokens in the body.
+    func needsParens(replacingScopeAt startOfScopeIndex: Int, inOperand operandRange: ClosedRange<Int>) -> Bool {
+        var followsPrefixOperator = false
+        var followsOperator = false
+        if let prevIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: operandRange.lowerBound) {
             switch tokens[prevIndex] {
-            case .operator("=", .infix):
-                break
-            case .operator(_, .infix), .operator(_, .prefix):
-                return true
+            case .operator(_, .prefix):
+                followsPrefixOperator = true
+                followsOperator = true
+            case let .operator(name, .infix):
+                // Assignments have a lower precedence than any operator in the body
+                let isComparison = ["==", "!=", "===", "!==", "<=", ">=", "~="].contains(name)
+                followsOperator = isComparison || !name.hasSuffix("=")
             default:
                 break
             }
         }
 
-        guard let nextIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: range.upperBound) else { return false }
-        switch tokens[nextIndex] {
-        case .operator(".", _), .operator(_, .infix), .operator(_, .postfix), .keyword("as"), .keyword("is"):
-            return true
-        case .startOfScope("("), .startOfScope("["):
-            // A paren or bracket on the next line is a separate statement
-            return !tokens[range.upperBound ..< nextIndex].contains(where: \.isLinebreak)
-        default:
-            return false
+        var precedesPostfixOperator = false
+        var precedesOperator = false
+        if let nextIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: operandRange.upperBound) {
+            switch tokens[nextIndex] {
+            case .operator(".", _), .operator(_, .postfix):
+                precedesPostfixOperator = true
+            case .operator(_, .infix), .keyword("as"), .keyword("is"):
+                precedesOperator = true
+            case .startOfScope("("), .startOfScope("["):
+                // A paren or bracket on the next line is a separate statement
+                precedesPostfixOperator = onSameLine(operandRange.upperBound, nextIndex)
+            default:
+                break
+            }
         }
-    }
 
-    /// Whether the body of the given scope contains a top-level operator that binds
-    /// less tightly than a postfix operator, like `foo + bar`, `!foo`, `foo as Bar`, or `try? foo`
-    func bodyContainsNonPostfixOperator(atStartOfScope startOfScopeIndex: Int) -> Bool {
+        guard followsOperator || precedesOperator || precedesPostfixOperator else { return false }
+
         var index = startOfScopeIndex + 1
         while index < tokens.count, !tokens[index].isEndOfScope {
             switch tokens[index] {
             case .operator(".", _):
                 break
-            case .operator(_, .infix), .operator(_, .prefix), .keyword("as"), .keyword("is"):
+            case .operator(_, .infix), .keyword("as"), .keyword("is"):
                 return true
-            case .operator(_, .postfix) where tokens[index - 1] == .keyword("try"):
+            case .operator(_, .prefix):
+                if followsPrefixOperator || precedesPostfixOperator {
+                    return true
+                }
+            case .keyword("try") where token(at: index + 1)?.isUnwrapOperator == true:
                 return true
+            case .keyword("try"), .keyword("await"):
+                // `try` and `await` can't appear to the right of an operator, but cover everything to their right
+                if followsOperator {
+                    return true
+                }
+            case .identifier("unsafe") where isUnsafeExpression(at: index):
+                if followsOperator {
+                    return true
+                }
             case .startOfScope:
                 guard let endOfScope = endOfScope(at: index) else { return true }
                 index = endOfScope

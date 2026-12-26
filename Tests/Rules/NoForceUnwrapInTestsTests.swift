@@ -1542,4 +1542,130 @@ final class NoForceUnwrapInTestsTests: XCTestCase {
         """
         testFormatting(for: input, output, rule: .noForceUnwrapInTests)
     }
+
+    func testOptionalPropertyForceUnwrappedLater() {
+        let input = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func test_something() {
+                let pet = owner!.pet
+                XCTAssertEqual(pet!.name, "Whiskers")
+            }
+        }
+        """
+        let output = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func test_something() {
+                let pet = owner?.pet
+                XCTAssertEqual(pet?.name, "Whiskers")
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .noForceUnwrapInTests)
+    }
+
+    func testOptionalPropertyComparedWithNilLater() {
+        let input = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func test_something() {
+                let error = result!.error
+                let warning = result!.warning
+                XCTAssertNil(error)
+                XCTAssertTrue(warning == nil)
+            }
+        }
+        """
+        let output = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func test_something() {
+                let error = result?.error
+                let warning = result?.warning
+                XCTAssertNil(error)
+                XCTAssertTrue(warning == nil)
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .noForceUnwrapInTests)
+    }
+
+    func testOptionalPropertyComparedWithNilLaterInSwiftTesting() {
+        let input = """
+        import Testing
+
+        struct TestCase {
+            @Test func something() {
+                let error = result!.error
+                #expect(error == nil)
+            }
+        }
+        """
+        let output = """
+        import Testing
+
+        struct TestCase {
+            @Test func something() {
+                let error = result?.error
+                #expect(error == nil)
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .noForceUnwrapInTests)
+    }
+
+    func testPropertyWithSameNameAsUnwrappedMember() {
+        let input = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func test_something() {
+                let pet = owner!.pet
+                let name = other.pet?.name
+                print(pet, name)
+            }
+        }
+        """
+        let output = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func test_something() throws {
+                let pet = try XCTUnwrap(owner?.pet)
+                let name = other.pet?.name
+                print(pet, name)
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .noForceUnwrapInTests)
+    }
+
+    func testOperandInValueOfOptionalProperty() {
+        let input = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func test_something() {
+                let count = pets!.count + extra
+                print(count!)
+            }
+        }
+        """
+        let output = """
+        import XCTest
+
+        class TestCase: XCTestCase {
+            func test_something() throws {
+                let count = try XCTUnwrap(pets?.count) + extra
+                print(try XCTUnwrap(count))
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .noForceUnwrapInTests, exclude: [.hoistTry])
+    }
 }

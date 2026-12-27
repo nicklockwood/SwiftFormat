@@ -44,7 +44,7 @@ extension Formatter {
               tokens[bodyStart] == .startOfScope("{"),
               let bodyEnd = endOfScope(at: bodyStart),
               !tokens[guardIndex ..< bodyStart].contains(where: \.isComment),
-              !ifCaseBodyContainsOuterBreak(at: bodyStart),
+              !ifCaseBodyContainsOuterBreakOrFallthrough(at: bodyStart),
               let guardReturnIndex = lastIndex(of: .keyword("return"), in: (bodyStart + 1) ..< bodyEnd),
               endOfScope(at: guardReturnIndex) == bodyEnd,
               ifCaseReturnEndsScope(at: guardReturnIndex),

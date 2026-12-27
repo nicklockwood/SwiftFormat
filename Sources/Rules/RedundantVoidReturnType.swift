@@ -22,10 +22,16 @@ public extension FormatRule {
             }
 
             // If this is the explicit return type of a closure, it should
-            // always be safe to remove
+            // be safe to remove unless the closure would then return `Void?`
             if formatter.options.closureVoidReturn == .remove,
-               formatter.next(.nonSpaceOrCommentOrLinebreak, after: endIndex) == .keyword("in")
+               let inIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: endIndex),
+               formatter.tokens[inIndex] == .keyword("in")
             {
+                if let endOfClosure = formatter.endOfScope(at: inIndex),
+                   formatter.isPossibleOptionalVoidExpression(in: inIndex + 1 ..< endOfClosure)
+                {
+                    return
+                }
                 formatter.removeTokens(in: i ..< formatter.index(of: .nonSpace, after: endIndex)!)
                 return
             }
@@ -70,5 +76,68 @@ public extension FormatRule {
           }
         ```
         """
+    }
+}
+
+extension Formatter {
+    /// Whether the closure or branch body in the given range is a single expression that uses
+    /// optional chaining or `try?`, like `self?.foo = bar`. The type of these is `Void?` when the
+    /// value is otherwise `Void`. The upper bound is the token that ends the body, like a closing `}`.
+    func isPossibleOptionalVoidExpression(in range: Range<Int>) -> Bool {
+        guard let startIndex = index(of: .nonSpaceOrCommentOrLinebreak, in: range) else { return false }
+
+        let branches: [ConditionalBranch]
+        if tokens[startIndex] == .startOfScope("#if") {
+            branches = conditionalCompilationBranches(at: startIndex)?.map { ($0.startOfBranch, $0.endOfBranch) } ?? []
+        } else if [.keyword("if"), .keyword("switch")].contains(tokens[startIndex]) {
+            branches = conditionalBranches(at: startIndex) ?? []
+            // An `if` without an `else` is a statement, so it has no type
+            guard conditionalBranchesAreExhaustive(conditionKeywordIndex: startIndex, branches: branches) else { return false }
+        } else {
+            return isOptionalChainOrOptionalTry(in: startIndex ..< range.upperBound)
+        }
+
+        return branches.last.map { indexAfterOptionalSemicolon(after: $0.endOfBranch) == range.upperBound } == true
+            && branches.contains { isPossibleOptionalVoidExpression(in: $0.startOfBranch + 1 ..< $0.endOfBranch) }
+    }
+
+    /// Whether the range is a single expression or assignment that uses optional chaining or `try?`
+    func isOptionalChainOrOptionalTry(in range: Range<Int>) -> Bool {
+        guard let expression = parseExpressionRange(startingAt: range.lowerBound) else { return false }
+
+        // The value being assigned doesn't affect the type of the assignment
+        var endIndex = expression.upperBound
+        if let equalsIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: endIndex),
+           tokens[equalsIndex] == .operator("=", .infix),
+           let valueIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: equalsIndex),
+           let value = parseExpressionRange(startingAt: valueIndex, allowConditionalExpressions: true)
+        {
+            endIndex = value.upperBound
+        }
+        guard indexAfterOptionalSemicolon(after: endIndex) == range.upperBound else { return false }
+
+        var i = expression.lowerBound
+        while i <= expression.upperBound {
+            if tokens[i] == .operator("?", .postfix) {
+                return true
+            }
+            if tokens[i].isStartOfScope, let endOfScope = endOfScope(at: i) {
+                // The parentheses in `(self?.foo = bar)` don't change the type
+                if i == expression.lowerBound, tokens[i] == .startOfScope("("),
+                   isOptionalChainOrOptionalTry(in: i + 1 ..< endOfScope)
+                {
+                    return true
+                }
+                i = endOfScope
+            }
+            i += 1
+        }
+        return false
+    }
+
+    /// The index of the next token after the given index, ignoring any semicolon
+    func indexAfterOptionalSemicolon(after index: Int) -> Int? {
+        guard let nextIndex = self.index(of: .nonSpaceOrCommentOrLinebreak, after: index) else { return nil }
+        return tokens[nextIndex] == .delimiter(";") ? self.index(of: .nonSpaceOrCommentOrLinebreak, after: nextIndex) : nextIndex
     }
 }

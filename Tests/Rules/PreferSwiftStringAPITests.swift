@@ -108,4 +108,74 @@ final class PreferSwiftStringAPITests: XCTestCase {
         let options = FormatOptions(swiftVersion: "5.7")
         testFormatting(for: input, rule: .preferSwiftStringAPI, options: options)
     }
+
+    func testReplacingOccurrencesOnNSStringNotTransformed() {
+        let input = """
+        let foo = (path as NSString).replacingOccurrences(of: "/", with: "-")
+        let bar = (value as? NSString)?.replacingOccurrences(of: "/", with: "-")
+        let baz = (value as! NSString).replacingOccurrences(of: "/", with: "-")
+        let quux = NSString(string: path).replacingOccurrences(of: "/", with: "-")
+        let corge = NSMutableString(string: path).replacingOccurrences(of: "/", with: "-")
+        """
+
+        let options = FormatOptions(swiftVersion: "5.7")
+        testFormatting(for: input, rule: .preferSwiftStringAPI, options: options)
+    }
+
+    func testReplacingOccurrencesOnValueDeclaredAsNSStringNotTransformed() {
+        let input = """
+        let title: NSString = "foo"
+        print(title.replacingOccurrences(of: "foo", with: "bar"))
+
+        func dashed(_ path: NSString, _ fallback: NSString?) -> String? {
+            fallback?.replacingOccurrences(of: "/", with: "-")
+                ?? path.replacingOccurrences(of: "/", with: "-")
+        }
+        """
+
+        let options = FormatOptions(swiftVersion: "5.7")
+        testFormatting(for: input, rule: .preferSwiftStringAPI, options: options)
+    }
+
+    func testReplacingOccurrencesOnStringReturnedByNSString() {
+        let input = """
+        let foo = (path as NSString).standardizingPath.replacingOccurrences(of: "/", with: "-")
+        let bar = NSString.path(withComponents: components).replacingOccurrences(of: "/", with: "-")
+        let baz = (path as String).replacingOccurrences(of: "/", with: "-")
+        """
+
+        let output = """
+        let foo = (path as NSString).standardizingPath.replacing("/", with: "-")
+        let bar = NSString.path(withComponents: components).replacing("/", with: "-")
+        let baz = (path as String).replacing("/", with: "-")
+        """
+
+        let options = FormatOptions(swiftVersion: "5.7")
+        testFormatting(for: input, output, rule: .preferSwiftStringAPI, options: options)
+    }
+
+    func testReplacingOccurrencesOnStringWithSameNameAsNSStringInOtherScope() {
+        let input = """
+        func foo(_ path: NSString) -> String {
+            path.replacingOccurrences(of: "/", with: "-")
+        }
+
+        func bar(_ path: String) -> String {
+            path.replacingOccurrences(of: "/", with: "-")
+        }
+        """
+
+        let output = """
+        func foo(_ path: NSString) -> String {
+            path.replacingOccurrences(of: "/", with: "-")
+        }
+
+        func bar(_ path: String) -> String {
+            path.replacing("/", with: "-")
+        }
+        """
+
+        let options = FormatOptions(swiftVersion: "5.7")
+        testFormatting(for: input, output, rule: .preferSwiftStringAPI, options: options)
+    }
 }

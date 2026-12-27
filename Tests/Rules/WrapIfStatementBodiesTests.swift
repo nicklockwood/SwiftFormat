@@ -294,4 +294,22 @@ final class WrapIfStatementBodiesTests: XCTestCase {
         """
         testFormatting(for: input, output, rule: .wrapIfStatementBodies)
     }
+
+    func testDoesNotWrapTrailingClosureFollowedByRestOfCondition() {
+        let input = """
+        if foos.contains { $0 == 1 }, bar { print(foo) }
+
+        if foos.contains { $0 == 1 } && bar { print(foo) }
+        """
+        let output = """
+        if foos.contains { $0 == 1 }, bar {
+            print(foo)
+        }
+
+        if foos.contains { $0 == 1 } && bar {
+            print(foo)
+        }
+        """
+        testFormatting(for: input, output, rule: .wrapIfStatementBodies)
+    }
 }

@@ -4199,6 +4199,19 @@ final class IndentTests: XCTestCase {
                        exclude: [.braces])
     }
 
+    func testMultilineStringBodyNotChangedByRegexLiteralInInterpolation() {
+        let input = """
+        func report(_ string: String) {
+            print(\"\""
+            Report
+              digits: \\(string.contains(#/[0-9]/#))
+              done
+            \"\"")
+        }
+        """
+        testFormatting(for: input, rule: .indent)
+    }
+
     func testIndentChainedPropertiesAfterMultilineStringXcode() {
         let input = """
         let foo = \"\""

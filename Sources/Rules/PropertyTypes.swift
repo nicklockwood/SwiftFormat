@@ -370,12 +370,7 @@ extension Formatter {
 
     func propertyTypeContext() -> PropertyTypeContext {
         let fileURL = currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")
-        let filePath = fileURL.standardizedFileURL.path
-        let indexed = projectIndex(requiring: [.declarations]).flatMap { project in
-            project.files[filePath]?.moduleIdentifiers.isEmpty == false ? project : nil
-        }
-        let project = indexed ?? currentFileProjectIndex(path: filePath)
-        return PropertyTypeContext(project: project, fileURL: fileURL)
+        return PropertyTypeContext(project: projectIndexOrCurrentFile(), fileURL: fileURL)
     }
 
     func propertyValueType(

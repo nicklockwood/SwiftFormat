@@ -20,8 +20,12 @@ public extension FormatRule {
                   let prevIndex = formatter.index(of: .nonSpace, before: i),
                   formatter.isConstant(at: prevIndex), let startIndex = formatter.startOfValue(at: prevIndex),
                   !formatter.isOperator(at: formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: startIndex)),
-                  let nextIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: i), !formatter.isConstant(at: nextIndex) ||
-                  formatter.isOperator(at: formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: nextIndex)),
+                  let nextIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: i),
+                  // Skip the prefix operator of a value like `-1`, but not the dot of `.foo`
+                  let nextValueIndex = formatter.tokens[nextIndex].isOperator(ofType: .prefix) && formatter.tokens[nextIndex] != .operator(".", .prefix)
+                  ? formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: nextIndex) : nextIndex,
+                  !formatter.isConstant(at: nextValueIndex) ||
+                  formatter.isOperator(at: formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: nextValueIndex)),
                   let endIndex = formatter.endOfExpression(at: nextIndex, upTo: [
                       .operator("&&", .infix), .operator("||", .infix),
                       .operator("?", .infix), .operator(":", .infix),

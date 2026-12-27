@@ -363,6 +363,7 @@ extension Formatter {
                                   removeSelfKeyword: String?, onlyLocal: Bool,
                                   scopeAllowsImplicitSelfRebinding: Bool,
                                   selfRequired: Set<String>,
+                                  onUnconditionalBinding: (String) -> Void = { _ in },
                                   isAdditionalSelfRequired: (Int) -> Bool = { _ in false })
     {
         let isConditional = isConditionalStatement(at: index)
@@ -424,6 +425,9 @@ extension Formatter {
                         names.remove("self")
                     } else {
                         locals.insert(name)
+                        if !isConditional, !names.contains(name) {
+                            onUnconditionalBinding(name)
+                        }
                     }
                 }
                 inner: while let nextIndex = self.index(of: .nonSpace, after: index) {
@@ -3055,6 +3059,22 @@ extension Formatter {
         // Must be applied to the entire file to work reliably
         guard !options.fragment else { return }
 
+        // Removing `self` from calls to these functions would introduce a compiler warning
+        lazy var unqualifiedAccessWarningFunctions = projectIndexOrCurrentFile()
+            .unqualifiedAccessWarningFunctionNames(
+                visibleFrom: currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")
+            )
+
+        func isSelfRequired(at index: Int) -> Bool {
+            if let dotIndex = self.index(of: .nonSpaceOrLinebreak, after: index),
+               let name = next(.nonSpaceOrLinebreak, after: dotIndex)?.unescaped(),
+               unqualifiedAccessWarningFunctions.contains(name)
+            {
+                return true
+            }
+            return isAdditionalSelfRequired(index)
+        }
+
         func processBody(at index: inout Int,
                          localNames: Set<String>,
                          members: Set<String>,
@@ -3111,7 +3131,9 @@ extension Formatter {
             let type = (isTypeRoot && typeStack.count == 1) ? typeStack.first : nil
             var members = (type?.name).flatMap { membersByType[$0] } ?? members
             var classMembers = (type?.name).flatMap { classMembersByType[$0] } ?? Set<String>()
-            let inputLocalNames = localNames
+            // Collect names first introduced outside conditions. Add guard bindings
+            // in source order on the second pass, after computing their else scope.
+            var namesBeforeGuard = localNames
             var localNames = localNames
             if !isTypeRoot || explicitSelf != .remove {
                 var i = index
@@ -3179,7 +3201,8 @@ extension Formatter {
                                                      onlyLocal: options.swiftVersion < "5",
                                                      scopeAllowsImplicitSelfRebinding: scopeAllowsImplicitSelfRebinding,
                                                      selfRequired: selfRequired,
-                                                     isAdditionalSelfRequired: isAdditionalSelfRequired)
+                                                     onUnconditionalBinding: { namesBeforeGuard.insert($0) },
+                                                     isAdditionalSelfRequired: isSelfRequired)
                         }
                     case .keyword("func"):
                         guard let nameToken = next(.nonSpaceOrCommentOrLinebreak, after: i) else {
@@ -3322,19 +3345,11 @@ extension Formatter {
                         let removeSelf = explicitSelf != .insert && !typeBodyRequiresExplicitSelf && (
                             (staticSelf && classOrStatic) || (!staticSelf && !inClosureDisallowingImplicitSelf)
                         )
-                        // For guard, collect declared variable names separately
-                        // so we can exclude them from the else body's scope
-                        var guardDeclaredNames = Set<String>()
-                        if lastKeyword == "guard" {
-                            var tempIndex = index
-                            processDeclaredVariables(
-                                at: &tempIndex, names: &guardDeclaredNames,
-                                removeSelfKeyword: nil,
-                                onlyLocal: false,
-                                scopeAllowsImplicitSelfRebinding: false,
-                                selfRequired: selfRequired,
-                                isAdditionalSelfRequired: isAdditionalSelfRequired
-                            )
+                        // A guard's else block can still see locals shadowed by the binding.
+                        var newGuardNames = Set<String>()
+                        if lastKeyword == "guard", let names = namesInDeclaration(at: lastKeywordIndex) {
+                            newGuardNames = names.subtracting(namesBeforeGuard)
+                            namesBeforeGuard.formUnion(names)
                         }
                         processDeclaredVariables(
                             at: &index, names: &scopedNames,
@@ -3342,7 +3357,7 @@ extension Formatter {
                             onlyLocal: false,
                             scopeAllowsImplicitSelfRebinding: scopeAllowsImplicitSelfRebinding,
                             selfRequired: selfRequired,
-                            isAdditionalSelfRequired: isAdditionalSelfRequired
+                            isAdditionalSelfRequired: isSelfRequired
                         )
                         while let scope = currentScope(at: index) ?? self.token(at: index),
                               case let .startOfScope(name) = scope,
@@ -3370,9 +3385,7 @@ extension Formatter {
                             startIndex = j
                         }
                         index = startIndex + 1
-                        // For guard, the body is the else block where guard vars are not in scope
-                        // (but pre-existing locals like function params remain in scope)
-                        let bodyLocalNames = (lastKeyword == "guard") ? localNames.subtracting(guardDeclaredNames.subtracting(inputLocalNames)) : scopedNames
+                        let bodyLocalNames = lastKeyword == "guard" ? localNames.subtracting(newGuardNames) : scopedNames
                         processBody(at: &index, localNames: bodyLocalNames, members: members,
                                     typeStack: &typeStack, closureStack: &closureStack,
                                     membersByType: &membersByType, classMembersByType: &classMembersByType,
@@ -3697,7 +3710,7 @@ extension Formatter {
                         at: index,
                         exclude: localNames,
                         selfRequired: selfRequired,
-                        isAdditionalSelfRequired: isAdditionalSelfRequired
+                        isAdditionalSelfRequired: isSelfRequired
                     )
                 case .identifier("type"): // Special case for type(of:)
                     guard let parenIndex = self.index(of: .nonSpaceOrCommentOrLinebreak, after: index, if: {
@@ -4647,7 +4660,7 @@ extension Formatter {
 
             // Keep comments in headers and between branches in their original positions.
             guard !tokens[keywordIndex ..< body.startOfBranch].contains(where: \.isComment),
-                  !ifCaseBodyContainsOuterBreak(at: body.startOfBranch)
+                  !ifCaseBodyContainsOuterBreakOrFallthrough(at: body.startOfBranch)
             else { return nil }
             branches.append(branch)
 
@@ -4797,24 +4810,31 @@ extension Formatter {
         }
     }
 
-    func ifCaseBodyContainsOuterBreak(at bodyStart: Int) -> Bool {
+    func ifCaseBodyContainsOuterBreakOrFallthrough(at bodyStart: Int, inLoop: Bool = false) -> Bool {
         var index = bodyStart
         while let nextIndex = self.index(after: index, where: {
-            $0 == .keyword("break") || $0 == .startOfScope("{") || $0 == .startOfScope("#if")
+            $0 == .keyword("break") || $0 == .keyword("fallthrough") ||
+                $0 == .startOfScope("{") || $0 == .startOfScope("#if")
         }) {
-            if tokens[nextIndex] == .keyword("break") {
-                if next(.nonSpaceOrComment, after: nextIndex)?.isIdentifier != true {
+            if tokens[nextIndex] == .keyword("fallthrough") {
+                return true
+            } else if tokens[nextIndex] == .keyword("break") {
+                if !inLoop, next(.nonSpaceOrComment, after: nextIndex)?.isIdentifier != true {
                     return true
                 }
             } else if tokens[nextIndex] == .startOfScope("#if") {
-                if ifCaseBodyContainsOuterBreak(at: nextIndex) {
+                if ifCaseBodyContainsOuterBreakOrFallthrough(at: nextIndex, inLoop: inLoop) {
                     return true
                 }
-            } else if !isStartOfClosure(at: nextIndex),
-                      !["for", "while", "repeat", "switch", "func"].contains(lastSignificantKeyword(at: nextIndex, excluding: ["where"]) ?? ""),
-                      ifCaseBodyContainsOuterBreak(at: nextIndex)
-            {
-                return true
+            } else if !isStartOfClosure(at: nextIndex) {
+                let keyword = lastSignificantKeyword(at: nextIndex, excluding: ["where"]) ?? ""
+                // A loop handles its own breaks. Fallthrough still targets the enclosing switch.
+                let nestedInLoop = inLoop || ["for", "while", "repeat"].contains(keyword)
+                if !["switch", "func"].contains(keyword),
+                   ifCaseBodyContainsOuterBreakOrFallthrough(at: nextIndex, inLoop: nestedInLoop)
+                {
+                    return true
+                }
             }
             index = tokens[nextIndex].isStartOfScope ? (endOfScope(at: nextIndex) ?? nextIndex) : nextIndex
         }

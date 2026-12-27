@@ -556,6 +556,122 @@ final class IfCaseTests: XCTestCase {
         testFormatting(for: input, rule: .ifCase)
     }
 
+    func testDoesNotRedirectSwitchFallthrough() {
+        let input = """
+        switch value {
+        case 1:
+            if case .foo = kind {
+                fallthrough
+            } else {
+                handleOne()
+            }
+
+        default:
+            handleOther()
+        }
+        """
+        testFormatting(for: input, rule: .ifCase)
+    }
+
+    func testDoesNotRedirectFallthroughBeforeReturn() {
+        let input = """
+        switch value {
+        case 1:
+            if case .foo = kind {
+                if isEnabled {
+                    fallthrough
+                }
+                return 1
+            }
+            return 0
+
+        default:
+            return 2
+        }
+        """
+        testFormatting(for: input, rule: .ifCase)
+    }
+
+    func testDoesNotRedirectFallthroughInLoop() {
+        let input = """
+        switch value {
+        case 1:
+            if case .foo = kind {
+                while isPending {
+                    fallthrough
+                }
+            } else {
+                handleOne()
+            }
+
+        default:
+            handleOther()
+        }
+        """
+        testFormatting(for: input, rule: .ifCase)
+    }
+
+    func testIgnoresBreakInLoop() {
+        let input = """
+        if case .foo = kind {
+            while isPending {
+                if isDone {
+                    break
+                }
+            }
+        } else {
+            handleBar()
+        }
+        """
+        let output = """
+        switch kind {
+        case .foo:
+            while isPending {
+                if isDone {
+                    break
+                }
+            }
+        default:
+            handleBar()
+        }
+        """
+        testFormatting(for: input, output, rule: .ifCase, exclude: [.blankLineAfterSwitchCase])
+    }
+
+    func testFallthroughInNestedSwitch() {
+        let input = """
+        if case .foo = kind {
+            switch value {
+            case 1:
+                handleOne()
+                fallthrough
+
+            default:
+                handleOther()
+            }
+        } else {
+            handleBar()
+        }
+        """
+        let output = """
+        switch kind {
+        case .foo:
+            switch value {
+            case 1:
+                handleOne()
+                fallthrough
+
+            default:
+                handleOther()
+            }
+
+        default:
+            handleBar()
+        }
+        """
+        testFormatting(for: input, [output], rules: [.ifCase, .blankLineAfterSwitchCase])
+    }
+
     func testDoesNotRemoveHeaderComments() {
         let input = """
         if case .loading = state /* keep this */ {
@@ -1132,5 +1248,16 @@ final class IfCaseTests: XCTestCase {
         }
         """
         testFormatting(for: input, output, rule: .ifCase, options: FormatOptions(indentCase: true))
+    }
+
+    func testPreservesIfCaseWithTrailingClosureFollowedByAnotherCondition() {
+        let input = """
+        if case .foo = foos.first { $0 > 1 }, bar {
+            print(foo)
+        } else {
+            print("bar")
+        }
+        """
+        testFormatting(for: input, rule: .ifCase)
     }
 }

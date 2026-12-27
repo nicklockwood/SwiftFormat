@@ -264,4 +264,18 @@ final class RedundantStaticSelfTests: XCTestCase {
         """
         testFormatting(for: input, output, rule: .redundantStaticSelf)
     }
+
+    func testStaticSelfNotRemovedFromCallToFunctionWithWarnUnqualifiedAccess() {
+        let input = """
+        enum E {
+            @warn_unqualified_access
+            static func foo() {}
+
+            static func bar() {
+                Self.foo()
+            }
+        }
+        """
+        testFormatting(for: input, rule: .redundantStaticSelf)
+    }
 }

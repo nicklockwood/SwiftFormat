@@ -518,8 +518,7 @@ extension Formatter {
                 guard identifierToken.isAttribute
                     || _FormatRules.allModifiers.contains(identifierToken.string)
                     || identifierToken == .endOfScope(">")
-                    || (identifierToken.isIdentifier
-                        && self.index(of: .nonSpaceOrCommentOrLinebreak, before: identifierIndex, if: { $0.isOperator("::") }) != nil)
+                    || (identifierToken.isIdentifier && startOfAttribute(at: identifierIndex) != nil)
                 else {
                     return false
                 }
@@ -531,16 +530,15 @@ extension Formatter {
                 prevIndex = startIndex
             case .endOfScope(">"):
                 guard let startIndex = self.index(of: .startOfScope("<"), before: prevIndex),
-                      last(.nonSpaceOrCommentOrLinebreak, before: startIndex, if: { $0.isAttribute }) != nil
+                      let identifierIndex = self.index(of: .nonSpaceOrCommentOrLinebreak, before: startIndex),
+                      startOfAttribute(at: identifierIndex) != nil
                 else {
                     return false
                 }
                 prevIndex = startIndex
             case .identifier:
                 guard let startIndex = startOfAttribute(at: prevIndex),
-                      let nextIndex = self.index(of: .nonSpaceOrCommentOrLinebreak, after: startIndex, if: {
-                          $0.isOperator(".") || $0.isOperator("::")
-                      })
+                      let nextIndex = self.index(of: .nonSpaceOrCommentOrLinebreak, after: startIndex)
                 else {
                     return false
                 }
@@ -808,14 +806,25 @@ extension Formatter {
             return false
         }
         if isConditionalStatement(at: i) {
-            if let endIndex = endOfScope(at: i),
-               [.startOfScope("("), .operator(".", .infix)]
-                   .contains(next(.nonSpaceOrComment, after: endIndex) ?? .space("")) ||
-                   next(.nonSpaceOrCommentOrLinebreak, after: endIndex) == .startOfScope("{")
-            {
-                return true
+            guard let endIndex = endOfScope(at: i) else {
+                return false
             }
-            return false
+            switch next(.nonSpaceOrComment, after: endIndex) {
+            case .startOfScope("("), .startOfScope("["), .operator(".", .infix):
+                return true
+            default:
+                break
+            }
+            // The body of a statement can't be followed by any of these tokens, so this must be a closure in the condition
+            switch next(.nonSpaceOrCommentOrLinebreak, after: endIndex) {
+            case .startOfScope("{"), .delimiter(","), .keyword("as"), .keyword("is"), .keyword("where"),
+                 .operator("?", .postfix), .operator("!", .postfix):
+                return true
+            case let .operator(name, .infix):
+                return name != "."
+            default:
+                return false
+            }
         }
         guard var prevIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: i) else {
             return true
@@ -1204,6 +1213,11 @@ extension Formatter {
             return nil
         }
 
+        func isFollowedByInfixOperatorOnNextLine(_ braceIndex: Int) -> Bool {
+            guard let nextToken = next(.nonSpaceOrCommentOrLinebreak, after: braceIndex) else { return false }
+            return nextToken.isOperator(ofType: .infix) && nextToken != .operator(".", .infix)
+        }
+
         func isAfterBrace(_ index: Int, _ i: Int) -> Bool {
             if let scopeStart = lastIndex(of: .startOfScope, in: index ..< i) {
                 return isAfterBrace(index, scopeStart)
@@ -1219,7 +1233,9 @@ extension Formatter {
                   !nextToken.isOperator(ofType: .postfix),
                   nextToken != .startOfScope("("),
                   nextToken != .startOfScope("{"),
-                  nextToken != .delimiter(",")
+                  nextToken != .delimiter(","),
+                  ![.keyword("as"), .keyword("is"), .keyword("where")].contains(nextToken),
+                  !isFollowedByInfixOperatorOnNextLine(braceIndex)
             else {
                 return isAfterBrace(index, braceIndex)
             }
@@ -1254,6 +1270,13 @@ extension Formatter {
         case .endOfScope(")"):
             guard let openParenIndex = index(of: .startOfScope("("), before: i),
                   let prevTokenIndex = index(of: .nonSpaceOrComment, before: openParenIndex)
+            else {
+                return nil
+            }
+            return startOfAttribute(at: prevTokenIndex)
+        case .endOfScope(">"):
+            guard let openAngleIndex = index(of: .startOfScope("<"), before: i),
+                  let prevTokenIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: openAngleIndex)
             else {
                 return nil
             }
@@ -1312,15 +1335,22 @@ extension Formatter {
         }
 
         // If this property doesn't have a body, then it's definitely a stored property.
-        guard let bodyRange = property.body?.range,
-              let firstTokenInBody = token(at: bodyRange.lowerBound)
-        else {
-            return true
+        guard let bodyRange = property.body?.range else { return true }
+
+        var firstIndex = bodyRange.lowerBound
+        while tokens[firstIndex].isAttribute || tokens[firstIndex] == .startOfScope("#if") {
+            let end = tokens[firstIndex].isAttribute
+                ? endOfAttribute(at: firstIndex)
+                : endOfConditionalAttributeBlock(at: firstIndex, followedByDeclaration: false)
+            guard let attributeEnd = end,
+                  let nextIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: attributeEnd),
+                  bodyRange.contains(nextIndex)
+            else { return false }
+            firstIndex = nextIndex
         }
 
-        // If this property has a body, then its a stored property if and only if the body
-        // has a `didSet` or `willSet` keyword, based on the grammar for a variable declaration.
-        return [.identifier("willSet"), .identifier("didSet")].contains(firstTokenInBody)
+        // A stored property body starts with a `didSet` or `willSet` observer.
+        return [.identifier("willSet"), .identifier("didSet")].contains(tokens[firstIndex])
     }
 
     /// Determine if next line after this token should be indented
@@ -2114,6 +2144,43 @@ extension Formatter {
         }
     }
 
+    /// Whether the expression starting at the given index is the right-hand operand
+    /// of an operator or cast, like `foo` in `1 + foo`, `!foo`, or `bar = foo`
+    func isPrecededByOperator(at index: Int) -> Bool {
+        switch last(.nonSpaceOrCommentOrLinebreak, before: index) {
+        case .operator(_, .prefix)?, .operator(_, .infix)?, .keyword("as")?, .keyword("is")?:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Whether the expression ending at the given index is the left-hand operand
+    /// of an operator or cast, like `foo` in `foo + 1`, `foo as Bar`, `foo.bar`, or `foo[0]`
+    func isFollowedByOperator(at index: Int) -> Bool {
+        switch next(.nonSpaceOrCommentOrLinebreak, after: index) {
+        case .operator(_, .postfix)?, .operator(_, .infix)?, .keyword("as")?, .keyword("is")?:
+            return true
+        default:
+            return isFollowedByPostfixExpression(at: index)
+        }
+    }
+
+    /// Whether the expression ending at the given index is followed by a member access,
+    /// call, subscript, or postfix operator, like `foo` in `foo.bar`, `foo()`, `foo[0]`, or `foo!`
+    func isFollowedByPostfixExpression(at index: Int) -> Bool {
+        if next(.nonSpaceOrCommentOrLinebreak, after: index)?.isOperator(".") == true {
+            return true
+        }
+        // A paren or bracket on the next line is a separate statement
+        switch next(.nonSpaceOrComment, after: index) {
+        case .startOfScope("[")?, .startOfScope("(")?, .operator(_, .postfix)?:
+            return true
+        default:
+            return false
+        }
+    }
+
     /// Parses the expression starting at the given index.
     ///
     /// A full list of expression types are available here:
@@ -2262,13 +2329,6 @@ extension Formatter {
             // Any value can be followed by a trailing closure
             case .startOfScope("{") where isStartOfClosure(at: nextTokenIndex):
                 guard let endOfScope = endOfScope(at: nextTokenIndex) else { return nil }
-
-                // Within a conditional statement, an open brace is most likely
-                // to instead represent the body of the condition.
-                if isConditionalStatement(at: startIndex) {
-                    return startIndex ... endOfExpression
-                }
-
                 endOfExpression = endOfScope
 
             // Some values can be followed by a labeled trailing closure,
@@ -2538,18 +2598,22 @@ extension Formatter {
     ///     #endif
     ///     public enum Kind { ... }
     ///
-    func endOfConditionalAttributeBlock(at ifIndex: Int) -> Int? {
+    func endOfConditionalAttributeBlock(at ifIndex: Int, followedByDeclaration: Bool = true) -> Int? {
         guard tokens[ifIndex] == .startOfScope("#if"),
               let firstTokenInBlock = index(of: .nonSpaceOrCommentOrLinebreak, after: endOfLine(at: ifIndex)),
               tokens[firstTokenInBlock].isAttribute || [.keyword("#else"), .keyword("#elseif")].contains(tokens[firstTokenInBlock]),
               let branches = conditionalCompilationBranches(at: ifIndex),
-              let endifIndex = branches.last?.endOfBranch,
-              let nextIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: endifIndex),
-              let declarationIndex = indexOfNextDeclarationStart(after: endifIndex),
-              startOfModifiers(at: declarationIndex, includingAttributes: true) == nextIndex,
-              // Another block of conditional attributes can follow, but not other conditional code
-              tokens[declarationIndex] != .startOfScope("#if") || endOfConditionalAttributeBlock(at: declarationIndex) != nil
+              let endifIndex = branches.last?.endOfBranch
         else { return nil }
+
+        if followedByDeclaration {
+            guard let nextIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: endifIndex),
+                  let declarationIndex = indexOfNextDeclarationStart(after: endifIndex),
+                  startOfModifiers(at: declarationIndex, includingAttributes: true) == nextIndex,
+                  // Another block of conditional attributes can follow, but not other conditional code
+                  tokens[declarationIndex] != .startOfScope("#if") || endOfConditionalAttributeBlock(at: declarationIndex) != nil
+            else { return nil }
+        }
 
         var containsAttribute = false
         for branch in branches {
@@ -2569,9 +2633,10 @@ extension Formatter {
 
     /// The start of any conditional attribute blocks directly before the given index,
     /// or the index itself if there are none
-    func startOfConditionalAttributeBlocks(before index: Int) -> Int {
+    func startOfConditionalAttributeBlocks(before index: Int, skippingComments: Bool = false) -> Int {
         var startIndex = index
-        while let endifIndex = self.index(of: .nonSpaceOrLinebreak, before: startIndex),
+        let precedingTokenType: TokenType = skippingComments ? .nonSpaceOrCommentOrLinebreak : .nonSpaceOrLinebreak
+        while let endifIndex = self.index(of: precedingTokenType, before: startIndex),
               tokens[endifIndex] == .endOfScope("#endif"),
               let ifIndex = self.index(of: .startOfScope("#if"), before: endifIndex),
               endOfConditionalAttributeBlock(at: ifIndex) == endifIndex
@@ -5074,7 +5139,15 @@ extension Formatter {
         // Find the else keyword (or opening brace for if)
         var endIndex: Int?
 
-        if let braceIndex = index(of: .startOfScope("{"), after: guardOrIfIndex) {
+        // Skip any trailing closures within the conditions
+        var braceIndex = index(of: .startOfScope("{"), after: guardOrIfIndex)
+        while let closureIndex = braceIndex, isStartOfClosure(at: closureIndex),
+              let endOfClosure = endOfScope(at: closureIndex)
+        {
+            braceIndex = index(of: .startOfScope("{"), after: endOfClosure)
+        }
+
+        if let braceIndex {
             if tokens[guardOrIfIndex] == .keyword("if") {
                 // For if statements without else
                 endIndex = braceIndex
@@ -5393,6 +5466,8 @@ extension Formatter {
         var tempLocals = Set<String>()
         // Locals before the conditions or pattern of a statement, restored after its body
         var localsBeforeConditions: Set<String>?
+        // Locals at the start of the current `guard`. Its own bindings aren't visible in its `else` block.
+        var localsBeforeGuard = Set<String>()
         // Locals at the start of each enclosing `#if` block. A declaration in one branch
         // isn't visible in the other branches, and may not be visible after the `#endif`.
         var conditionalCompilationLocals = [Set<String>]()
@@ -5437,6 +5512,7 @@ extension Formatter {
             outer: switch token {
             case .keyword("guard"):
                 isGuard = true
+                localsBeforeGuard = locals
             case .keyword("let"), .keyword("var"), .keyword("func"), .keyword("for"):
                 isDeclaration = true
                 inlineBindingEnd = currentScope(at: i) == .startOfScope("(")
@@ -5508,9 +5584,10 @@ extension Formatter {
                     }
                 } else if isGuard {
                     removeUsed(from: &argNames, with: &associatedData,
-                               locals: locals, respectingClosureParameterShadowing: respectingClosureParameterShadowing,
+                               locals: localsBeforeGuard, respectingClosureParameterShadowing: respectingClosureParameterShadowing,
                                in: i + 1 ..< endIndex)
                     pushLocals()
+                    isGuard = false
                 } else {
                     let prevLocals = localsBeforeConditions ?? locals
                     localsBeforeConditions = nil
@@ -5521,7 +5598,6 @@ extension Formatter {
                     locals = prevLocals
                 }
 
-                isGuard = false
                 i = endIndex
             case .endOfScope("case"), .endOfScope("default"):
                 pushLocals()
@@ -5694,6 +5770,15 @@ extension Formatter {
             }
         }
     }
+
+    /// The type name without ownership modifiers, generic arguments and optionality,
+    /// like `Pool` for `inout Pool<Int>?`
+    func baseTypeName(of type: String) -> String {
+        tokenize(type)
+            .drop(while: { $0.isSpace || ["inout", "borrowing", "consuming", "sending", "any", "some"].contains($0.string) })
+            .prefix(while: { $0.isIdentifier || $0.isOperator(".") })
+            .string
+    }
 }
 
 extension Formatter {
@@ -5724,19 +5809,7 @@ extension Formatter {
             }
         }
         let fileURL = currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")
-        var project: ProjectIndex?
-        func contextIndex() -> ProjectIndex {
-            if let project {
-                return project
-            }
-            let path = fileURL.standardizedFileURL.path
-            let indexed = projectIndex(requiring: [.declarations]).flatMap {
-                $0.files[path]?.moduleIdentifiers.isEmpty == false ? $0 : nil
-            }
-            let result = indexed ?? currentFileProjectIndex(path: path)
-            project = result
-            return result
-        }
+        lazy var project: ProjectIndex = projectIndexOrCurrentFile()
         forEachToken(where: {
             $0.isIdentifier || (includingShorthand && $0.isOperator(".", .prefix)) ||
                 (includingInitializers && $0 == .startOfScope("["))
@@ -5768,13 +5841,13 @@ extension Formatter {
                 } else {
                     guard allowInferredTypes else { return }
                     expectedType = staticMemberAssignmentType(
-                        before: previous, bindings: bindings, project: contextIndex, fileURL: fileURL
+                        before: previous, bindings: bindings, project: { project }, fileURL: fileURL
                     )
                 }
             case .startOfScope("("), .delimiter(","), .delimiter(":"):
                 guard allowInferredTypes else { return }
                 expectedType = staticMemberArgumentType(
-                    at: i, project: contextIndex(), fileURL: fileURL, shadowedFunctions: shadowedFunctions
+                    at: i, project: project, fileURL: fileURL, shadowedFunctions: shadowedFunctions
                 )
             default:
                 return

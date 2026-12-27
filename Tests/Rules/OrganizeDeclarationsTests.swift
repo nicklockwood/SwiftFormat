@@ -4933,9 +4933,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
     func testOrganizeDeclarationsPreservesInlineSemicolons() {
         let input = """
-        public class Foo {
-            private func bar() {}; public let baz = 1
-        }
+        public class Foo { private func bar() {}; public let baz = 1 }
         """
         testFormatting(
             for: input,
@@ -4953,7 +4951,8 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input,
-            rule: .organizeDeclarations
+            rule: .organizeDeclarations,
+            exclude: [.semicolons]
         )
     }
 
@@ -5076,6 +5075,1008 @@ final class OrganizeDeclarationsTests: XCTestCase {
             for: input, output,
             rule: .organizeDeclarations,
             exclude: [.blankLinesAtStartOfScope, .blankLinesAtEndOfScope]
+        )
+    }
+
+    private var propertyWrapperTypeOrder: [String] {
+        var order = DeclarationType.defaultOrdering(for: .type)
+        order.insert(.propertyWrapper, at: order.firstIndex(of: .instanceProperty)!)
+        return order.map(\.rawValue)
+    }
+
+    private var propertyWrapperVisibilityOrder: [String] {
+        [DeclarationType.beforeMarks, .instanceLifecycle, .propertyWrapper].map(\.rawValue)
+            + Visibility.allCases.map(\.rawValue)
+    }
+
+    func testTypeOrderPlacesPropertyWrappersAfterMethods() {
+        let input = """
+        class Model {
+            @Fetch var first: Int
+            @Other var other: Int
+            @Fetch var second: Int
+            func update() {}
+            var count = 1
+        }
+        """
+        let output = """
+        class Model {
+            var count = 1
+            func update() {}
+            @Fetch var first: Int
+            @Fetch var second: Int
+            @Other var other: Int
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(
+                markCategories: false, organizationMode: .type,
+                typeOrder: ["beforeMarks", "nestedType", "instanceLifecycle", "instanceProperty", "instanceMethod", "propertyWrapper"],
+                blankLineAfterSubgroups: false
+            )
+        )
+    }
+
+    func testTypeOrderGroupsPropertyWrappersWithinVisibilitySections() {
+        let input = """
+        class Model {
+            @Fetch var first: Int
+            @Fetch private var hidden: Int
+            @Other var other: Int
+            @Fetch var second: Int
+            var count = 1
+            private var limit = 2
+        }
+        """
+        let output = """
+        class Model {
+
+            // MARK: Internal
+
+            var count = 1
+
+            @Fetch var first: Int
+            @Fetch var second: Int
+
+            @Other var other: Int
+
+            // MARK: Private
+
+            private var limit = 2
+
+            @Fetch private var hidden: Int
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(typeOrder: DeclarationType.defaultOrdering(for: .visibility).map(\.rawValue) + ["propertyWrapper"]),
+            exclude: [.blankLinesAtStartOfScope]
+        )
+    }
+
+    func testGroupPropertyWrapperAndMacroNamesAcrossVisibilitySections() {
+        let input = """
+        public class Model {
+            // MARK: Public
+
+            public var count = 1
+            @MainActor @DB.Fetch(1) public var first: Int
+            @Shared private var shared: Int
+            @DB.fetch var lowercase: Int
+            @Presents var presentation: Int
+            @Fetch var unqualified: Int
+
+            /// The second fetch.
+            @DB.Fetch(2) @Shared private var second: Int
+            @Presents public var anotherPresentation: Int
+
+            #if DEBUG
+                @DB.Fetch(3)
+            #endif
+            @Shared var conditional: Int
+        }
+        """
+        let output = """
+        public class Model {
+
+            // MARK: @DB.Fetch
+
+            @MainActor @DB.Fetch(1) public var first: Int
+            /// The second fetch.
+            @DB.Fetch(2) @Shared private var second: Int
+            #if DEBUG
+                @DB.Fetch(3)
+            #endif
+            @Shared var conditional: Int
+
+            // MARK: @Shared
+
+            @Shared private var shared: Int
+
+            // MARK: @DB.fetch
+
+            @DB.fetch var lowercase: Int
+
+            // MARK: @Presents
+
+            @Presents var presentation: Int
+            @Presents public var anotherPresentation: Int
+
+            // MARK: @Fetch
+
+            @Fetch var unqualified: Int
+
+            // MARK: Public
+
+            public var count = 1
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(visibilityOrder: propertyWrapperVisibilityOrder), exclude: [.blankLinesAtStartOfScope]
+        )
+    }
+
+    func testGroupPropertyWrappersByTypeWithoutGroupBlankLines() {
+        let input = """
+        class Model {
+            static let limit = 10
+            var count = 1
+            @State private var state = 0
+            @Binding private var binding: Int
+            @Fetch var first: Int
+            @State private var otherState = 1
+            @Fetch var second: Int
+        }
+        """
+        let output = """
+        class Model {
+            static let limit = 10
+            @State private var state = 0
+            @State private var otherState = 1
+            @Binding private var binding: Int
+            @Fetch var first: Int
+            @Fetch var second: Int
+            var count = 1
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(markCategories: false, organizationMode: .type, typeOrder: propertyWrapperTypeOrder,
+                                   blankLineAfterSubgroups: false, swiftUIPropertiesSortMode: .alphabetize)
+        )
+    }
+
+    func testGroupPropertyWrappersSkipsCommonAnnotationsAndTypeProperties() {
+        let input = """
+        class Model {
+            @available(*, deprecated) @backDeployed(before: macOS 15.0) var legacy: Int
+            @MainActor @NSManaged var managed: Int
+            @objc var exposed: Int
+            @nonobjc @preconcurrency var isolated: Int
+            @IBOutlet @IBInspectable @GKInspectable var inspected: Int
+            @inlinable @usableFromInline @inline(__always) var optimized: Int { 1 }
+            @Fetch static var global: Int
+            @Fetch class var shared: Int { 1 }
+            @Fetch var local: Int
+        }
+        """
+        let output = """
+        class Model {
+            @Fetch var local: Int
+            @Fetch static var global: Int
+            @Fetch class var shared: Int { 1 }
+            @available(*, deprecated) @backDeployed(before: macOS 15.0) var legacy: Int
+            @MainActor @NSManaged var managed: Int
+            @objc var exposed: Int
+            @nonobjc @preconcurrency var isolated: Int
+            @IBOutlet @IBInspectable @GKInspectable var inspected: Int
+            @inlinable @usableFromInline @inline(__always) var optimized: Int { 1 }
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder, blankLineAfterSubgroups: false),
+            exclude: [.wrapPropertyBodies]
+        )
+    }
+
+    func testPropertyWrapperGroupingIsDisabledByDefault() {
+        let input = """
+        class Model {
+            @Fetch var first: Int
+            @Shared var shared: Int
+            @Fetch var second: Int
+        }
+        """
+
+        testFormatting(for: input, rule: .organizeDeclarations)
+    }
+
+    func testGroupPropertyWrappersPreservesMemberwiseInitializerOrder() {
+        let input = """
+        struct Model {
+            func update() {}
+            @Fetch var first: Int
+            @Shared var shared: Int
+            @Fetch var second: Int
+        }
+        """
+        let output = """
+        struct Model {
+            @Fetch var first: Int
+            @Shared var shared: Int
+            @Fetch var second: Int
+            func update() {}
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder, blankLineAfterSubgroups: false)
+        )
+    }
+
+    func testGroupPropertyWrappersPreservesMemberwiseOrderForMixedLetBindings() {
+        let input = """
+        struct Model {
+            let a = 0, b: Int
+            @Fetch var c: Int
+
+            static func make() -> Self {
+                Self(b: 1, c: 2)
+            }
+        }
+        """
+
+        testFormatting(
+            for: input, rule: .organizeDeclarations,
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder),
+            exclude: [.singlePropertyPerLine]
+        )
+    }
+
+    func testGroupPropertyWrappersPreservesMemberwiseOrderWithAttributedObserver() {
+        let input = """
+        public struct Model {
+            public var x: Int {
+                @available(*, deprecated) didSet {}
+            }
+
+            @Fetch var y: Int
+
+            static func make() -> Self {
+                Self(x: 1, y: 2)
+            }
+        }
+        """
+
+        testFormatting(
+            for: input, rule: .organizeDeclarations,
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
+        )
+    }
+
+    func testGroupPropertyWrappersPreservesMemberwiseOrderForQualifiedEnvironmentWrapper() {
+        let input = """
+        struct Model {
+            var x: Int
+
+            @Environment.Key private var y: Int
+
+            private static func make() -> Self {
+                Self(x: 1, y: 2)
+            }
+        }
+        """
+
+        testFormatting(
+            for: input, rule: .organizeDeclarations,
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
+        )
+    }
+
+    func testGroupPropertyWrappersPreservesMemberwiseOrderForBareEnvironmentWrapper() {
+        let input = """
+        struct Model {
+            var x: Int
+
+            @Environment private var y: Int
+
+            private static func make() -> Self {
+                Self(x: 1, y: 2)
+            }
+        }
+        """
+
+        testFormatting(
+            for: input, rule: .organizeDeclarations,
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
+        )
+    }
+
+    func testGroupPropertyWrappersPreservesMemberwiseOrderWithConditionallyAttributedObserver() {
+        let input = """
+        struct Model {
+            var x: Int {
+                #if os(macOS)
+                    @available(*, deprecated)
+                #endif
+                didSet {}
+            }
+
+            @Fetch var y: Int
+
+            static func make() -> Self {
+                Self(x: 1, y: 2)
+            }
+        }
+        """
+
+        testFormatting(
+            for: input, rule: .organizeDeclarations,
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
+        )
+    }
+
+    func testGroupPropertyWrappersUsesOrdinaryOrderWhenFirstAppearanceIsUnsafe() {
+        let input = """
+        struct Model {
+            @State private var a = 1
+            @Binding var b: Int
+            @State var c: Int
+        }
+        """
+        let output = """
+        struct Model {
+
+            // MARK: @Binding
+
+            @Binding var b: Int
+
+            // MARK: @State
+
+            @State var c: Int
+            @State private var a = 1
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(visibilityOrder: propertyWrapperVisibilityOrder), exclude: [.blankLinesAtStartOfScope]
+        )
+    }
+
+    func testGroupPropertyWrappersPreservesDisabledDeclaration() {
+        let input = """
+        class Model {
+            var count = 1
+            // swiftformat:disable:next organizeDeclarations
+            var untouched = 123
+            @Fetch var value = 2
+        }
+        """
+
+        testFormatting(
+            for: input, rule: .organizeDeclarations,
+            options: FormatOptions(visibilityOrder: propertyWrapperVisibilityOrder)
+        )
+    }
+
+    func testGroupPropertyWrappersPreservesDisabledPropertyInNestedConditional() {
+        let input = """
+        struct Model {
+            #if DEBUG
+                #if TEST
+                    static let limit = 0
+                #else
+                    // swiftformat:disable:next organizeDeclarations
+                    var x: Int
+                #endif
+            #endif
+
+            @Fetch var y: Int
+        }
+        """
+
+        testFormatting(
+            for: input, rule: .organizeDeclarations,
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
+        )
+    }
+
+    func testGroupPropertyWrappersPreservesTrailingTypeComment() {
+        let input = """
+        class Model {
+            var a = 1
+            @Fetch var b = 2 // Wrapped property.
+            // End of model.
+        }
+        """
+        let output = """
+        class Model {
+            @Fetch var b = 2 // Wrapped property.
+
+            var a = 1
+            // End of model.
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
+        )
+    }
+
+    func testGroupPropertyWrappersCanMovePastConditionalStaticMembers() {
+        let input = """
+        struct Model {
+            #if DEBUG
+                static let limit = 1
+            #else
+                static let limit = 2
+            #endif
+            @Fetch var value: Int
+        }
+        """
+        let output = """
+        struct Model {
+            @Fetch var value: Int
+
+            #if DEBUG
+                static let limit = 1
+            #else
+                static let limit = 2
+            #endif
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
+        )
+    }
+
+    func testGroupPropertyWrappersPreservesUnterminatedFinalDeclaration() {
+        let input = """
+        class Model {
+            var count = 1
+            @Fetch var value = 2 }
+        """
+
+        for blankLineAfterSubgroups in [true, false] {
+            testFormatting(
+                for: input, rule: .organizeDeclarations,
+                options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder,
+                                       blankLineAfterSubgroups: blankLineAfterSubgroups, timeout: 2),
+                exclude: [.braces, .wrapMultilineBodies]
+            )
+        }
+    }
+
+    func testGroupPropertyWrappersPreservesPrivateOptionalMemberwiseParameter() {
+        let input = """
+        struct Model {
+            var x: Int
+
+            @Binding private var y: Int?
+
+            private static func make() -> Self {
+                Self(x: 1, y: .constant(2))
+            }
+        }
+        """
+
+        for mode in DeclarationOrganizationMode.allCases {
+            testFormatting(
+                for: input, rule: .organizeDeclarations,
+                options: FormatOptions(markCategories: false, organizationMode: mode,
+                                       visibilityOrder: mode == .visibility ? propertyWrapperVisibilityOrder : nil,
+                                       typeOrder: mode == .type ? propertyWrapperTypeOrder : nil)
+            )
+        }
+    }
+
+    func testGroupPropertyWrappersPreservesTupleMemberwiseParameters() {
+        let input = """
+        struct Model {
+            var (x, z) = (1, 2)
+            @Fetch var y: Int
+
+            static func make() -> Self {
+                Self(x: 1, z: 0, y: 2)
+            }
+        }
+        """
+
+        testFormatting(
+            for: input, rule: .organizeDeclarations,
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder),
+            exclude: [.singlePropertyPerLine]
+        )
+    }
+
+    func testGroupPropertyWrappersPreservesCommentsBeforeWrapperMarks() {
+        let input = """
+        class Model {
+
+            // MARK: @Fetch
+
+            @Fetch var first: Int
+            var count = 1
+            // End of the ordinary properties.
+            // MARK: @Fetch
+
+            @Fetch var second: Int
+        }
+        """
+        let output = """
+        class Model {
+
+            // MARK: @Fetch
+
+            @Fetch var first: Int
+            @Fetch var second: Int
+
+            // MARK: Internal
+
+            var count = 1
+            // End of the ordinary properties.
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(visibilityOrder: propertyWrapperVisibilityOrder), exclude: [.blankLinesAtStartOfScope]
+        )
+    }
+
+    func testGroupPropertyWrappersReplacesMultipleMarksBeforeFinalDeclaration() {
+        let input = """
+        class Model {
+            @A var x: Int
+
+            // MARK: Internal
+
+            // MARK: @A
+
+            @B var y: Int
+        }
+        """
+        let output = """
+        class Model {
+
+            // MARK: @A
+
+            @A var x: Int
+
+            // MARK: @B
+
+            @B var y: Int
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(visibilityOrder: propertyWrapperVisibilityOrder), exclude: [.blankLinesAtStartOfScope]
+        )
+    }
+
+    func testGroupPropertyWrappersPreservesBlankLineBeforeCustomMark() throws {
+        let input = """
+        class Model {
+            @Fetch var first: Int
+
+            // MARK: Custom
+
+            @Fetch var second: Int
+        }
+        """
+        let rules: [FormatRule] = [.organizeDeclarations, .blankLinesAroundMark]
+        let options = FormatOptions(visibilityOrder: propertyWrapperVisibilityOrder)
+
+        testFormatting(for: input, rules: rules, options: options)
+        #if !os(macOS)
+            XCTAssertEqual(try lint(input, rules: rules, options: options), [])
+        #endif
+    }
+
+    func testGroupPropertyWrappersRecognizesQualifiedGenericAttributes() {
+        let input = """
+        class Model {
+            @DB.Fetch<Int> var first: Int
+            @Other var third: Int
+            @DB.Fetch<Int>(2) var second: Int
+        }
+        """
+        let output = """
+        class Model {
+
+            // MARK: @DB.Fetch
+
+            @DB.Fetch<Int> var first: Int
+            @DB.Fetch<Int>(2) var second: Int
+
+            // MARK: @Other
+
+            @Other var third: Int
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(visibilityOrder: propertyWrapperVisibilityOrder), exclude: [.blankLinesAtStartOfScope]
+        )
+    }
+
+    func testGroupPropertyWrappersRetainsGenericQualifiers() {
+        let input = """
+        class Model {
+            @Generic<Int>.Fetch var first: Int
+            @Generic<String>.Fetch var third: Int
+            @Generic<Int>.Fetch
+            var second: Int
+            @Fetch var fourth: Int
+        }
+        """
+        let output = """
+        class Model {
+
+            // MARK: @Generic<Int>.Fetch
+
+            @Generic<Int>.Fetch var first: Int
+            @Generic<Int>.Fetch
+            var second: Int
+
+            // MARK: @Generic<String>.Fetch
+
+            @Generic<String>.Fetch var third: Int
+
+            // MARK: @Fetch
+
+            @Fetch var fourth: Int
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(visibilityOrder: propertyWrapperVisibilityOrder), exclude: [.blankLinesAtStartOfScope]
+        )
+    }
+
+    func testGroupPropertyWrappersUsesFirstAttributeAcrossConditionalBlocks() {
+        let input = """
+        class Model {
+            @Shared var first: Int
+            @Fetch var third: Int
+            @Shared
+            #if DEBUG
+                @Fetch
+            #endif
+            @Other
+            #if TEST
+                @Fetch
+            #endif
+            var second: Int
+        }
+        """
+        let output = """
+        class Model {
+            @Shared var first: Int
+            @Shared
+            #if DEBUG
+                @Fetch
+            #endif
+            @Other
+            #if TEST
+                @Fetch
+            #endif
+            var second: Int
+
+            @Fetch var third: Int
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
+        )
+    }
+
+    func testGroupPropertyWrappersSkipsConditionalBlockWithoutEligibleAttributes() {
+        let input = """
+        class Model {
+            @Fetch var first: Int
+            var count = 1
+            #if DEBUG
+                @MainActor
+            #endif
+            @Fetch var second: Int
+        }
+        """
+        let output = """
+        class Model {
+            @Fetch var first: Int
+            #if DEBUG
+                @MainActor
+            #endif
+            @Fetch var second: Int
+
+            var count = 1
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
+        )
+    }
+
+    func testGroupPropertyWrappersPreservesBlankLineAfterMultilineProperty() {
+        let input = """
+        class Model {
+            @Fetch var first = 1 {
+                didSet {
+                    update()
+                }
+            }
+
+            @Fetch var second = 2
+        }
+        """
+
+        testFormatting(
+            for: input, rules: [.organizeDeclarations, .blankLinesBetweenScopes],
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
+        )
+    }
+
+    func testGroupPropertyWrappersPreservesBlankLineAfterMultilineInvokedClosure() {
+        let input = """
+        class Model {
+            @Fetch var first = {
+                let value = load()
+                return value + 1
+            }()
+
+            @Fetch var second = 2
+        }
+        """
+
+        testFormatting(
+            for: input, rules: [.organizeDeclarations, .blankLinesBetweenScopes],
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
+        )
+    }
+
+    func testGroupPropertyWrappersHonorsExplicitAlphabeticalSorting() {
+        let input = """
+        class Model {
+            @Fetch var zebra: Int
+            @Other var aardvark: Int
+            @Fetch var apple: Int
+        }
+        """
+        let output = """
+        class Model {
+            @Fetch var apple: Int
+            @Fetch var zebra: Int
+            @Other var aardvark: Int
+        }
+        """
+
+        testFormatting(
+            for: "// swiftformat:sort\n" + input, ["// swiftformat:sort\n" + output],
+            rules: [.organizeDeclarations, .sortDeclarations],
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder, blankLineAfterSubgroups: false)
+        )
+        testFormatting(
+            for: input, [output], rules: [.organizeDeclarations, .sortDeclarations],
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder, blankLineAfterSubgroups: false,
+                                   alphabeticallySortedDeclarationPatterns: ["Model"])
+        )
+    }
+
+    func testGroupPropertyWrappersRecognizesConditionalAttributesAcrossComments() {
+        let input = """
+        class Model {
+            @Fetch var first: Int
+            @Other var third: Int
+            #if DEBUG
+                @Fetch
+            #endif
+            /// This declaration uses a conditional attribute.
+            @Other var second: Int
+        }
+        """
+        let output = """
+        class Model {
+
+            // MARK: @Fetch
+
+            @Fetch var first: Int
+            #if DEBUG
+                @Fetch
+            #endif
+            /// This declaration uses a conditional attribute.
+            @Other var second: Int
+
+            // MARK: @Other
+
+            @Other var third: Int
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(visibilityOrder: propertyWrapperVisibilityOrder), exclude: [.blankLinesAtStartOfScope]
+        )
+    }
+
+    func testGroupPropertyWrappersReplacesDefaultMarksWithConfiguredTemplate() {
+        let input = """
+        class Model {
+
+            // MARK: @Fetch
+
+            @Fetch var first: Int
+
+            // MARK: @Custom
+
+            @Other var second: Int
+        }
+        """
+        let output = """
+        class Model {
+
+            // MARK: - @Fetch
+
+            @Fetch var first: Int
+
+            // MARK: - @Other
+
+            // MARK: @Custom
+
+            @Other var second: Int
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(categoryMarkComment: "MARK: - %c", visibilityOrder: propertyWrapperVisibilityOrder),
+            exclude: [.blankLinesAtStartOfScope]
+        )
+    }
+
+    func testGroupPropertyWrappersHonorsBeforeMarks() {
+        let input = """
+        class Model {
+            @Fetch var first: Int
+            var count = 1
+
+            // MARK: Lifecycle
+
+            init() {}
+        }
+        """
+
+        testFormatting(
+            for: input, rule: .organizeDeclarations,
+            options: FormatOptions(beforeMarks: ["var"], visibilityOrder: propertyWrapperVisibilityOrder)
+        )
+    }
+
+    func testGroupPropertyWrappersWithExplicitInitializer() {
+        let input = """
+        struct Model {
+            @Fetch var first = 1
+            @Shared var shared = 2
+            @Fetch var second = 3
+            init() {
+                first = 10
+            }
+        }
+        """
+        let output = """
+        struct Model {
+            init() {
+                first = 10
+            }
+
+            @Fetch var first = 1
+            @Fetch var second = 3
+
+            @Shared var shared = 2
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
+        )
+    }
+
+    func testGroupPropertyWrappersPreservesOrdinaryMemberwiseOrderAcrossAccessLevels() {
+        let input = """
+        public struct Model {
+            var a: Int
+            public var b: Int
+            @State private var flag = false
+        }
+        """
+        let output = """
+        public struct Model {
+            @State private var flag = false
+
+            var a: Int
+
+            public var b: Int
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
+        )
+    }
+
+    func testPreservesManualPropertyWrappersMarkWithDefaultOrdering() {
+        let input = """
+        class Model {
+            // MARK: Property Wrappers
+
+            @Fetch var value = 1
+        }
+        """
+
+        for mode in DeclarationOrganizationMode.allCases {
+            testFormatting(
+                for: input, rule: .organizeDeclarations,
+                options: FormatOptions(markCategories: false, organizationMode: mode, typeBodyMarks: .preserve)
+            )
+        }
+    }
+
+    func testGroupPropertyWrappersWithTypeMarksAndSynthesizedInitializer() {
+        let input = """
+        struct Model {
+            static let limit = 10
+            @Fetch var count: Int
+            var total: Int
+            @State private var selection = 0
+        }
+        """
+        let output = """
+        struct Model {
+
+            // MARK: Static Properties
+
+            static let limit = 10
+
+            // MARK: @Fetch
+
+            @Fetch var count: Int
+
+            // MARK: @State
+
+            @State private var selection = 0
+
+            // MARK: Properties
+
+            var total: Int
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(organizationMode: .type, typeOrder: propertyWrapperTypeOrder),
+            exclude: [.blankLinesAtStartOfScope]
         )
     }
 }

@@ -85,4 +85,22 @@ final class AssertionFailuresTests: XCTestCase {
         """
         testFormatting(for: input, output, rule: .assertionFailures)
     }
+
+    func testAssertionFailuresIgnoresMethodCalls() {
+        let input = """
+        handler.assert(false, message: message, location: location)
+        handler?.precondition(false)
+        """
+        testFormatting(for: input, rule: .assertionFailures)
+    }
+
+    func testAssertionFailuresForQualifiedCalls() {
+        let input = """
+        Swift.assert(false, msg)
+        """
+        let output = """
+        Swift.assertionFailure(msg)
+        """
+        testFormatting(for: input, output, rule: .assertionFailures)
+    }
 }

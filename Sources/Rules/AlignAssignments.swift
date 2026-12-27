@@ -98,6 +98,11 @@ extension Formatter {
                   let lhsEndIndex = index(of: .nonSpace, before: equalsIndex)
             else { return }
 
+            // The `=` always ends up with a space before it, so it also needs one after it to compile
+            if let nextToken = token(at: equalsIndex + 1), !nextToken.isSpaceOrLinebreak {
+                insert(.space(" "), at: equalsIndex + 1)
+            }
+
             let lhsWidth = lineLength(upTo: lhsEndIndex + 1)
             var maxColumn = Int.max
             if options.maxWidth > 0 {

@@ -592,6 +592,52 @@ final class IfCaseTests: XCTestCase {
         testFormatting(for: input, rule: .ifCase)
     }
 
+    func testDoesNotRedirectFallthroughInLoop() {
+        let input = """
+        switch value {
+        case 1:
+            if case .foo = kind {
+                while isPending {
+                    fallthrough
+                }
+            } else {
+                handleOne()
+            }
+
+        default:
+            handleOther()
+        }
+        """
+        testFormatting(for: input, rule: .ifCase)
+    }
+
+    func testIgnoresBreakInLoop() {
+        let input = """
+        if case .foo = kind {
+            while isPending {
+                if isDone {
+                    break
+                }
+            }
+        } else {
+            handleBar()
+        }
+        """
+        let output = """
+        switch kind {
+        case .foo:
+            while isPending {
+                if isDone {
+                    break
+                }
+            }
+        default:
+            handleBar()
+        }
+        """
+        testFormatting(for: input, output, rule: .ifCase, exclude: [.blankLineAfterSwitchCase])
+    }
+
     func testFallthroughInNestedSwitch() {
         let input = """
         if case .foo = kind {

@@ -86,6 +86,23 @@ final class ProjectIndexAccess {
     }
 }
 
+/// Values derived from the project index that are shared by all the files being formatted.
+final class ProjectIndexDerivedCache<Key: Hashable, Value> {
+    private let lock = NSLock()
+    private var values = [Key: Value]()
+
+    func value(for key: Key, compute: () -> Value) -> Value {
+        lock.lock()
+        defer { lock.unlock() }
+        if let value = values[key] {
+            return value
+        }
+        let value = compute()
+        values[key] = value
+        return value
+    }
+}
+
 /// Lazily builds the current file's function-reference index if a rule needs it.
 final class SourceFileIndexAccess {
     private let builder: () -> SourceFileIndex?
@@ -514,6 +531,19 @@ struct ProjectIndex {
     private struct SymbolsTable: Codable {
         var symbolDeclarationsByModule: [String: [SourceFileIndex.SymbolDeclaration]]
     }
+
+    private struct DeclarationNamesKey: Hashable {
+        var moduleIdentifiers: [String]
+        var visibility: VisibilityThreshold
+    }
+
+    private struct TransformedNamesKey: Hashable {
+        var declarationNames: DeclarationNamesKey
+        var transformID: AnyHashable
+    }
+
+    private let declarationNamesCache = ProjectIndexDerivedCache<DeclarationNamesKey, DeclarationNames>()
+    private let transformedNamesCache = ProjectIndexDerivedCache<TransformedNamesKey, [String: [String]]>()
 
     private let symbols: ProjectIndexTable<SymbolsTable>
     private var symbolDeclarationsByModule: [String: [SourceFileIndex.SymbolDeclaration]] {
@@ -1619,14 +1649,44 @@ struct ProjectIndex {
             )
         }
 
-        let first = names(in: firstModule)
-        return moduleIdentifiers.dropFirst().reduce(first) { result, moduleIdentifier in
-            let other = names(in: moduleIdentifier)
-            return DeclarationNames(
-                declared: result.declared.union(other.declared),
-                eligible: result.eligible.intersection(other.eligible),
-                protected: result.protected.union(other.protected)
-            )
+        let key = DeclarationNamesKey(moduleIdentifiers: moduleIdentifiers, visibility: visibility)
+        return declarationNamesCache.value(for: key) {
+            let first = names(in: firstModule)
+            return moduleIdentifiers.dropFirst().reduce(first) { result, moduleIdentifier in
+                let other = names(in: moduleIdentifier)
+                return DeclarationNames(
+                    declared: result.declared.union(other.declared),
+                    eligible: result.eligible.intersection(other.eligible),
+                    protected: result.protected.union(other.protected)
+                )
+            }
+        }
+    }
+
+    /// The eligible project declaration names that `transform` would change, grouped by their new name.
+    /// The result is reused for other files, so `transformID` has to identify the transform and its options.
+    func transformedNames(
+        upTo visibility: VisibilityThreshold,
+        visibleFrom fileURL: URL,
+        transformID: AnyHashable,
+        using transform: (String) -> String
+    ) -> [String: [String]] {
+        guard let moduleIdentifiers = files[fileURL.standardizedFileURL.path]?.moduleIdentifiers,
+              let names = declarationNames(upTo: visibility, visibleFrom: fileURL)
+        else { return [:] }
+
+        let key = TransformedNamesKey(
+            declarationNames: .init(moduleIdentifiers: moduleIdentifiers, visibility: visibility),
+            transformID: transformID
+        )
+        return transformedNamesCache.value(for: key) {
+            var transformedNames = [String: [String]]()
+            for name in names.eligible {
+                let transformedName = transform(name)
+                guard transformedName != name else { continue }
+                transformedNames[transformedName, default: []].append(name)
+            }
+            return transformedNames
         }
     }
 }

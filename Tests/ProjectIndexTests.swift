@@ -2159,6 +2159,35 @@ final class ProjectIndexTests: XCTestCase {
         XCTAssertFalse(names.declared.contains("LibraryReciever"))
     }
 
+    func testProjectIndexTransformsDeclarationNamesOncePerModule() {
+        let appURL = URL(fileURLWithPath: "/Project/Sources/App/App.swift")
+        let callURL = URL(fileURLWithPath: "/Project/Sources/App/Call.swift")
+        let libraryURL = URL(fileURLWithPath: "/Project/Sources/Library/Library.swift")
+        let projectIndex = ProjectIndex(files: [
+            appURL.path: makeSourceFileIndex(from: "struct AppUrl {}", moduleIdentifiers: ["App"]),
+            callURL.path: makeSourceFileIndex(from: "struct CallUrl {}", moduleIdentifiers: ["App"]),
+            libraryURL.path: makeSourceFileIndex(from: "struct LibraryUrl {}", moduleIdentifiers: ["Library"]),
+        ])
+
+        var transformedNames = [String]()
+        func names(visibleFrom fileURL: URL, transformID: AnyHashable) -> [String: [String]] {
+            projectIndex.transformedNames(upTo: .internal, visibleFrom: fileURL, transformID: transformID) { name in
+                transformedNames.append(name)
+                return name.replacingOccurrences(of: "Url", with: "URL")
+            }
+        }
+
+        let appNames = ["AppURL": ["AppUrl"], "CallURL": ["CallUrl"]]
+        XCTAssertEqual(names(visibleFrom: appURL, transformID: "a"), appNames)
+        XCTAssertEqual(names(visibleFrom: callURL, transformID: "a"), appNames)
+        XCTAssertEqual(transformedNames.sorted(), ["AppUrl", "CallUrl"])
+
+        // The names have to be transformed again for another module or a different transform
+        XCTAssertEqual(names(visibleFrom: libraryURL, transformID: "a"), ["LibraryURL": ["LibraryUrl"]])
+        XCTAssertEqual(names(visibleFrom: callURL, transformID: "b"), appNames)
+        XCTAssertEqual(transformedNames.count, 5)
+    }
+
     func testTypesInPublicOrPackageExtensionsAreNotInternal() {
         let callURL = URL(fileURLWithPath: "/Project/Call.swift")
         let projectIndex = ProjectIndex(files: [

@@ -13,24 +13,26 @@ import Foundation
 extension Formatter {
     /// Renames eligible identifiers and their references, avoiding protected names and collisions.
     /// Comments are transformed regardless of declaration visibility.
+    /// `transformID` identifies the transform and its options, so that its results can be shared between files.
     func renameIdentifiersAndComments(
         upTo maximumVisibility: VisibilityThreshold,
+        transformID: AnyHashable,
         using transform: (String) -> String
     ) {
         var declaredNames = Set<String>()
         var protectedNames = Set<String>()
         var eligibleNames = Set<String>()
-        let projectDeclarationNames: ProjectIndex.DeclarationNames? = currentFileURL.flatMap { fileURL in
-            guard maximumVisibility != .file else { return nil }
-            return projectIndex(requiring: [.declarations])?.declarationNames(
+        // These are shared by every file in the module, so are never copied or transformed for each file
+        var projectDeclarationNames: ProjectIndex.DeclarationNames?
+        var projectTransformedNames = [String: [String]]()
+        if maximumVisibility != .file, let currentFileURL, let projectIndex = projectIndex(requiring: [.declarations]) {
+            projectDeclarationNames = projectIndex.declarationNames(upTo: maximumVisibility, visibleFrom: currentFileURL)
+            projectTransformedNames = projectIndex.transformedNames(
                 upTo: maximumVisibility,
-                visibleFrom: fileURL
+                visibleFrom: currentFileURL,
+                transformID: transformID,
+                using: transform
             )
-        }
-        if let projectDeclarationNames {
-            declaredNames.formUnion(projectDeclarationNames.declared)
-            protectedNames.formUnion(projectDeclarationNames.protected)
-            eligibleNames.formUnion(projectDeclarationNames.eligible)
         }
         parseDeclarations().forEachRecursiveDeclaration { declaration in
             let names = namesInDeclaration(at: declaration.keywordIndex) ?? declaration.name.map { [$0] } ?? []
@@ -74,26 +76,47 @@ extension Formatter {
             }
         }
 
-        var renames = [String: String]()
+        func isDeclared(_ name: String) -> Bool {
+            declaredNames.contains(name) || projectDeclarationNames?.declared.contains(name) == true
+        }
+        func canRename(_ name: String) -> Bool {
+            (eligibleNames.contains(name) || projectDeclarationNames?.eligible.contains(name) == true) &&
+                !protectedNames.contains(name) && projectDeclarationNames?.protected.contains(name) != true
+        }
+
         var transformedNames = [String: [String]]()
-        for name in eligibleNames.subtracting(protectedNames) {
+        for name in eligibleNames {
             let transformedName = transform(name)
             guard transformedName != name else { continue }
             transformedNames[transformedName, default: []].append(name)
         }
 
-        // Avoid introducing an ambiguous reference or combining two distinct declarations.
-        for (transformedName, names) in transformedNames
-            where names.count == 1 && !declaredNames.contains(transformedName)
-        {
-            renames[names[0]] = transformedName
+        var renames = [String: String?]()
+        func rename(for name: String) -> String? {
+            if let rename = renames[name] {
+                return rename
+            }
+            var rename: String?
+            if canRename(name) {
+                let transformedName = transform(name)
+                // Avoid introducing an ambiguous reference or combining two distinct declarations.
+                if transformedName != name, !isDeclared(transformedName) {
+                    let names = Set(transformedNames[transformedName] ?? [])
+                        .union(projectTransformedNames[transformedName] ?? [])
+                    if names.filter(canRename) == [name] {
+                        rename = transformedName
+                    }
+                }
+            }
+            renames[name] = .some(rename)
+            return rename
         }
 
         forEachToken { index, token in
             switch token {
             case let .identifier(name):
                 let transformedName: String
-                if let renamed = renames[name] {
+                if let renamed = rename(for: name) {
                     transformedName = renamed
                 } else if maximumVisibility != .file,
                           projectDeclarationNames == nil,

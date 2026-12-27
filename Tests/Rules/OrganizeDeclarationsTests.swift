@@ -468,7 +468,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
         )
     }
 
-    func testOrganizeSwiftUIViewInTypeOrderWithContentBuilder() {
+    func testOrganizeSwiftUIViewWithResultBuildersAndPropertyWrapperGrouping() {
         let input = """
         struct ContentView: View {
 
@@ -491,13 +491,38 @@ final class OrganizeDeclarationsTests: XCTestCase {
             var body: some View {
                 toggle
             }
+
+            @ChartContentBuilder
+            private var chart: some ChartContent {
+                BarMark(x: .value("Label", label), y: .value("Value", 1))
+            }
+
+            @CommandsBuilder
+            private var commands: some Commands {
+                CommandGroup(after: .newItem) {}
+            }
+
+            @MapContentBuilder
+            private var markers: some MapContent {
+                Marker(label, coordinate: .init(latitude: 0, longitude: 0))
+            }
+
+            @SceneBuilder
+            private var scene: some Scene {
+                WindowGroup { toggle }
+            }
+
+            @ToolbarContentBuilder
+            private var toolbar: some ToolbarContent {
+                ToolbarItem { toggle }
+            }
         }
         """
 
         let output = """
         struct ContentView: View {
 
-            // MARK: SwiftUI Properties
+            // MARK: @State
 
             @State
             var isOn: Bool = false
@@ -505,6 +530,33 @@ final class OrganizeDeclarationsTests: XCTestCase {
             // MARK: Properties
 
             private var label: String
+
+            // MARK: Computed Properties
+
+            @ChartContentBuilder
+            private var chart: some ChartContent {
+                BarMark(x: .value("Label", label), y: .value("Value", 1))
+            }
+
+            @CommandsBuilder
+            private var commands: some Commands {
+                CommandGroup(after: .newItem) {}
+            }
+
+            @MapContentBuilder
+            private var markers: some MapContent {
+                Marker(label, coordinate: .init(latitude: 0, longitude: 0))
+            }
+
+            @SceneBuilder
+            private var scene: some Scene {
+                WindowGroup { toggle }
+            }
+
+            @ToolbarContentBuilder
+            private var toolbar: some ToolbarContent {
+                ToolbarItem { toggle }
+            }
 
             // MARK: Lifecycle
 
@@ -531,7 +583,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
         testFormatting(
             for: input, output,
             rule: .organizeDeclarations,
-            options: FormatOptions(categoryMarkComment: "MARK: %c", organizationMode: .type),
+            options: FormatOptions(categoryMarkComment: "MARK: %c", organizationMode: .type, typeOrder: propertyWrapperTypeOrder),
             exclude: [.blankLinesAtStartOfScope, .blankLinesAtEndOfScope, .privateSwiftUIDynamicProperties, .contentBuilder]
         )
     }

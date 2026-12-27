@@ -348,7 +348,9 @@ extension Formatter {
         let excludedNames: Set = [
             "available", "backDeployed", "MainActor", "objc", "nonobjc", "NSManaged",
             "IBOutlet", "IBInspectable", "GKInspectable", "preconcurrency", "inlinable",
-            "usableFromInline", "inline", "_spi", "_documentation", "ViewBuilder",
+            "usableFromInline", "inline", "_spi", "_documentation",
+            "ChartContentBuilder", "CommandsBuilder", "ContentBuilder", "MapContentBuilder",
+            "SceneBuilder", "ToolbarContentBuilder", "ViewBuilder",
         ]
 
         var start = range.lowerBound

@@ -412,6 +412,8 @@ struct ProjectIndex {
     }
 
     let files: [String: File]
+    /// The modules containing the current file. Set by `projectIndexOrCurrentFile()`.
+    var currentModuleIdentifiers = [String]()
     let fingerprints: Fingerprints
     var fingerprint: String {
         fingerprints.all
@@ -1053,27 +1055,22 @@ struct ProjectIndex {
         }
     }
 
-    /// The visibility of the given type in the modules containing the current file, which can't be higher
-    /// than the visibility of the types it's nested in. Returns `nil` if none of the types are known.
-    func typeVisibility(named name: String, from fileURL: URL) -> Visibility? {
+    /// The visibility of the given type in the current file's modules, limited by the types it's nested in.
+    /// Returns `nil` if none of the types are known.
+    func typeVisibility(named name: String) -> Visibility? {
         let components = name.components(separatedBy: ".")
         let enclosingTypeVisibilities = components.indices.dropFirst().compactMap { index in
             // Types nested in a `private` type can be `fileprivate`
-            declaredTypeVisibility(named: components[..<index].joined(separator: "."), from: fileURL)
-                .map { max($0, .fileprivate) }
+            declaredTypeVisibility(named: components[..<index].joined(separator: ".")).map { max($0, .fileprivate) }
         }
-        return ([declaredTypeVisibility(named: name, from: fileURL)].compactMap { $0 } + enclosingTypeVisibilities).min()
+        return ([declaredTypeVisibility(named: name)].compactMap { $0 } + enclosingTypeVisibilities).min()
     }
 
-    /// The most restrictive declared visibility of the given type in the modules containing the current file,
+    /// The most restrictive declared visibility of the given type in the current file's modules,
     /// or `nil` if the type isn't declared in every one of them.
-    private func declaredTypeVisibility(named name: String, from fileURL: URL) -> Visibility? {
-        let path = fileURL.standardizedFileURL.path
-        guard let moduleIdentifiers = files[path]?.moduleIdentifiers, !moduleIdentifiers.isEmpty else {
-            return nil
-        }
+    private func declaredTypeVisibility(named name: String) -> Visibility? {
         var result: Visibility?
-        for moduleIdentifier in moduleIdentifiers {
+        for moduleIdentifier in currentModuleIdentifiers {
             let key = TypeKey(moduleIdentifier: moduleIdentifier, name: name)
             guard let visibilities = types.value.declaredVisibilitiesByModule[key],
                   let visibility = visibilities.compactMap(Visibility.init(rawValue:)).min()
@@ -1719,9 +1716,11 @@ extension Formatter {
     /// The project index, or an index of the current file if there is none.
     func projectIndexOrCurrentFile() -> ProjectIndex {
         let path = (currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")).standardizedFileURL.path
-        return projectIndex(requiring: [.declarations]).flatMap {
+        var project = projectIndex(requiring: [.declarations]).flatMap {
             $0.files[path]?.moduleIdentifiers.isEmpty == false ? $0 : nil
         } ?? currentFileProjectIndex(path: path)
+        project.currentModuleIdentifiers = project.files[path]?.moduleIdentifiers ?? []
+        return project
     }
 
     /// Cached because building it re-tokenizes the whole file.

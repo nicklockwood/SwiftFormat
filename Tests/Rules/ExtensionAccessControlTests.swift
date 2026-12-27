@@ -784,21 +784,20 @@ final class ExtensionAccessControlTests: XCTestCase {
     }
 
     func testProjectIndexTypeVisibility() {
-        let fileURL = URL(fileURLWithPath: "/Project/Sources/App/Input.swift")
-        let projectIndex = ProjectIndex(files: [
-            fileURL.path: makeSourceFileIndex(from: """
+        var projectIndex = ProjectIndex(files: [
+            "/Project/Sources/App/Input.swift": makeSourceFileIndex(from: """
             public struct Foo {
                 struct Bar {}
             }
             package struct Baz {}
             """, moduleIdentifiers: ["App"]),
         ])
-        XCTAssertEqual(projectIndex.typeVisibility(named: "Foo", from: fileURL), .public)
-        XCTAssertEqual(projectIndex.typeVisibility(named: "Foo.Bar", from: fileURL), .internal)
-        XCTAssertEqual(projectIndex.typeVisibility(named: "Baz", from: fileURL), .package)
-        XCTAssertNil(projectIndex.typeVisibility(named: "Qux", from: fileURL))
-        XCTAssertNil(projectIndex.typeVisibility(
-            named: "Foo", from: URL(fileURLWithPath: "/Elsewhere/Other.swift")
-        ))
+        projectIndex.currentModuleIdentifiers = ["App"]
+        XCTAssertEqual(projectIndex.typeVisibility(named: "Foo"), .public)
+        XCTAssertEqual(projectIndex.typeVisibility(named: "Foo.Bar"), .internal)
+        XCTAssertEqual(projectIndex.typeVisibility(named: "Baz"), .package)
+        XCTAssertNil(projectIndex.typeVisibility(named: "Qux"))
+        projectIndex.currentModuleIdentifiers = ["Other"]
+        XCTAssertNil(projectIndex.typeVisibility(named: "Foo"))
     }
 }

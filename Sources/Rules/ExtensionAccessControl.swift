@@ -15,8 +15,7 @@ public extension FormatRule {
     ) { formatter in
         let declarations = formatter.parseDeclarations()
 
-        let fileURL = formatter.currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")
-        lazy var project = formatter.projectIndexOrCurrentFile()
+        lazy var project: ProjectIndex = formatter.projectIndexOrCurrentFile()
 
         declarations.forEachRecursiveDeclaration { declaration in
             guard let extensionDeclaration = declaration.asTypeDeclaration,
@@ -63,7 +62,7 @@ public extension FormatRule {
                     // Cannot make extension with greater visibility than type being extended,
                     // e.g. a `fileprivate extension` of a `private` type doesn't compile.
                     if let extendedTypeName = extensionDeclaration.name,
-                       let typeVisibility = project.typeVisibility(named: extendedTypeName, from: fileURL),
+                       let typeVisibility = project.typeVisibility(named: extendedTypeName),
                        typeVisibility < memberVisibility
                     {
                         return

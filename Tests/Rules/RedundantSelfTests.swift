@@ -5483,6 +5483,24 @@ final class RedundantSelfTests: XCTestCase {
         testFormatting(for: input, rule: .redundantSelf)
     }
 
+    func testSelfNotRemovedInGuardElseWhenLocalShadowsProperty() {
+        let input = """
+        struct Product {
+            let price: Int
+
+            func discountedPrice(for code: String, discounts: [String: Int]) -> Int {
+                let price = discounts[code]
+                guard let price, price > 0 else {
+                    return self.price
+                }
+
+                return price
+            }
+        }
+        """
+        testFormatting(for: input, rule: .redundantSelf)
+    }
+
     func testRedundantSelfWithSwitchExpressionInIfLetBindingChain() {
         let input = """
         class Foo {

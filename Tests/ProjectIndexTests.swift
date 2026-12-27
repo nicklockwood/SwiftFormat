@@ -2188,6 +2188,22 @@ final class ProjectIndexTests: XCTestCase {
         XCTAssertEqual(transformedNames.count, 5)
     }
 
+    func testProjectIndexOnlyRenamesDeclarationsThatAreEligibleInEveryModule() throws {
+        let sharedURL = URL(fileURLWithPath: "/Project/Sources/Shared/Shared.swift")
+        let appURL = URL(fileURLWithPath: "/Project/Sources/App/App.swift")
+        let libraryURL = URL(fileURLWithPath: "/Project/Sources/Library/Library.swift")
+        let projectIndex = ProjectIndex(files: [
+            sharedURL.path: makeSourceFileIndex(from: "struct SharedUrl {}", moduleIdentifiers: ["App", "Library"]),
+            appURL.path: makeSourceFileIndex(from: "struct AppUrl {}", moduleIdentifiers: ["App"]),
+            libraryURL.path: makeSourceFileIndex(from: "public struct LibraryUrl {}", moduleIdentifiers: ["Library"]),
+        ])
+
+        let names = try XCTUnwrap(projectIndex.declarationNames(upTo: .internal, visibleFrom: sharedURL))
+        XCTAssertEqual(names.declared, ["SharedUrl", "AppUrl", "LibraryUrl"])
+        XCTAssertEqual(names.eligible, ["SharedUrl"])
+        XCTAssertEqual(names.protected, ["LibraryUrl"])
+    }
+
     func testTypesInPublicOrPackageExtensionsAreNotInternal() {
         let callURL = URL(fileURLWithPath: "/Project/Call.swift")
         let projectIndex = ProjectIndex(files: [

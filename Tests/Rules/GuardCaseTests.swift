@@ -119,6 +119,26 @@ final class GuardCaseTests: XCTestCase {
         testFormatting(for: input, rule: .guardCase)
     }
 
+    func testGuardCaseWithFallthroughInLoopUnchanged() {
+        let input = """
+        switch value {
+        case 1:
+            guard case let .foo(result) = kind else {
+                for item in items where item.isReady {
+                    fallthrough
+                }
+                return 0
+            }
+
+            return result
+
+        default:
+            return 2
+        }
+        """
+        testFormatting(for: input, rule: .guardCase)
+    }
+
     func testGuardCaseWithNeverReturningElseUnchanged() {
         let input = """
         func value(from result: Result<Int, Error>) -> Int {

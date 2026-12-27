@@ -4813,7 +4813,7 @@ extension Formatter {
         }
     }
 
-    func ifCaseBodyContainsOuterBreakOrFallthrough(at bodyStart: Int) -> Bool {
+    func ifCaseBodyContainsOuterBreakOrFallthrough(at bodyStart: Int, inLoop: Bool = false) -> Bool {
         var index = bodyStart
         while let nextIndex = self.index(after: index, where: {
             $0 == .keyword("break") || $0 == .keyword("fallthrough") ||
@@ -4822,18 +4822,22 @@ extension Formatter {
             if tokens[nextIndex] == .keyword("fallthrough") {
                 return true
             } else if tokens[nextIndex] == .keyword("break") {
-                if next(.nonSpaceOrComment, after: nextIndex)?.isIdentifier != true {
+                if !inLoop, next(.nonSpaceOrComment, after: nextIndex)?.isIdentifier != true {
                     return true
                 }
             } else if tokens[nextIndex] == .startOfScope("#if") {
-                if ifCaseBodyContainsOuterBreakOrFallthrough(at: nextIndex) {
+                if ifCaseBodyContainsOuterBreakOrFallthrough(at: nextIndex, inLoop: inLoop) {
                     return true
                 }
-            } else if !isStartOfClosure(at: nextIndex),
-                      !["for", "while", "repeat", "switch", "func"].contains(lastSignificantKeyword(at: nextIndex, excluding: ["where"]) ?? ""),
-                      ifCaseBodyContainsOuterBreakOrFallthrough(at: nextIndex)
-            {
-                return true
+            } else if !isStartOfClosure(at: nextIndex) {
+                let keyword = lastSignificantKeyword(at: nextIndex, excluding: ["where"]) ?? ""
+                // A loop handles its own breaks. Fallthrough still targets the enclosing switch.
+                let nestedInLoop = inLoop || ["for", "while", "repeat"].contains(keyword)
+                if !["switch", "func"].contains(keyword),
+                   ifCaseBodyContainsOuterBreakOrFallthrough(at: nextIndex, inLoop: nestedInLoop)
+                {
+                    return true
+                }
             }
             index = tokens[nextIndex].isStartOfScope ? (endOfScope(at: nextIndex) ?? nextIndex) : nextIndex
         }

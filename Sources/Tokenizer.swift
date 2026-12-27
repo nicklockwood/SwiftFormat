@@ -1448,8 +1448,13 @@ public func tokenize(_ source: String) -> [Token] {
                           (nextToken.isMultilineStringDelimiter && nextToken.isEndOfScope) ||
                           nextToken.isStringBody
                     else {
-                        if nextToken.isMultilineStringDelimiter, nextToken.isStartOfScope {
-                            offsetStack.removeLast()
+                        if nextToken.isMultilineStringDelimiter {
+                            if nextToken.isStartOfScope {
+                                offsetStack.removeLast()
+                            } else if nextToken.isEndOfScope {
+                                // Unindented, or a regex literal like `#/foo/#` closed on the same line
+                                offsetStack.append("")
+                            }
                         }
                         continue
                     }

@@ -326,17 +326,6 @@ public extension FormatRule {
 }
 
 extension Formatter {
-    /// The project index, or an index of the current file if there is none
-    func projectIndexOrCurrentFile() -> ProjectIndex {
-        let path = (currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")).standardizedFileURL.path
-        return projectIndex(requiring: [.declarations]).flatMap {
-            $0.files[path]?.moduleIdentifiers.isEmpty == false ? $0 : nil
-        } ?? ProjectIndex(files: [path: makeSourceFileIndex(
-            from: sourceCode(for: tokens), moduleIdentifiers: ["SwiftFormat.CurrentFile"],
-            includeFunctionReferences: false, includeSymbolReferences: false
-        )])
-    }
-
     /// The types in the project with an instance member named `forEach`
     func typesDeclaringForEach(in project: ProjectIndex) -> Set<String> {
         let fileURL = currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")

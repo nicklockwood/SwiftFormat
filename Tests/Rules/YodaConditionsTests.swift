@@ -573,4 +573,25 @@ final class YodaConditionsTests: XCTestCase {
         let options = FormatOptions(yodaSwap: .literalsOnly)
         testFormatting(for: input, rule: .yodaConditions, options: options)
     }
+
+    func testNegativeConstantsNotSwapped() {
+        let input = """
+        XCTAssert(-1 < -0.5)
+        let foo = -3 >= -3 ? 1 : 2
+        let bar = 1 == -1
+        """
+        testFormatting(for: input, rule: .yodaConditions)
+    }
+
+    func testNegatedValueSwapped() {
+        let input = """
+        let foo = -1 < -bar
+        let baz = -1 == -2 + quux
+        """
+        let output = """
+        let foo = -bar > -1
+        let baz = -2 + quux == -1
+        """
+        testFormatting(for: input, output, rule: .yodaConditions)
+    }
 }

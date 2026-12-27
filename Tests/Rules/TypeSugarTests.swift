@@ -32,11 +32,73 @@ final class TypeSugarTests: XCTestCase {
         testFormatting(for: input, output, rule: .typeSugar)
     }
 
+    func testSwiftModuleSelectorStrippedWhenConvertedToSugar() {
+        let input = """
+        let a: Swift::Array<Swift::String>
+        let b: Swift::Dictionary<String, Int>
+        let c: Swift::Optional<Foo>
+        """
+        let output = """
+        let a: [Swift::String]
+        let b: [String: Int]
+        let c: Foo?
+        """
+        let options = FormatOptions(shortOptionals: .always)
+        testFormatting(for: input, output, rule: .typeSugar, options: options)
+    }
+
     func testArrayNestedTypeAliasNotConvertedToSugar() {
         let input = """
         typealias Indices = Array<Foo>.Indices
         """
         testFormatting(for: input, rule: .typeSugar)
+    }
+
+    func testTrailingCommaRemovedWhenConvertedToSugar() {
+        let input = """
+        let a: Array<Int,>
+        let b: Optional<
+            Int,
+        >
+        let c: Dictionary<String, Int,>
+        """
+        let output = """
+        let a: [Int]
+        let b: Int?
+        let c: [String: Int]
+        """
+        let options = FormatOptions(shortOptionals: .always)
+        testFormatting(for: input, output, rule: .typeSugar, options: options)
+    }
+
+    func testTypeWithTrailingLineCommentNotConvertedToSugar() {
+        let input = """
+        let a: Array<
+            Int // note
+        >
+        let b: Array<
+            Int, // note
+        >
+        let c: Optional<Int // note
+            ,>
+        """
+        testFormatting(for: input, rule: .typeSugar, exclude: [.trailingCommas, .leadingDelimiters])
+    }
+
+    func testTypeWithCommentAfterTrailingCommaNotConvertedToSugar() {
+        let input = """
+        let a: Array<Int, /* note */>
+        """
+        testFormatting(for: input, rule: .typeSugar, exclude: [.trailingCommas])
+    }
+
+    func testGenericListContainingOnlyACommaNotConvertedToSugar() {
+        let input = """
+        let a: Array<,>
+        let b: Dictionary<,>
+        let c: Optional<,>
+        """
+        testFormatting(for: input, rule: .typeSugar, exclude: [.trailingCommas])
     }
 
     func testArrayTypeReferenceConvertedToSugar() {
@@ -269,6 +331,25 @@ final class TypeSugarTests: XCTestCase {
         String?
         """
         testFormatting(for: input, output, rule: .typeSugar)
+    }
+
+    func testNestedTypesNamedLikeStandardTypesNotConvertedToSugar() {
+        let input = """
+        func foo(_ value: Foo.Optional<String>) {}
+        func bar(_ value: Foo<Bar>.Optional<String>) {}
+        func baz(_ value: Foo<Bar>.Array<String>) {}
+        func quux(_ value: Foo.Dictionary<String, Int>) {}
+        """
+        testFormatting(for: input, rule: .typeSugar, exclude: [.unusedArguments])
+    }
+
+    func testModuleSelectorTypesNamedLikeStandardTypesNotConvertedToSugar() {
+        let input = """
+        func foo(_ value: Foo::Optional<String>) {}
+        func bar(_ value: Foo::Array<String>) {}
+        func baz(_ value: Foo::Dictionary<String, Int>) {}
+        """
+        testFormatting(for: input, rule: .typeSugar, exclude: [.unusedArguments])
     }
 
     func testStrippingSwiftNamespaceDoesNotStripPreviousSwiftNamespaceReferences() {

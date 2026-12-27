@@ -44,7 +44,7 @@ extension Formatter {
               tokens[bodyStart] == .startOfScope("{"),
               let bodyEnd = endOfScope(at: bodyStart),
               !tokens[guardIndex ..< bodyStart].contains(where: \.isComment),
-              !ifCaseBodyContainsOuterBreak(at: bodyStart),
+              !ifCaseBodyContainsOuterBreakOrFallthrough(at: bodyStart),
               let guardReturnIndex = lastIndex(of: .keyword("return"), in: (bodyStart + 1) ..< bodyEnd),
               endOfScope(at: guardReturnIndex) == bodyEnd,
               ifCaseReturnEndsScope(at: guardReturnIndex),
@@ -71,7 +71,7 @@ extension Formatter {
             .space(" "), .startOfScope("{"), linebreak, .space(indent + options.indent),
         ] + returnTokens + [linebreak, .space(indent), .endOfScope("}"), .space(" "), .keyword("else"), .space(" ")])
         let returnStart = subjectEnd + 5
-        indentIfCaseBody(in: returnStart ... (returnStart + returnTokens.count - 1))
+        indentBranchBody(in: returnStart ... (returnStart + returnTokens.count - 1))
         replaceToken(at: guardIndex, with: .keyword("if"))
         convertIfCaseToSwitch(at: guardIndex)
     }

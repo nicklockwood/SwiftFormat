@@ -396,6 +396,32 @@ final class EnumNamespacesTests: XCTestCase {
         testFormatting(for: input, output, rule: .enumNamespaces)
     }
 
+    func testEnumNamespacesNotAppliedToClassWithDeinit() {
+        let input = """
+        final class Token {
+            deinit {
+                print("released")
+            }
+        }
+        """
+        testFormatting(for: input, rule: .enumNamespaces)
+    }
+
+    func testEnumNamespacesNotAppliedToClassWithStaticMembersAndConditionalDeinit() {
+        let input = """
+        final class Token {
+            static let name = "token"
+
+            #if DEBUG
+                deinit {
+                    print("released")
+                }
+            #endif
+        }
+        """
+        testFormatting(for: input, rule: .enumNamespaces)
+    }
+
     func testEnumNamespacesNotAppliedToNonFinalClass() {
         let input = """
         class Foo {

@@ -357,11 +357,12 @@ final class OptionDescriptorTests: XCTestCase {
     }
 
     func testTypeOrder() {
-        let argument = "beforeMarks, nestedType, instanceProperty, instanceLifecycle, instanceMethod"
+        let argument = "beforeMarks, nestedType, propertyWrapper, instanceProperty, instanceLifecycle, instanceMethod"
 
         let descriptor = Descriptors.typeOrder
         var options = FormatOptions()
         XCTAssertNoThrow(try descriptor.toOptions(argument, &options))
+        XCTAssertEqual(options.typeOrder, ["beforeMarks", "nestedType", "propertyWrapper", "instanceProperty", "instanceLifecycle", "instanceMethod"])
     }
 
     func testExcludedDeclarationTypes() {

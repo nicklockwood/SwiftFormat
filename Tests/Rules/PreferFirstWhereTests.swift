@@ -216,4 +216,22 @@ final class PreferFirstWhereTests: XCTestCase {
         // property, so this must be left untouched.
         testFormatting(for: input, rule: .preferFirstWhere)
     }
+
+    func testPreservesFilterWithLabeledArgument() {
+        let input = """
+        let match = planets.filter(predicate: { $0.hasMoons }).first
+        """
+
+        testFormatting(for: input, rule: .preferFirstWhere)
+    }
+
+    func testPreservesFreeFunctionFilter() {
+        let input = """
+        let match = filter { $0.hasMoons }.first
+        let other = filter({ $0.hasMoons }).first
+        """
+
+        // Exclude `trailingClosures`, which would rewrite `filter({ ... })` to `filter { ... }`.
+        testFormatting(for: input, rule: .preferFirstWhere, exclude: [.trailingClosures])
+    }
 }

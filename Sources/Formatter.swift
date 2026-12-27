@@ -169,6 +169,23 @@ public final class Formatter: NSObject {
         return true
     }
 
+    /// Check a whole edit before applying it, without changing the current enumeration state.
+    func isEnabled(in tokenRange: ClosedRange<Int>) -> Bool {
+        guard !ruleDisabled, range?.contains(tokenRange.lowerBound) != false,
+              range?.contains(tokenRange.upperBound) != false else { return false }
+        guard !directives.isEmpty else { return true }
+
+        let state = (disabled, options, tempOptions)
+        defer { (disabled, options, tempOptions) = state }
+        for (index, token) in zip(tokenRange, tokens[tokenRange]) where index == tokenRange.lowerBound || token.isCommentOrLinebreak {
+            updateEnablement(at: index)
+            if disabled {
+                return false
+            }
+        }
+        return true
+    }
+
     private struct Directive {
         var type: DirectiveType
         var toggle: Bool

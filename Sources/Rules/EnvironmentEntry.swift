@@ -137,6 +137,11 @@ extension Formatter {
                     guard environmentPropertyHasStandardAccessors(inBodyRange: bodyRange, forKey: key)
                     else { return nil }
 
+                    // The key can only be removed if nothing else in the file uses it. The only
+                    // references should be its declaration, plus this property's getter and setter.
+                    guard tokens.filter({ $0 == .identifier(key) }).count == 3
+                    else { return nil }
+
                     return EnvironmentValueProperty(
                         key: key,
                         associatedEnvironmentKey: environmentKey,

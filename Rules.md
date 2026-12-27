@@ -150,6 +150,7 @@
 * [preferFinalClasses](#preferFinalClasses)
 * [preferFirstWhere](#preferFirstWhere)
 * [preferFlatMap](#preferFlatMap)
+* [preferIfElseExpressions](#preferIfElseExpressions)
 * [preferLazyMap](#preferLazyMap)
 * [preferMinOverSorted](#preferMinOverSorted)
 * [preferNonfailableStringConversions](#preferNonfailableStringConversions)
@@ -2481,6 +2482,19 @@ Default value for `--type-order` when using `--organization-mode type`:
 To allow SwiftFormat to reorganize your code effectively, you must explicitly declare an `init`.
 Without this declaration, only functions will be reordered, while properties will remain in their original order. 
 
+Add `propertyWrapper` to `--type-order` to group instance variables by their first eligible attribute,
+such as `@Fetch`, `@Shared`, or `@Presents`. Groups follow first appearance, match names case-sensitively,
+retain module qualification, and ignore attribute arguments. SwiftFormat identifies these attributes by
+syntax and skips common annotations such as `@available`, `@MainActor`, and `@objc`.
+
+In `type` mode, the position of `propertyWrapper` in `--type-order` places the wrapper groups relative to
+other declaration types. In `visibility` mode, `--type-order` places the groups within each access level.
+Add `propertyWrapper` to `--visibility-order` in `visibility` mode to group across access levels.
+
+`--group-blank-lines` controls spacing between wrapper groups. Wrapper grouping takes precedence over
+`--sort-swiftui-properties` for grouped properties. For structs without an explicit initializer, grouping
+is skipped if it would change the synthesized memberwise parameter order.
+
 `--organization-mode visibility` (default)
 
 ```diff
@@ -2740,6 +2754,31 @@ Option | Description
       .filter { $0.style == .fooBar }
       .map { $0.uppercased() }
       .forEach { print($0) }
+```
+
+</details>
+<br/>
+
+## preferIfElseExpressions
+
+Join consecutive value-returning `if` statements and their fallback into an `if` / `else if` / `else` chain.
+
+<details>
+<summary>Examples</summary>
+
+```diff
+  func title(_ value: String?, _ subtitle: String?) -> String {
+      if let value {
+          return value
+-     }
+-     if let subtitle {
++     } else if let subtitle {
+          return subtitle
++     } else {
++         return "Untitled"
+      }
+-     return "Untitled"
+  }
 ```
 
 </details>
@@ -4213,6 +4252,14 @@ Option | Description
 - let foo = 5; let bar = 6
 + let foo = 5
 + let bar = 6
+```
+
+```diff
+  if foo {
+-     bar(); baz()
++     bar()
++     baz()
+  }
 ```
 
 ```diff

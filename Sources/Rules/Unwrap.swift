@@ -13,7 +13,7 @@ public extension FormatRule {
         help: "Avoid wrapping simple expressions and declaration signatures that fit on a single line.",
         disabledByDefault: true,
         orderAfter: [.wrapArguments, .trailingCommas],
-        sharedOptions: ["max-width", "indent", "tab-width", "asset-literals", "type-delimiter", "allman"]
+        sharedOptions: ["max-width", "list-wrap-threshold", "indent", "tab-width", "asset-literals", "type-delimiter", "allman"]
     ) { formatter in
         var attributeEnd = -1
         var protectedSignatureRange: AutoUpdatingRange?
@@ -427,6 +427,11 @@ extension Formatter {
         }
 
         guard options.maxWidth == 0 || width <= options.maxWidth else { return false }
+        if let threshold = options.listWrapThreshold, width > threshold,
+           containsWrappableList(in: startOfLine(at: range.lowerBound) ..< endOfLine(at: range.upperBound))
+        {
+            return false
+        }
         for edit in edits.reversed() {
             if edit.space {
                 replaceTokens(in: edit.range, with: .space(" "))
@@ -435,6 +440,29 @@ extension Formatter {
             }
         }
         return true
+    }
+
+    /// Whether the resulting line contains a nonempty list that is subject to the list wrap threshold.
+    func containsWrappableList(in range: Range<Int>) -> Bool {
+        range.contains { index in
+            switch tokens[index] {
+            case .startOfScope("("), .startOfScope("["), .startOfScope("<"):
+                guard !isStartOfModifierArgument(at: index),
+                      let first = self.index(of: .nonSpaceOrCommentOrLinebreak, after: index),
+                      first < range.upperBound, !tokens[first].isEndOfScope
+                else { return false }
+
+                // An empty dictionary has a colon but no elements.
+                return tokens[index] != .startOfScope("[") || tokens[first] != .delimiter(":")
+                    || next(.nonSpaceOrCommentOrLinebreak, after: first) != .endOfScope("]")
+            case .keyword("where"):
+                guard let keyword = indexOfLastSignificantKeyword(at: index, excluding: ["where"]) else { return false }
+                let token = tokens[keyword]
+                return token.isFunctionDeclarationKeyword || Token.swiftTypeKeywords.contains(token.string) || token == .keyword("associatedtype")
+            default:
+                return false
+            }
+        }
     }
 
     func isInParenthesizedExpression(at index: Int, startingAt lowerBound: Int) -> Bool {

@@ -605,6 +605,56 @@ final class RedundantEquatableTests: XCTestCase {
         testFormatting(for: input, rule: .redundantEquatable)
     }
 
+    func testPreserveCustomEquatableImplementationComparingMetatype() {
+        // Metatypes like `Screen.Type` support `==` but are not Equatable.
+        let input = """
+        struct Route: Equatable {
+            let path: String
+            let screen: Screen.Type
+            let decoder: any Decodable.Type
+
+            static func == (lhs: Route, rhs: Route) -> Bool {
+                lhs.path == rhs.path
+                    && lhs.screen == rhs.screen
+                    && lhs.decoder == rhs.decoder
+            }
+        }
+        """
+
+        testFormatting(for: input, rule: .redundantEquatable)
+    }
+
+    func testPreserveCustomEquatableImplementationComparingOptionalMetatype() {
+        // Optional metatypes support `==` but are not Equatable.
+        let input = """
+        struct Screen: Equatable {
+            let cellClass: AnyClass?
+
+            static func == (lhs: Screen, rhs: Screen) -> Bool {
+                lhs.cellClass == rhs.cellClass
+            }
+        }
+
+        struct Route: Equatable {
+            let screen: Screen.Type?
+
+            static func == (lhs: Route, rhs: Route) -> Bool {
+                lhs.screen == rhs.screen
+            }
+        }
+
+        struct Response: Equatable {
+            let decoder: (any Decodable.Type)?
+
+            static func == (lhs: Response, rhs: Response) -> Bool {
+                lhs.decoder == rhs.decoder
+            }
+        }
+        """
+
+        testFormatting(for: input, rule: .redundantEquatable)
+    }
+
     func testPreserveCustomEquatableImplementationComparingTuple() {
         // Tuples define an `==` operator but are not Equatable.
         let input = """
@@ -834,5 +884,199 @@ final class RedundantEquatableTests: XCTestCase {
         """
 
         testFormatting(for: input, rule: .redundantEquatable)
+    }
+
+    func testPreserveEquatableImplementationWithPropertyWrapper() {
+        // Synthesized `Equatable` compares the backing storage `_value` rather than
+        // the wrapped value `value`, which may fail to compile or change semantics.
+        let input = """
+        struct Foo: Equatable {
+            @Wrapper var value: Int
+
+            static func == (lhs: Foo, rhs: Foo) -> Bool {
+                lhs.value == rhs.value
+            }
+        }
+        """
+
+        testFormatting(for: input, rule: .redundantEquatable)
+    }
+
+    func testPreserveEquatableImplementationWithQualifiedPropertyWrapper() {
+        let input = """
+        struct Foo: Equatable {
+            let id: Int
+            @Module.Wrapper(initialValue: 0) var count: Int
+
+            static func == (lhs: Foo, rhs: Foo) -> Bool {
+                lhs.id == rhs.id && lhs.count == rhs.count
+            }
+        }
+        """
+
+        testFormatting(for: input, rule: .redundantEquatable)
+    }
+
+    func testPreserveEquatableImplementationWithPropertyWrapperInExtension() {
+        let input = """
+        struct Foo {
+            @Wrapper var value: Int
+        }
+
+        extension Foo: Equatable {
+            static func == (lhs: Foo, rhs: Foo) -> Bool {
+                lhs.value == rhs.value
+            }
+        }
+        """
+
+        testFormatting(for: input, rule: .redundantEquatable)
+    }
+
+    func testPreserveEquatableImplementationWithPropertyWrapperAndAvailableAttribute() {
+        let input = """
+        struct Foo: Equatable {
+            @available(*, deprecated)
+            @Wrapper var value: Int
+
+            static func == (lhs: Foo, rhs: Foo) -> Bool {
+                lhs.value == rhs.value
+            }
+        }
+        """
+
+        testFormatting(for: input, rule: .redundantEquatable)
+    }
+
+    func testRemoveEquatableImplementationWithBuiltInStoredPropertyAttributes() {
+        let input = """
+        public struct Foo: Equatable {
+            @available(*, deprecated)
+            let bar: String
+            @usableFromInline
+            let baz: Int
+            @_spi(Private)
+            let qux: Bool
+            @objc
+            let obj: Int
+            @nonobjc
+            let nonObj: Int
+            @MainActor
+            let main: Int
+            @Swift.MainActor
+            let swiftMain: Int
+            @_Concurrency.MainActor
+            let concurrencyMain: Int
+
+            static func == (lhs: Foo, rhs: Foo) -> Bool {
+                lhs.bar == rhs.bar &&
+                    lhs.baz == rhs.baz &&
+                    lhs.qux == rhs.qux &&
+                    lhs.obj == rhs.obj &&
+                    lhs.nonObj == rhs.nonObj &&
+                    lhs.main == rhs.main &&
+                    lhs.swiftMain == rhs.swiftMain &&
+                    lhs.concurrencyMain == rhs.concurrencyMain
+            }
+        }
+        """
+
+        let output = """
+        public struct Foo: Equatable {
+            @available(*, deprecated)
+            let bar: String
+            @usableFromInline
+            let baz: Int
+            @_spi(Private)
+            let qux: Bool
+            @objc
+            let obj: Int
+            @nonobjc
+            let nonObj: Int
+            @MainActor
+            let main: Int
+            @Swift.MainActor
+            let swiftMain: Int
+            @_Concurrency.MainActor
+            let concurrencyMain: Int
+        }
+        """
+
+        testFormatting(for: input, [output], rules: [.redundantEquatable, .blankLinesAtEndOfScope])
+    }
+
+    func testPreserveEquatableImplementationWithCapitalizedMacroAttribute() {
+        let input = """
+        struct Foo: Equatable {
+            @CustomMacro var value: Int
+
+            static func == (lhs: Foo, rhs: Foo) -> Bool {
+                lhs.value == rhs.value
+            }
+        }
+        """
+
+        testFormatting(for: input, rule: .redundantEquatable)
+    }
+
+    func testPreserveEquatableImplementationWithQualifiedUnderscoreOrLowercaseModuleWrapper() {
+        let input = """
+        struct Foo: Equatable {
+            @_MyModule.Wrapper var first: Int
+            @myModule.Wrapper var second: Int
+
+            static func == (lhs: Foo, rhs: Foo) -> Bool {
+                lhs.first == rhs.first && lhs.second == rhs.second
+            }
+        }
+        """
+
+        testFormatting(for: input, rule: .redundantEquatable)
+    }
+
+    func testPreserveEquatableImplementationWithNamespaceQualifiedWrapper() {
+        let input = """
+        struct Foo: Equatable {
+            @_MyModule::Wrapper var value: Int
+
+            static func == (lhs: Foo, rhs: Foo) -> Bool {
+                lhs.value == rhs.value
+            }
+        }
+        """
+
+        testFormatting(for: input, rule: .redundantEquatable)
+    }
+
+    func testRemoveEquatableImplementationWithCapitalizedBuiltInPropertyAttributes() {
+        let input = """
+        struct Foo: Equatable {
+            @NSCopying var copied: String
+            @NSManaged var managed: Int
+            @IBOutlet var outlet: Int
+            @IBInspectable var inspectable: Bool
+            @GKInspectable var gkInspectable: Double
+
+            static func == (lhs: Foo, rhs: Foo) -> Bool {
+                lhs.copied == rhs.copied &&
+                    lhs.managed == rhs.managed &&
+                    lhs.outlet == rhs.outlet &&
+                    lhs.inspectable == rhs.inspectable &&
+                    lhs.gkInspectable == rhs.gkInspectable
+            }
+        }
+        """
+
+        let output = """
+        struct Foo: Equatable {
+            @NSCopying var copied: String
+            @NSManaged var managed: Int
+            @IBOutlet var outlet: Int
+            @IBInspectable var inspectable: Bool
+            @GKInspectable var gkInspectable: Double
+        }
+        """
+
+        testFormatting(for: input, [output], rules: [.redundantEquatable, .blankLinesAtEndOfScope])
     }
 }

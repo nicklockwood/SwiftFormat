@@ -1,6 +1,8 @@
 // Created by Cal Stephens on 9/25/24.
 // Copyright © 2024 Airbnb Inc. All rights reserved.
 
+import Foundation
+
 public extension FormatRule {
     static let redundantEquatable = FormatRule(
         help: "Omit a hand-written Equatable implementation when the compiler-synthesized conformance would be equivalent.",
@@ -65,7 +67,8 @@ public extension FormatRule {
             // as long as all of the properties are themselves Equatable. This is usually true
             //
             if equatableType.typeDeclaration.keyword == "struct",
-               !storedInstanceProperties.contains(where: { $0.parsePropertyDeclaration()?.type?.isKnownNonEquatableType == true })
+               !storedInstanceProperties.contains(where: { $0.parsePropertyDeclaration()?.type?.isKnownNonEquatableType == true }),
+               !storedInstanceProperties.contains(where: \.hasPossiblePropertyWrapper)
             {
                 equatableType.equatableFunction.remove()
             }
@@ -318,7 +321,44 @@ extension Formatter {
 extension TypeName {
     /// Whether or not this type name is known to be non-Equatable
     var isKnownNonEquatableType: Bool {
-        let knownNonEquatableTypes = ["AnyClass", "Any.Type"]
-        return knownNonEquatableTypes.contains(string) || isTuple
+        isMetatype || isTuple
+    }
+
+    /// Whether or not this type is a metatype like `Foo.Type` or `AnyClass`. The metatype could be optional.
+    var isMetatype: Bool {
+        let unwrappedType = string.trimmingCharacters(in: CharacterSet(charactersIn: "()?!"))
+        return unwrappedType == "AnyClass" || unwrappedType.hasSuffix(".Type")
+    }
+}
+
+extension Declaration {
+    /// Whether this property has an attribute that could be a property wrapper or macro
+    /// changing the backing storage type compared by synthesized `Equatable`.
+    var hasPossiblePropertyWrapper: Bool {
+        // Capitalized built-in attributes that don't change stored property backing storage
+        // or `Equatable` synthesis.
+        let builtInCapitalizedAttributes: Set = [
+            "@MainActor", "@Swift.MainActor", "@_Concurrency.MainActor",
+            "@Swift::MainActor", "@_Concurrency::MainActor",
+            "@NSCopying", "@NSManaged",
+            "@IBOutlet", "@IBInspectable", "@GKInspectable",
+        ]
+        return attributes.contains { attribute in
+            let name = attribute.prefix(while: { $0 != "(" && $0 != "<" })
+            if builtInCapitalizedAttributes.contains(String(name)) {
+                return false
+            }
+            // Match the heuristic in `TrailingCommas`: assume an unqualified attribute
+            // starting with a lowercase letter or leading underscore is a built-in attribute
+            // rather than a user-defined macro or property wrapper.
+            // Qualified attributes like `@_MyModule.Wrapper` are still treated conservatively.
+            if !name.contains("."), !name.contains("::"),
+               let firstCharacter = name.dropFirst().first,
+               firstCharacter.isLowercase || firstCharacter == "_"
+            {
+                return false
+            }
+            return true
+        }
     }
 }

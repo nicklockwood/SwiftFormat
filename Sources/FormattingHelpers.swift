@@ -3083,6 +3083,22 @@ extension Formatter {
         // Must be applied to the entire file to work reliably
         guard !options.fragment else { return }
 
+        // Removing `self` from calls to these functions would introduce a compiler warning
+        lazy var unqualifiedAccessWarningFunctions = projectIndexOrCurrentFile()
+            .unqualifiedAccessWarningFunctionNames(
+                visibleFrom: currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")
+            )
+
+        func isSelfRequired(at index: Int) -> Bool {
+            if let dotIndex = self.index(of: .nonSpaceOrLinebreak, after: index),
+               let name = next(.nonSpaceOrLinebreak, after: dotIndex)?.unescaped(),
+               unqualifiedAccessWarningFunctions.contains(name)
+            {
+                return true
+            }
+            return isAdditionalSelfRequired(index)
+        }
+
         func processBody(at index: inout Int,
                          localNames: Set<String>,
                          members: Set<String>,
@@ -3207,7 +3223,7 @@ extension Formatter {
                                                      onlyLocal: options.swiftVersion < "5",
                                                      scopeAllowsImplicitSelfRebinding: scopeAllowsImplicitSelfRebinding,
                                                      selfRequired: selfRequired,
-                                                     isAdditionalSelfRequired: isAdditionalSelfRequired)
+                                                     isAdditionalSelfRequired: isSelfRequired)
                         }
                     case .keyword("func"):
                         guard let nameToken = next(.nonSpaceOrCommentOrLinebreak, after: i) else {
@@ -3361,7 +3377,7 @@ extension Formatter {
                                 onlyLocal: false,
                                 scopeAllowsImplicitSelfRebinding: false,
                                 selfRequired: selfRequired,
-                                isAdditionalSelfRequired: isAdditionalSelfRequired
+                                isAdditionalSelfRequired: isSelfRequired
                             )
                         }
                         processDeclaredVariables(
@@ -3370,7 +3386,7 @@ extension Formatter {
                             onlyLocal: false,
                             scopeAllowsImplicitSelfRebinding: scopeAllowsImplicitSelfRebinding,
                             selfRequired: selfRequired,
-                            isAdditionalSelfRequired: isAdditionalSelfRequired
+                            isAdditionalSelfRequired: isSelfRequired
                         )
                         while let scope = currentScope(at: index) ?? self.token(at: index),
                               case let .startOfScope(name) = scope,
@@ -3725,7 +3741,7 @@ extension Formatter {
                         at: index,
                         exclude: localNames,
                         selfRequired: selfRequired,
-                        isAdditionalSelfRequired: isAdditionalSelfRequired
+                        isAdditionalSelfRequired: isSelfRequired
                     )
                 case .identifier("type"): // Special case for type(of:)
                     guard let parenIndex = self.index(of: .nonSpaceOrCommentOrLinebreak, after: index, if: {
@@ -4675,7 +4691,7 @@ extension Formatter {
 
             // Keep comments in headers and between branches in their original positions.
             guard !tokens[keywordIndex ..< body.startOfBranch].contains(where: \.isComment),
-                  !ifCaseBodyContainsOuterBreak(at: body.startOfBranch)
+                  !ifCaseBodyContainsOuterBreakOrFallthrough(at: body.startOfBranch)
             else { return nil }
             branches.append(branch)
 
@@ -4755,7 +4771,7 @@ extension Formatter {
             }
 
             if options.indentCase, let firstContent, let lastContent {
-                indentIfCaseBody(in: firstContent ... lastContent)
+                indentBranchBody(in: firstContent ... lastContent)
             }
 
             replaceTokens(in: body.startOfBranch ..< (firstContent ?? body.endOfBranch), with:
@@ -4796,7 +4812,7 @@ extension Formatter {
 
         let body = ifStatementBranches(at: ifIndex).last!
         let bodyRange = (body.startOfBranch ... body.endOfBranch).autoUpdating(in: self)
-        indentIfCaseBody(in: body.startOfBranch ... returnEnd.index)
+        indentBranchBody(in: body.startOfBranch ... returnEnd.index)
         return IfCaseBranch(keywordIndex: lastBranch.body.endOfBranch + 2,
                             body: (bodyRange.lowerBound, bodyRange.upperBound))
     }
@@ -4814,7 +4830,8 @@ extension Formatter {
         return nextIndex == scopeEnd
     }
 
-    func indentIfCaseBody(in range: ClosedRange<Int>) {
+    /// Indent each subsequent line of a branch moved into a new scope.
+    func indentBranchBody(in range: ClosedRange<Int>) {
         var endIndex = range.upperBound
         while let linebreakIndex = tokens[range.lowerBound ..< endIndex].lastIndex(where: \.isLinebreak) {
             if let token = token(at: linebreakIndex + 1), !token.isLinebreak {
@@ -4824,22 +4841,25 @@ extension Formatter {
         }
     }
 
-    func ifCaseBodyContainsOuterBreak(at bodyStart: Int) -> Bool {
+    func ifCaseBodyContainsOuterBreakOrFallthrough(at bodyStart: Int) -> Bool {
         var index = bodyStart
         while let nextIndex = self.index(after: index, where: {
-            $0 == .keyword("break") || $0 == .startOfScope("{") || $0 == .startOfScope("#if")
+            $0 == .keyword("break") || $0 == .keyword("fallthrough") ||
+                $0 == .startOfScope("{") || $0 == .startOfScope("#if")
         }) {
-            if tokens[nextIndex] == .keyword("break") {
+            if tokens[nextIndex] == .keyword("fallthrough") {
+                return true
+            } else if tokens[nextIndex] == .keyword("break") {
                 if next(.nonSpaceOrComment, after: nextIndex)?.isIdentifier != true {
                     return true
                 }
             } else if tokens[nextIndex] == .startOfScope("#if") {
-                if ifCaseBodyContainsOuterBreak(at: nextIndex) {
+                if ifCaseBodyContainsOuterBreakOrFallthrough(at: nextIndex) {
                     return true
                 }
             } else if !isStartOfClosure(at: nextIndex),
                       !["for", "while", "repeat", "switch", "func"].contains(lastSignificantKeyword(at: nextIndex, excluding: ["where"]) ?? ""),
-                      ifCaseBodyContainsOuterBreak(at: nextIndex)
+                      ifCaseBodyContainsOuterBreakOrFallthrough(at: nextIndex)
             {
                 return true
             }

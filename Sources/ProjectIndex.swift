@@ -273,7 +273,14 @@ struct SourceFileIndex: Codable, Equatable {
         var isStatic: Bool = false
     }
 
-    static let cacheVersion = 14
+    /// A function declared with `@warn_unqualified_access`.
+    /// Unlike `functionDeclarations`, these include private functions.
+    struct UnqualifiedAccessWarning: Codable, Equatable {
+        var functionName: String
+        var isPrivate: Bool
+    }
+
+    static let cacheVersion = 15
 
     var contentHash: String
     var moduleIdentifiers: [String]
@@ -282,6 +289,7 @@ struct SourceFileIndex: Codable, Equatable {
     var typeConformances: [TypeConformance]
     var protocolDeclarations: [ProtocolDeclaration]
     var functionDeclarations: [FunctionDeclaration]
+    var unqualifiedAccessWarnings: [UnqualifiedAccessWarning]
     var propertyDeclarations: [PropertyDeclaration]
     var typeMembers: [TypeMembers]
     var symbolDeclarations: [SymbolDeclaration]
@@ -300,6 +308,7 @@ struct SourceFileIndex: Codable, Equatable {
         typeConformances: [TypeConformance] = [],
         protocolDeclarations: [ProtocolDeclaration] = [],
         functionDeclarations: [FunctionDeclaration],
+        unqualifiedAccessWarnings: [UnqualifiedAccessWarning] = [],
         propertyDeclarations: [PropertyDeclaration] = [],
         typeMembers: [TypeMembers],
         symbolDeclarations: [SymbolDeclaration],
@@ -316,6 +325,7 @@ struct SourceFileIndex: Codable, Equatable {
         self.typeConformances = typeConformances
         self.protocolDeclarations = protocolDeclarations
         self.functionDeclarations = functionDeclarations
+        self.unqualifiedAccessWarnings = unqualifiedAccessWarnings
         self.propertyDeclarations = propertyDeclarations
         self.typeMembers = typeMembers
         self.symbolDeclarations = symbolDeclarations
@@ -465,6 +475,7 @@ struct ProjectIndex {
         var functionDeclarationsByModule: [String: [String: [SourceFileIndex.FunctionDeclaration]]]
         var staticPropertiesByModule: [TypeKey: [SourceFileIndex.PropertyDeclaration]]
         var propertiesByFile: [String: [SourceFileIndex.PropertyDeclaration]]
+        var unqualifiedAccessWarningsByFile: [String: [SourceFileIndex.UnqualifiedAccessWarning]]
     }
 
     private let functions: ProjectIndexTable<FunctionsTable>
@@ -686,7 +697,8 @@ struct ProjectIndex {
         functions = ProjectIndexTable(value: .init(
             functionDeclarationsByModule: functionDeclarationsByModule,
             staticPropertiesByModule: staticPropertiesByModule,
-            propertiesByFile: files.mapValues(\.propertyDeclarations)
+            propertiesByFile: files.mapValues(\.propertyDeclarations),
+            unqualifiedAccessWarningsByFile: files.mapValues(\.unqualifiedAccessWarnings).filter { !$0.value.isEmpty }
         ))
         members = ProjectIndexTable(value: .init(
             memberNamesByModule: memberNamesByModule
@@ -745,6 +757,10 @@ struct ProjectIndex {
                 }
                 .sorted()
                 .joined(separator: ",")
+            let unqualifiedAccessWarnings = file.unqualifiedAccessWarnings
+                .map { "\($0.functionName):\($0.isPrivate)" }
+                .sorted()
+                .joined(separator: ",")
             let properties = file.propertyDeclarations
                 .map { "\($0.declaringType).\($0.name):\($0.isStatic):\($0.type ?? "")" }
                 .sorted().joined(separator: ",")
@@ -770,7 +786,8 @@ struct ProjectIndex {
                 .sorted()
                 .joined(separator: ",")
             let declarations = "\(file.moduleIdentifiers.joined(separator: ",")):\(types):\(classInheritances):" +
-                "\(typeConformances):\(protocolDeclarations):\(functions):\(members):\(properties):\(symbolDeclarations):\(localNames)"
+                "\(typeConformances):\(protocolDeclarations):\(functions):\(unqualifiedAccessWarnings):" +
+                "\(members):\(properties):\(symbolDeclarations):\(localNames)"
             let symbolReferences = file.symbolReferences.sorted().joined(separator: ",")
             return (declarations, functionReferences, symbolReferences)
         }
@@ -835,6 +852,7 @@ struct ProjectIndex {
                 result.functionDeclarationsByModule.merge(table.functionDeclarationsByModule) { $0.merging($1, uniquingKeysWith: +) }
                 result.staticPropertiesByModule.merge(table.staticPropertiesByModule, uniquingKeysWith: +)
                 result.propertiesByFile.merge(table.propertiesByFile, uniquingKeysWith: +)
+                result.unqualifiedAccessWarningsByFile.merge(table.unqualifiedAccessWarningsByFile, uniquingKeysWith: +)
             }
             return result
         })
@@ -1164,6 +1182,24 @@ struct ProjectIndex {
         }
     }
 
+    /// Explicit returns suppress both declared and inherited result builders.
+    func hasResultBuilder(for function: Formatter.FunctionDeclaration, in formatter: Formatter, visibleFrom fileURL: URL) -> Bool {
+        let start = formatter.startOfModifiers(at: function.keywordIndex, includingAttributes: true)
+        let attributes = formatter.startOfConditionalAttributeBlocks(before: start) ..< function.keywordIndex
+        for token in formatter.tokens[attributes] {
+            if token.string.hasSuffix("Builder") {
+                return true
+            }
+            if token.isAttribute, let modules = files[fileURL.standardizedFileURL.path]?.moduleIdentifiers,
+               modules.contains(where: { isResultBuilderAttribute(token.string, relativeTo: "", in: $0) })
+            {
+                return true
+            }
+        }
+        guard let body = function.bodyRange?.lowerBound else { return false }
+        return hasInheritedResultBuilder(at: body, in: formatter, visibleFrom: fileURL)
+    }
+
     /// Whether a matching protocol requirement can supply a result builder to this body.
     /// Parameter types aren't used to disambiguate overloads: preserving a possible builder is safer.
     func hasInheritedResultBuilder(at scope: Int, in formatter: Formatter, visibleFrom fileURL: URL) -> Bool {
@@ -1200,13 +1236,7 @@ struct ProjectIndex {
                    proto.attributedRequirements.contains(where: { requirement in
                        requirement.kind == declaration.keyword && requirement.name == memberName &&
                            requirement.isStatic == isStatic && requirement.argumentLabels == labels &&
-                           requirement.attributes.contains(where: { attribute in
-                               let builderName = String(attribute.dropFirst())
-                               let builderKey = declarationTypeKey(named: builderName, relativeTo: name, in: module)
-                               return builderName.hasSuffix("Builder") ||
-                                   typesByModule[builderKey]?
-                                   .contains(where: \.isResultBuilder) == true
-                           })
+                           requirement.attributes.contains { isResultBuilderAttribute($0, relativeTo: name, in: module) }
                    })
                 {
                     return true
@@ -1217,6 +1247,12 @@ struct ProjectIndex {
             }
             return false
         }
+    }
+
+    private func isResultBuilderAttribute(_ attribute: String, relativeTo owner: String, in module: String) -> Bool {
+        let name = String(attribute.dropFirst())
+        let key = declarationTypeKey(named: name, relativeTo: owner, in: module)
+        return name.hasSuffix("Builder") || typesByModule[key]?.contains(where: \.isResultBuilder) == true
     }
 
     /// Resolve a name in its enclosing namespace before considering a top-level declaration.
@@ -1533,6 +1569,20 @@ struct ProjectIndex {
         })
     }
 
+    /// Names of functions declared with `@warn_unqualified_access` in the current file,
+    /// or visible from it in any module containing the current file.
+    func unqualifiedAccessWarningFunctionNames(visibleFrom fileURL: URL) -> Set<String> {
+        let currentPath = fileURL.standardizedFileURL.path
+        let moduleIdentifiers = Set(files[currentPath]?.moduleIdentifiers ?? [])
+        return Set(functions.value.unqualifiedAccessWarningsByFile.flatMap { path, warnings -> [String] in
+            if path == currentPath {
+                return warnings.map(\.functionName)
+            }
+            guard !moduleIdentifiers.isDisjoint(with: files[path]?.moduleIdentifiers ?? []) else { return [] }
+            return warnings.filter { !$0.isPrivate }.map(\.functionName)
+        })
+    }
+
     /// Project-defined members available in every module containing the current file, grouped by type.
     func memberNamesByType(visibleFrom fileURL: URL) -> MemberNamesByType {
         let path = fileURL.standardizedFileURL.path
@@ -1665,8 +1715,15 @@ private extension SourceFileIndex.FunctionDeclaration {
 }
 
 extension Formatter {
-    /// Cached because `propertyTypes` and `implicitMemberExpressions` both need it,
-    /// and building it re-tokenizes the whole file.
+    /// The project index, or an index of the current file if there is none.
+    func projectIndexOrCurrentFile() -> ProjectIndex {
+        let path = (currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")).standardizedFileURL.path
+        return projectIndex(requiring: [.declarations]).flatMap {
+            $0.files[path]?.moduleIdentifiers.isEmpty == false ? $0 : nil
+        } ?? currentFileProjectIndex(path: path)
+    }
+
+    /// Cached because building it re-tokenizes the whole file.
     func currentFileProjectIndex(path: String) -> ProjectIndex {
         if let cached = derivedCaches.currentFileProjectIndex,
            cached.mutationCount == mutationCount, cached.path == path
@@ -1727,6 +1784,7 @@ func makeSourceFileIndex(
     var typeConformances = [SourceFileIndex.TypeConformance]()
     var protocolDeclarations = [SourceFileIndex.ProtocolDeclaration]()
     var functionDeclarations = [SourceFileIndex.FunctionDeclaration]()
+    var unqualifiedAccessWarnings = [SourceFileIndex.UnqualifiedAccessWarning]()
     var propertyDeclarations = [SourceFileIndex.PropertyDeclaration]()
     var typeMembers = [SourceFileIndex.TypeMembers]()
     var symbolDeclarations = [SourceFileIndex.SymbolDeclaration]()
@@ -1858,6 +1916,16 @@ func makeSourceFileIndex(
             ))
         }
 
+        if declaration.keyword == "func",
+           declaration.attributes.contains("@warn_unqualified_access"),
+           let name = formatter.next(.nonSpaceOrCommentOrLinebreak, after: declaration.keywordIndex)?.unescaped()
+        {
+            unqualifiedAccessWarnings.append(.init(
+                functionName: name,
+                isPrivate: declarationVisibilities.contains { $0 == .private || $0 == .fileprivate }
+            ))
+        }
+
         guard ["func", "init", "subscript"].contains(declaration.keyword),
               !declaration.parentDeclarations.contains(where: {
                   ["func", "init", "subscript"].contains($0.keyword)
@@ -1935,6 +2003,7 @@ func makeSourceFileIndex(
         typeConformances: typeConformances,
         protocolDeclarations: protocolDeclarations,
         functionDeclarations: functionDeclarations,
+        unqualifiedAccessWarnings: unqualifiedAccessWarnings,
         propertyDeclarations: propertyDeclarations,
         typeMembers: typeMembers,
         symbolDeclarations: symbolDeclarations,

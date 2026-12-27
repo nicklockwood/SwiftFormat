@@ -19,6 +19,7 @@ enum DeclarationType: String, CaseIterable {
     case classPropertyWithBody
     case overriddenProperty
     case swiftUIPropertyWrapper
+    case propertyWrapper
     case instanceProperty
     case instancePropertyWithBody
     case computedProperty
@@ -30,7 +31,7 @@ enum DeclarationType: String, CaseIterable {
     case classMethod
     case instanceMethod
 
-    var markComment: String {
+    var markComment: String? {
         switch self {
         case .beforeMarks:
             return "Before Marks"
@@ -54,6 +55,8 @@ enum DeclarationType: String, CaseIterable {
             return "Content Methods"
         case .swiftUIPropertyWrapper:
             return "SwiftUI Properties"
+        case .propertyWrapper:
+            return nil
         case .instanceProperty:
             return "Properties"
         case .instancePropertyWithBody:

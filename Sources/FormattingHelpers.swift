@@ -363,6 +363,7 @@ extension Formatter {
                                   removeSelfKeyword: String?, onlyLocal: Bool,
                                   scopeAllowsImplicitSelfRebinding: Bool,
                                   selfRequired: Set<String>,
+                                  onUnconditionalBinding: (String) -> Void = { _ in },
                                   isAdditionalSelfRequired: (Int) -> Bool = { _ in false })
     {
         let isConditional = isConditionalStatement(at: index)
@@ -424,6 +425,9 @@ extension Formatter {
                         names.remove("self")
                     } else {
                         locals.insert(name)
+                        if !isConditional, !names.contains(name) {
+                            onUnconditionalBinding(name)
+                        }
                     }
                 }
                 inner: while let nextIndex = self.index(of: .nonSpace, after: index) {
@@ -3127,7 +3131,9 @@ extension Formatter {
             let type = (isTypeRoot && typeStack.count == 1) ? typeStack.first : nil
             var members = (type?.name).flatMap { membersByType[$0] } ?? members
             var classMembers = (type?.name).flatMap { classMembersByType[$0] } ?? Set<String>()
-            let inputLocalNames = localNames
+            // Collect names first introduced outside conditions. Add guard bindings
+            // in source order on the second pass, after computing their else scope.
+            var namesBeforeGuard = localNames
             var localNames = localNames
             if !isTypeRoot || explicitSelf != .remove {
                 var i = index
@@ -3195,6 +3201,7 @@ extension Formatter {
                                                      onlyLocal: options.swiftVersion < "5",
                                                      scopeAllowsImplicitSelfRebinding: scopeAllowsImplicitSelfRebinding,
                                                      selfRequired: selfRequired,
+                                                     onUnconditionalBinding: { namesBeforeGuard.insert($0) },
                                                      isAdditionalSelfRequired: isSelfRequired)
                         }
                     case .keyword("func"):
@@ -3338,19 +3345,11 @@ extension Formatter {
                         let removeSelf = explicitSelf != .insert && !typeBodyRequiresExplicitSelf && (
                             (staticSelf && classOrStatic) || (!staticSelf && !inClosureDisallowingImplicitSelf)
                         )
-                        // For guard, collect declared variable names separately
-                        // so we can exclude them from the else body's scope
-                        var guardDeclaredNames = Set<String>()
-                        if lastKeyword == "guard" {
-                            var tempIndex = index
-                            processDeclaredVariables(
-                                at: &tempIndex, names: &guardDeclaredNames,
-                                removeSelfKeyword: nil,
-                                onlyLocal: false,
-                                scopeAllowsImplicitSelfRebinding: false,
-                                selfRequired: selfRequired,
-                                isAdditionalSelfRequired: isSelfRequired
-                            )
+                        // A guard's else block can still see locals shadowed by the binding.
+                        var newGuardNames = Set<String>()
+                        if lastKeyword == "guard", let names = namesInDeclaration(at: lastKeywordIndex) {
+                            newGuardNames = names.subtracting(namesBeforeGuard)
+                            namesBeforeGuard.formUnion(names)
                         }
                         processDeclaredVariables(
                             at: &index, names: &scopedNames,
@@ -3386,9 +3385,7 @@ extension Formatter {
                             startIndex = j
                         }
                         index = startIndex + 1
-                        // For guard, the body is the else block where guard vars are not in scope
-                        // (but pre-existing locals like function params remain in scope)
-                        let bodyLocalNames = (lastKeyword == "guard") ? localNames.subtracting(guardDeclaredNames.subtracting(inputLocalNames)) : scopedNames
+                        let bodyLocalNames = lastKeyword == "guard" ? localNames.subtracting(newGuardNames) : scopedNames
                         processBody(at: &index, localNames: bodyLocalNames, members: members,
                                     typeStack: &typeStack, closureStack: &closureStack,
                                     membersByType: &membersByType, classMembersByType: &classMembersByType,

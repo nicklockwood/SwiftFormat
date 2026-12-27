@@ -84,7 +84,7 @@ public extension FormatRule {
                 else { return }
             }
 
-            guard !formatter.closureCapturesReduceIntoAccumulator(at: openBraceIndex, endingAt: closeBraceIndex)
+            guard !formatter.closureCapturesInoutClosureParameter(at: openBraceIndex, endingAt: closeBraceIndex)
             else { return }
 
             // A lazy `map` runs its closure in between the consumer's steps rather than all up front.
@@ -161,11 +161,12 @@ extension Formatter {
         return !closureNames.isDisjoint(with: bareNames(in: callIndex + 1 ..< callEnd))
     }
 
-    /// The first parameter of the standard `reduce(into:_:)` closure is `inout`.
-    func closureCapturesReduceIntoAccumulator(at start: Int, endingAt end: Int) -> Bool {
+    /// Whether the closure at `start` captures an `inout` parameter of an enclosing closure: one with an
+    /// explicit `inout` type, or the first parameter of the standard `reduce(into:_:)` closure.
+    func closureCapturesInoutClosureParameter(at start: Int, endingAt end: Int) -> Bool {
         let arguments = parseClosureArguments(at: start)
         var shadowedNames = closureLocalNames(arguments)
-        var accumulators = Set<String>()
+        var inoutNames = Set<String>()
         var scope = start
         while let enclosingScope = startOfScope(at: scope) {
             scope = enclosingScope
@@ -174,26 +175,28 @@ extension Formatter {
                   enclosingArguments.inKeywordIndex < start
             else { continue }
 
-            // An implicit `$0` in the map body belongs to the map, and an accumulator copied in
+            // An implicit `$0` in the map body belongs to the map, and a parameter copied in
             // the map's capture list is evaluated before entering the escaping closure.
-            if let argument = enclosingArguments.argumentIndices.first,
-               tokens[argument].string != "_",
-               !shadowedNames.contains(tokens[argument].unescaped()),
-               isReduceIntoClosure(at: scope),
-               closureParameterCanBeInout(at: argument)
-            {
-                accumulators.insert(tokens[argument].unescaped())
+            for argument in enclosingArguments.argumentIndices {
+                guard tokens[argument].string != "_",
+                      !shadowedNames.contains(tokens[argument].unescaped())
+                else { continue }
+                let isInout = closureParameterType(at: argument)?.tokens.contains(.keyword("inout"))
+                    ?? (argument == enclosingArguments.argumentIndices.first && isReduceIntoClosure(at: scope))
+                if isInout {
+                    inoutNames.insert(tokens[argument].unescaped())
+                }
             }
             shadowedNames.formUnion(closureLocalNames(enclosingArguments))
         }
 
-        guard !accumulators.isEmpty else { return false }
-        var unusedNames = Array(accumulators)
+        guard !inoutNames.isEmpty else { return false }
+        var unusedNames = Array(inoutNames)
         var associatedData = unusedNames
         let bodyStart = (arguments?.inKeywordIndex ?? start) + 1
         removeUsed(from: &unusedNames, with: &associatedData,
                    respectingClosureParameterShadowing: true, in: bodyStart ..< end)
-        return unusedNames.count < accumulators.count
+        return unusedNames.count < inoutNames.count
     }
 
     func closureLocalNames(_ arguments: ClosureArguments?) -> Set<String> {
@@ -204,13 +207,13 @@ extension Formatter {
         return names
     }
 
-    func closureParameterCanBeInout(at argument: Int) -> Bool {
+    /// The explicit type of the closure parameter at the given index, if it has one.
+    func closureParameterType(at argument: Int) -> TypeName? {
         guard let colon = index(of: .nonSpaceOrCommentOrLinebreak, after: argument),
               tokens[colon] == .delimiter(":"),
-              let typeStart = index(of: .nonSpaceOrCommentOrLinebreak, after: colon),
-              let type = parseType(at: typeStart)
-        else { return true }
-        return type.tokens.contains(.keyword("inout"))
+              let typeStart = index(of: .nonSpaceOrCommentOrLinebreak, after: colon)
+        else { return nil }
+        return parseType(at: typeStart)
     }
 
     func isReduceIntoClosure(at start: Int) -> Bool {

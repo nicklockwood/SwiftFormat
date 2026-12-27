@@ -549,6 +549,54 @@ final class PreferLazyMapTests: XCTestCase {
         testFormatting(for: input, rule: .preferLazyMap)
     }
 
+    func testNoLazyWhenClosureReadsInoutParameterOfEnclosingClosure() {
+        let input = """
+        let addSum = { (total: inout Int, row: [Int]) in
+            let subtotal = row.map { $0 + total }.reduce(0, +)
+            total += subtotal
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenClosureReadsLaterInoutParameterOfEnclosingClosure() {
+        let input = """
+        update { (row: [Int], total: inout Int) in
+            let subtotal = row.map { $0 + total }.reduce(0, +)
+            total += subtotal
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testInsertsLazyWhenClosureReadsByValueParameterOfEnclosingClosure() {
+        let input = """
+        let addSum = { (total: inout Int, offset: Int, row: [Int]) in
+            total += row.map { $0 + offset }.reduce(0, +)
+        }
+        """
+        let output = """
+        let addSum = { (total: inout Int, offset: Int, row: [Int]) in
+            total += row.lazy.map { $0 + offset }.reduce(0, +)
+        }
+        """
+        testFormatting(for: input, output, rule: .preferLazyMap)
+    }
+
+    func testInsertsLazyWhenMapCapturesCopyOfInoutParameterOfEnclosingClosure() {
+        let input = """
+        let addSum = { (total: inout Int, row: [Int]) in
+            total += row.map { [total] in $0 + total }.reduce(0, +)
+        }
+        """
+        let output = """
+        let addSum = { (total: inout Int, row: [Int]) in
+            total += row.lazy.map { [total] in $0 + total }.reduce(0, +)
+        }
+        """
+        testFormatting(for: input, output, rule: .preferLazyMap)
+    }
+
     func testNoLazyWhenClosureReadsReduceIntoAccumulator() {
         let input = """
         [[1, 2]].reduce(into: 0) { total, row in

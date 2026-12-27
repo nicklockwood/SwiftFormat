@@ -207,6 +207,33 @@ final class AlignAssignmentsTests: XCTestCase {
         testFormatting(for: input, output, rule: .alignAssignments)
     }
 
+    func testAddsSpaceAfterUnspacedEqualsOperator() {
+        let input = """
+        let foo=1
+        let foobar = 2
+        baz=foo
+        """
+        let output = """
+        let foo    = 1
+        let foobar = 2
+        baz        = foo
+        """
+        testFormatting(for: input, output, rule: .alignAssignments)
+    }
+
+    func testDoesNotAlignUnspacedEqualsOperatorPastMaxWidth() {
+        let input = """
+        foobar = 2
+        foo=barbaz
+        """
+        let output = """
+        foobar = 2
+        foo = barbaz
+        """
+        let options = FormatOptions(maxWidth: 14)
+        testFormatting(for: input, output, rule: .alignAssignments, options: options)
+    }
+
     func testAlignsAcrossMultilineValue() {
         let input = """
         let a = 1

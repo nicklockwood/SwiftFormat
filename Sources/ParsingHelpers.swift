@@ -5744,6 +5744,15 @@ extension Formatter {
             }
         }
     }
+
+    /// The type name without ownership modifiers, generic arguments and optionality,
+    /// like `Pool` for `inout Pool<Int>?`
+    func baseTypeName(of type: String) -> String {
+        tokenize(type)
+            .drop(while: { $0.isSpace || ["inout", "borrowing", "consuming", "sending", "any", "some"].contains($0.string) })
+            .prefix(while: { $0.isIdentifier || $0.isOperator(".") })
+            .string
+    }
 }
 
 extension Formatter {

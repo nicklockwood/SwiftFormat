@@ -1064,7 +1064,6 @@ public struct FormatOptions: CustomStringConvertible {
     public var customVisibilityMarks: Set<String>
     public var customTypeMarks: Set<String>
     public var blankLineAfterSubgroups: Bool
-    public var groupPropertyWrappers: Bool
     public var alphabeticallySortedDeclarationPatterns: Set<String>
     public var locale: FormatLocale
     public var swiftUIPropertiesSortMode: SwiftUIPropertiesSortMode
@@ -1262,7 +1261,6 @@ public struct FormatOptions: CustomStringConvertible {
                 customVisibilityMarks: Set<String> = [],
                 customTypeMarks: Set<String> = [],
                 blankLineAfterSubgroups: Bool = true,
-                groupPropertyWrappers: Bool = false,
                 alphabeticallySortedDeclarationPatterns: Set<String> = [],
                 locale: FormatLocale = .identifier("en_US"),
                 swiftUIPropertiesSortMode: SwiftUIPropertiesSortMode = .none,
@@ -1442,7 +1440,6 @@ public struct FormatOptions: CustomStringConvertible {
         self.customVisibilityMarks = customVisibilityMarks
         self.customTypeMarks = customTypeMarks
         self.blankLineAfterSubgroups = blankLineAfterSubgroups
-        self.groupPropertyWrappers = groupPropertyWrappers
         self.alphabeticallySortedDeclarationPatterns = alphabeticallySortedDeclarationPatterns
         self.locale = locale
         self.swiftUIPropertiesSortMode = swiftUIPropertiesSortMode

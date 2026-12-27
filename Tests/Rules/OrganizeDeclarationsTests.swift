@@ -5078,6 +5078,85 @@ final class OrganizeDeclarationsTests: XCTestCase {
         )
     }
 
+    private var propertyWrapperTypeOrder: [String] {
+        var order = DeclarationType.defaultOrdering(for: .type)
+        order.insert(.propertyWrapper, at: order.firstIndex(of: .instanceProperty)!)
+        return order.map(\.rawValue)
+    }
+
+    private var propertyWrapperVisibilityOrder: [String] {
+        [DeclarationType.beforeMarks, .instanceLifecycle, .propertyWrapper].map(\.rawValue)
+            + Visibility.allCases.map(\.rawValue)
+    }
+
+    func testTypeOrderPlacesPropertyWrappersAfterMethods() {
+        let input = """
+        class Model {
+            @Fetch var first: Int
+            @Other var other: Int
+            @Fetch var second: Int
+            func update() {}
+            var count = 1
+        }
+        """
+        let output = """
+        class Model {
+            var count = 1
+            func update() {}
+            @Fetch var first: Int
+            @Fetch var second: Int
+            @Other var other: Int
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(
+                markCategories: false, organizationMode: .type,
+                typeOrder: ["beforeMarks", "nestedType", "instanceLifecycle", "instanceProperty", "instanceMethod", "propertyWrapper"],
+                blankLineAfterSubgroups: false
+            )
+        )
+    }
+
+    func testTypeOrderGroupsPropertyWrappersWithinVisibilitySections() {
+        let input = """
+        class Model {
+            @Fetch var first: Int
+            @Fetch private var hidden: Int
+            @Other var other: Int
+            @Fetch var second: Int
+            var count = 1
+            private var limit = 2
+        }
+        """
+        let output = """
+        class Model {
+
+            // MARK: Internal
+
+            var count = 1
+
+            @Fetch var first: Int
+            @Fetch var second: Int
+
+            @Other var other: Int
+
+            // MARK: Private
+
+            private var limit = 2
+
+            @Fetch private var hidden: Int
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(typeOrder: DeclarationType.defaultOrdering(for: .visibility).map(\.rawValue) + ["propertyWrapper"]),
+            exclude: [.blankLinesAtStartOfScope]
+        )
+    }
+
     func testGroupPropertyWrapperAndMacroNamesAcrossVisibilitySections() {
         let input = """
         public class Model {
@@ -5138,7 +5217,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, output, rule: .organizeDeclarations,
-            options: FormatOptions(groupPropertyWrappers: true), exclude: [.blankLinesAtStartOfScope]
+            options: FormatOptions(visibilityOrder: propertyWrapperVisibilityOrder), exclude: [.blankLinesAtStartOfScope]
         )
     }
 
@@ -5168,8 +5247,8 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, output, rule: .organizeDeclarations,
-            options: FormatOptions(markCategories: false, organizationMode: .type, blankLineAfterSubgroups: false,
-                                   groupPropertyWrappers: true, swiftUIPropertiesSortMode: .alphabetize)
+            options: FormatOptions(markCategories: false, organizationMode: .type, typeOrder: propertyWrapperTypeOrder,
+                                   blankLineAfterSubgroups: false, swiftUIPropertiesSortMode: .alphabetize)
         )
     }
 
@@ -5203,7 +5282,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, output, rule: .organizeDeclarations,
-            options: FormatOptions(markCategories: false, blankLineAfterSubgroups: false, groupPropertyWrappers: true),
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder, blankLineAfterSubgroups: false),
             exclude: [.wrapPropertyBodies]
         )
     }
@@ -5240,7 +5319,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, output, rule: .organizeDeclarations,
-            options: FormatOptions(markCategories: false, blankLineAfterSubgroups: false, groupPropertyWrappers: true)
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder, blankLineAfterSubgroups: false)
         )
     }
 
@@ -5258,7 +5337,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, rule: .organizeDeclarations,
-            options: FormatOptions(markCategories: false, groupPropertyWrappers: true),
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder),
             exclude: [.singlePropertyPerLine]
         )
     }
@@ -5280,7 +5359,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, rule: .organizeDeclarations,
-            options: FormatOptions(markCategories: false, groupPropertyWrappers: true)
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
         )
     }
 
@@ -5299,7 +5378,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, rule: .organizeDeclarations,
-            options: FormatOptions(markCategories: false, groupPropertyWrappers: true)
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
         )
     }
 
@@ -5318,7 +5397,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, rule: .organizeDeclarations,
-            options: FormatOptions(markCategories: false, groupPropertyWrappers: true)
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
         )
     }
 
@@ -5342,7 +5421,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, rule: .organizeDeclarations,
-            options: FormatOptions(markCategories: false, groupPropertyWrappers: true)
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
         )
     }
 
@@ -5370,7 +5449,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, output, rule: .organizeDeclarations,
-            options: FormatOptions(groupPropertyWrappers: true), exclude: [.blankLinesAtStartOfScope]
+            options: FormatOptions(visibilityOrder: propertyWrapperVisibilityOrder), exclude: [.blankLinesAtStartOfScope]
         )
     }
 
@@ -5386,7 +5465,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, rule: .organizeDeclarations,
-            options: FormatOptions(groupPropertyWrappers: true)
+            options: FormatOptions(visibilityOrder: propertyWrapperVisibilityOrder)
         )
     }
 
@@ -5408,7 +5487,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, rule: .organizeDeclarations,
-            options: FormatOptions(markCategories: false, groupPropertyWrappers: true)
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
         )
     }
 
@@ -5431,7 +5510,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, output, rule: .organizeDeclarations,
-            options: FormatOptions(markCategories: false, groupPropertyWrappers: true)
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
         )
     }
 
@@ -5460,7 +5539,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, output, rule: .organizeDeclarations,
-            options: FormatOptions(markCategories: false, groupPropertyWrappers: true)
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
         )
     }
 
@@ -5474,8 +5553,8 @@ final class OrganizeDeclarationsTests: XCTestCase {
         for blankLineAfterSubgroups in [true, false] {
             testFormatting(
                 for: input, rule: .organizeDeclarations,
-                options: FormatOptions(markCategories: false, blankLineAfterSubgroups: blankLineAfterSubgroups,
-                                       groupPropertyWrappers: true, timeout: 2),
+                options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder,
+                                       blankLineAfterSubgroups: blankLineAfterSubgroups, timeout: 2),
                 exclude: [.braces, .wrapMultilineBodies]
             )
         }
@@ -5497,7 +5576,9 @@ final class OrganizeDeclarationsTests: XCTestCase {
         for mode in DeclarationOrganizationMode.allCases {
             testFormatting(
                 for: input, rule: .organizeDeclarations,
-                options: FormatOptions(markCategories: false, organizationMode: mode, groupPropertyWrappers: true)
+                options: FormatOptions(markCategories: false, organizationMode: mode,
+                                       visibilityOrder: mode == .visibility ? propertyWrapperVisibilityOrder : nil,
+                                       typeOrder: mode == .type ? propertyWrapperTypeOrder : nil)
             )
         }
     }
@@ -5516,7 +5597,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, rule: .organizeDeclarations,
-            options: FormatOptions(markCategories: false, groupPropertyWrappers: true),
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder),
             exclude: [.singlePropertyPerLine]
         )
     }
@@ -5552,7 +5633,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, output, rule: .organizeDeclarations,
-            options: FormatOptions(groupPropertyWrappers: true), exclude: [.blankLinesAtStartOfScope]
+            options: FormatOptions(visibilityOrder: propertyWrapperVisibilityOrder), exclude: [.blankLinesAtStartOfScope]
         )
     }
 
@@ -5583,7 +5664,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, output, rule: .organizeDeclarations,
-            options: FormatOptions(groupPropertyWrappers: true), exclude: [.blankLinesAtStartOfScope]
+            options: FormatOptions(visibilityOrder: propertyWrapperVisibilityOrder), exclude: [.blankLinesAtStartOfScope]
         )
     }
 
@@ -5598,7 +5679,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
         }
         """
         let rules: [FormatRule] = [.organizeDeclarations, .blankLinesAroundMark]
-        let options = FormatOptions(groupPropertyWrappers: true)
+        let options = FormatOptions(visibilityOrder: propertyWrapperVisibilityOrder)
 
         testFormatting(for: input, rules: rules, options: options)
         #if !os(macOS)
@@ -5630,7 +5711,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, output, rule: .organizeDeclarations,
-            options: FormatOptions(groupPropertyWrappers: true), exclude: [.blankLinesAtStartOfScope]
+            options: FormatOptions(visibilityOrder: propertyWrapperVisibilityOrder), exclude: [.blankLinesAtStartOfScope]
         )
     }
 
@@ -5665,7 +5746,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, output, rule: .organizeDeclarations,
-            options: FormatOptions(groupPropertyWrappers: true), exclude: [.blankLinesAtStartOfScope]
+            options: FormatOptions(visibilityOrder: propertyWrapperVisibilityOrder), exclude: [.blankLinesAtStartOfScope]
         )
     }
 
@@ -5704,7 +5785,36 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, output, rule: .organizeDeclarations,
-            options: FormatOptions(markCategories: false, groupPropertyWrappers: true)
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
+        )
+    }
+
+    func testGroupPropertyWrappersSkipsConditionalBlockWithoutEligibleAttributes() {
+        let input = """
+        class Model {
+            @Fetch var first: Int
+            var count = 1
+            #if DEBUG
+                @MainActor
+            #endif
+            @Fetch var second: Int
+        }
+        """
+        let output = """
+        class Model {
+            @Fetch var first: Int
+            #if DEBUG
+                @MainActor
+            #endif
+            @Fetch var second: Int
+
+            var count = 1
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
         )
     }
 
@@ -5723,7 +5833,25 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, rules: [.organizeDeclarations, .blankLinesBetweenScopes],
-            options: FormatOptions(markCategories: false, groupPropertyWrappers: true)
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
+        )
+    }
+
+    func testGroupPropertyWrappersPreservesBlankLineAfterMultilineInvokedClosure() {
+        let input = """
+        class Model {
+            @Fetch var first = {
+                let value = load()
+                return value + 1
+            }()
+
+            @Fetch var second = 2
+        }
+        """
+
+        testFormatting(
+            for: input, rules: [.organizeDeclarations, .blankLinesBetweenScopes],
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
         )
     }
 
@@ -5746,11 +5874,11 @@ final class OrganizeDeclarationsTests: XCTestCase {
         testFormatting(
             for: "// swiftformat:sort\n" + input, ["// swiftformat:sort\n" + output],
             rules: [.organizeDeclarations, .sortDeclarations],
-            options: FormatOptions(markCategories: false, blankLineAfterSubgroups: false, groupPropertyWrappers: true)
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder, blankLineAfterSubgroups: false)
         )
         testFormatting(
             for: input, [output], rules: [.organizeDeclarations, .sortDeclarations],
-            options: FormatOptions(markCategories: false, blankLineAfterSubgroups: false, groupPropertyWrappers: true,
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder, blankLineAfterSubgroups: false,
                                    alphabeticallySortedDeclarationPatterns: ["Model"])
         )
     }
@@ -5787,7 +5915,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, output, rule: .organizeDeclarations,
-            options: FormatOptions(groupPropertyWrappers: true), exclude: [.blankLinesAtStartOfScope]
+            options: FormatOptions(visibilityOrder: propertyWrapperVisibilityOrder), exclude: [.blankLinesAtStartOfScope]
         )
     }
 
@@ -5821,7 +5949,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, output, rule: .organizeDeclarations,
-            options: FormatOptions(categoryMarkComment: "MARK: - %c", groupPropertyWrappers: true),
+            options: FormatOptions(categoryMarkComment: "MARK: - %c", visibilityOrder: propertyWrapperVisibilityOrder),
             exclude: [.blankLinesAtStartOfScope]
         )
     }
@@ -5840,7 +5968,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, rule: .organizeDeclarations,
-            options: FormatOptions(beforeMarks: ["var"], groupPropertyWrappers: true)
+            options: FormatOptions(beforeMarks: ["var"], visibilityOrder: propertyWrapperVisibilityOrder)
         )
     }
 
@@ -5870,8 +5998,49 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, output, rule: .organizeDeclarations,
-            options: FormatOptions(markCategories: false, groupPropertyWrappers: true)
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
         )
+    }
+
+    func testGroupPropertyWrappersPreservesOrdinaryMemberwiseOrderAcrossAccessLevels() {
+        let input = """
+        public struct Model {
+            var a: Int
+            public var b: Int
+            @State private var flag = false
+        }
+        """
+        let output = """
+        public struct Model {
+            @State private var flag = false
+
+            var a: Int
+
+            public var b: Int
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
+        )
+    }
+
+    func testPreservesManualPropertyWrappersMarkWithDefaultOrdering() {
+        let input = """
+        class Model {
+            // MARK: Property Wrappers
+
+            @Fetch var value = 1
+        }
+        """
+
+        for mode in DeclarationOrganizationMode.allCases {
+            testFormatting(
+                for: input, rule: .organizeDeclarations,
+                options: FormatOptions(markCategories: false, organizationMode: mode, typeBodyMarks: .preserve)
+            )
+        }
     }
 
     func testGroupPropertyWrappersWithTypeMarksAndSynthesizedInitializer() {
@@ -5906,7 +6075,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
 
         testFormatting(
             for: input, output, rule: .organizeDeclarations,
-            options: FormatOptions(organizationMode: .type, groupPropertyWrappers: true),
+            options: FormatOptions(organizationMode: .type, typeOrder: propertyWrapperTypeOrder),
             exclude: [.blankLinesAtStartOfScope]
         )
     }

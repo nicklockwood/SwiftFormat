@@ -2454,7 +2454,6 @@ Option | Description
 `--visibility-marks` | Marks for visibility groups (public:Public Fields,..)
 `--type-marks` | Marks for declaration type groups (classMethod:Baaz,..)
 `--group-blank-lines` | Require a blank line after each subgroup. Default: true
-`--group-property-wrappers` | Group instance properties by wrapper or macro attribute name. Default: false
 `--sort-swiftui-properties` | SwiftUI property sorting: "none" (default), "alphabetize" or "first-appearance-sort"
 
 <details>
@@ -2483,17 +2482,18 @@ Default value for `--type-order` when using `--organization-mode type`:
 To allow SwiftFormat to reorganize your code effectively, you must explicitly declare an `init`.
 Without this declaration, only functions will be reordered, while properties will remain in their original order. 
 
-Enable `--group-property-wrappers true` to group instance variables by their first eligible attribute,
-such as `@Fetch`, `@Shared`, or `@Presents`. Groups follow first appearance across access levels.
-Matching is case-sensitive, retains module qualification, and ignores attribute arguments.
-SwiftFormat uses syntax to identify these attributes. Imported property wrappers, macros, and custom
-annotations can have identical syntax. Common annotations such as `@available`, `@MainActor`, and
-`@objc` are skipped.
+Add `propertyWrapper` to `--type-order` to group instance variables by their first eligible attribute,
+such as `@Fetch`, `@Shared`, or `@Presents`. Groups follow first appearance, match names case-sensitively,
+retain module qualification, and ignore attribute arguments. SwiftFormat identifies these attributes by
+syntax and skips common annotations such as `@available`, `@MainActor`, and `@objc`.
 
-In visibility mode, groups go before the access-level sections. In type mode, they go before
-ordinary instance properties. `--group-blank-lines` controls spacing between groups, and grouping
-takes precedence over `--sort-swiftui-properties` for grouped properties. For structs without an
-explicit initializer, grouping is skipped if it would change the synthesized memberwise parameter order.
+In `type` mode, the position of `propertyWrapper` in `--type-order` places the wrapper groups relative to
+other declaration types. In `visibility` mode, `--type-order` places the groups within each access level.
+Add `propertyWrapper` to `--visibility-order` in `visibility` mode to group across access levels.
+
+`--group-blank-lines` controls spacing between wrapper groups. Wrapper grouping takes precedence over
+`--sort-swiftui-properties` for grouped properties. For structs without an explicit initializer, grouping
+is skipped if it would change the synthesized memberwise parameter order.
 
 `--organization-mode visibility` (default)
 

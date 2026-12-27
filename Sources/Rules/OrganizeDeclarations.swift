@@ -23,7 +23,7 @@ public extension FormatRule {
             "enum-threshold", "extension-threshold", "mark-struct-threshold",
             "mark-class-threshold", "mark-enum-threshold", "mark-extension-threshold",
             "organization-mode", "type-body-marks", "visibility-order", "type-order", "visibility-marks",
-            "type-marks", "group-blank-lines", "group-property-wrappers", "sort-swiftui-properties",
+            "type-marks", "group-blank-lines", "sort-swiftui-properties",
         ],
         sharedOptions: ["sorted-patterns", "locale", "line-after-marks", "linebreaks"]
     ) { formatter in
@@ -57,17 +57,18 @@ public extension FormatRule {
         To allow SwiftFormat to reorganize your code effectively, you must explicitly declare an `init`.
         Without this declaration, only functions will be reordered, while properties will remain in their original order. 
 
-        Enable `--group-property-wrappers true` to group instance variables by their first eligible attribute,
-        such as `@Fetch`, `@Shared`, or `@Presents`. Groups follow first appearance across access levels.
-        Matching is case-sensitive, retains module qualification, and ignores attribute arguments.
-        SwiftFormat uses syntax to identify these attributes. Imported property wrappers, macros, and custom
-        annotations can have identical syntax. Common annotations such as `@available`, `@MainActor`, and
-        `@objc` are skipped.
+        Add `propertyWrapper` to `--type-order` to group instance variables by their first eligible attribute,
+        such as `@Fetch`, `@Shared`, or `@Presents`. Groups follow first appearance, match names case-sensitively,
+        retain module qualification, and ignore attribute arguments. SwiftFormat identifies these attributes by
+        syntax and skips common annotations such as `@available`, `@MainActor`, and `@objc`.
 
-        In visibility mode, groups go before the access-level sections. In type mode, they go before
-        ordinary instance properties. `--group-blank-lines` controls spacing between groups, and grouping
-        takes precedence over `--sort-swiftui-properties` for grouped properties. For structs without an
-        explicit initializer, grouping is skipped if it would change the synthesized memberwise parameter order.
+        In `type` mode, the position of `propertyWrapper` in `--type-order` places the wrapper groups relative to
+        other declaration types. In `visibility` mode, `--type-order` places the groups within each access level.
+        Add `propertyWrapper` to `--visibility-order` in `visibility` mode to group across access levels.
+
+        `--group-blank-lines` controls spacing between wrapper groups. Wrapper grouping takes precedence over
+        `--sort-swiftui-properties` for grouped properties. For structs without an explicit initializer, grouping
+        is skipped if it would change the synthesized memberwise parameter order.
 
         `--organization-mode visibility` (default)
 
@@ -301,20 +302,21 @@ extension Formatter {
         return sortedDeclarations
     }
 
-    /// Categories for eligible instance variables, anchored before the ordinary sections.
+    /// Named subgroups of the configured property wrapper category.
     func propertyWrapperGroups(for declarations: [CategorizedDeclaration], order: ParsedOrder) -> [ObjectIdentifier: Category] {
-        guard options.groupPropertyWrappers,
-              let anchor = order.first(where: { category in
-                  options.organizationMode == .visibility
-                      || [.instanceProperty, .instancePropertyWithBody, .computedProperty].contains(category.type)
-              })
-        else { return [:] }
+        let wrapperCategories = order.filter { $0.type == .propertyWrapper }
+        guard let firstCategory = wrapperCategories.first else { return [:] }
 
         return declarations.reduce(into: [:]) { groups, entry in
             guard entry.category.type != .beforeMarks,
                   let name = propertyWrapperGroupName(for: entry.declaration)
             else { return }
-            var category = anchor
+
+            var category = firstCategory
+            if options.organizationMode == .visibility, firstCategory.visibility != .explicit(.propertyWrapper) {
+                let visibility = entry.declaration.visibility() ?? .internal
+                category = self.category(from: wrapperCategories, for: .visibility(visibility), with: .propertyWrapper)
+            }
             category.propertyWrapper = name
             groups[ObjectIdentifier(entry.declaration)] = category
         }
@@ -393,35 +395,30 @@ extension Formatter {
         groups: [ObjectIdentifier: Category],
         in typeDeclaration: TypeDeclaration
     ) -> [CategorizedDeclaration] {
-        guard let anchor = groups.values.first else { return ordinaryOrder }
+        guard !groups.isEmpty else { return ordinaryOrder }
 
         let ungroupedDeclarations = ordinaryOrder.filter { groups[ObjectIdentifier($0.declaration)] == nil }
-        let insertionIndex = ungroupedDeclarations.firstIndex { _, category in
-            switch options.organizationMode {
-            case .visibility:
-                if case .visibility = category.visibility {
-                    return true
-                }
-                return false
-            case .type:
-                return category.order >= anchor.order
-            }
-        } ?? ungroupedDeclarations.endIndex
         let sortAlphabetically = shouldSortAlphabeticallyWithinSubcategories(in: typeDeclaration)
-
         func groupedOrder(from declarations: [CategorizedDeclaration]) -> [CategorizedDeclaration] {
-            let groupedDeclarations: [CategorizedDeclaration] = declarations.compactMap { declaration, _ in
-                groups[ObjectIdentifier(declaration)].map { (declaration, $0) }
-            }
-            var declarationsByGroup = Dictionary(grouping: groupedDeclarations, by: \.category)
-            if sortAlphabetically {
-                declarationsByGroup = declarationsByGroup.mapValues {
-                    sortDeclarations($0, sortAlphabeticallyWithinSubcategories: true)
+            let groupedDeclarations = sortDeclarations(
+                declarations.compactMap { declaration, _ in
+                    groups[ObjectIdentifier(declaration)].map { (declaration, $0) }
+                },
+                sortAlphabeticallyWithinSubcategories: sortAlphabetically
+            )
+
+            // Insert wrapper groups at their category boundaries while preserving
+            // the order of ordinary declarations, including memberwise corrections.
+            var pendingWrappers = Array(groupedDeclarations.reversed())
+            var result: [CategorizedDeclaration] = []
+            for entry in ungroupedDeclarations {
+                while let next = pendingWrappers.last, next.category.order <= entry.category.order {
+                    result.append(next)
+                    pendingWrappers.removeLast()
                 }
+                result.append(entry)
             }
-            let wrapperOrder = groupedDeclarations.map(\.category).firstElementAppearanceOrder()
-            var result = ungroupedDeclarations
-            result.insert(contentsOf: wrapperOrder.flatMap { declarationsByGroup[$0] ?? [] }, at: insertionIndex)
+            result.append(contentsOf: pendingWrappers.reversed())
             return result
         }
 
@@ -444,6 +441,12 @@ extension Formatter {
         sortAlphabeticallyWithinSubcategories: Bool
     ) -> [CategorizedDeclaration] {
         let customDeclarationSortOrder = customDeclarationSortOrderList(from: categorizedDeclarations)
+        let wrapperOrder = categorizedDeclarations.enumerated().reduce(into: [Category: Int]()) { order, entry in
+            let category = entry.element.category
+            if category.propertyWrapper != nil, order[category] == nil {
+                order[category] = entry.offset
+            }
+        }
         return categorizedDeclarations.enumerated()
             .sorted(by: { lhs, rhs in
                 let (lhsOriginalIndex, lhs) = lhs
@@ -451,6 +454,10 @@ extension Formatter {
 
                 if lhs.category.order != rhs.category.order {
                     return lhs.category.order < rhs.category.order
+                }
+
+                if lhs.category.propertyWrapper != rhs.category.propertyWrapper {
+                    return wrapperOrder[lhs.category, default: Int.max] < wrapperOrder[rhs.category, default: Int.max]
                 }
 
                 // If this type had a :sort directive, we sort alphabetically
@@ -463,7 +470,7 @@ extension Formatter {
                     return options.locale.compare(lhsName, rhsName) == .orderedAscending
                 }
 
-                if lhs.category.type == rhs.category.type,
+                if lhs.category.propertyWrapper == nil, lhs.category.type == rhs.category.type,
                    let lhs = lhs.declaration.swiftUIPropertyWrapper,
                    let rhs = rhs.declaration.swiftUIPropertyWrapper
                 {
@@ -668,19 +675,19 @@ extension Formatter {
 
         let numberOfCategories: Int = {
             let categories = sortedDeclarations.map(\.category)
-            let wrapperCount = Set(categories.compactMap(\.propertyWrapper)).count
-            let ordinaryCategories = categories.filter { $0.propertyWrapper == nil }
+            let namedWrapperCategories = Set(categories.filter { $0.hasPropertyWrapperMark(for: options.organizationMode) })
+            let ordinaryCategories = categories.filter { !$0.hasPropertyWrapperMark(for: options.organizationMode) }
             switch options.organizationMode {
             case .visibility:
                 if typeDeclaration.keyword == "protocol" {
                     // There is no access control in protocols, so all declarations are part of the same category.
                     return 1
                 } else {
-                    return Set(ordinaryCategories.map(\.visibility)).count + wrapperCount
+                    return Set(ordinaryCategories.map(\.visibility)).count + namedWrapperCategories.count
                 }
 
             case .type:
-                return Set(ordinaryCategories.map(\.type)).count + wrapperCount
+                return Set(ordinaryCategories.map(\.type)).count + namedWrapperCategories.count
             }
         }()
 
@@ -878,8 +885,8 @@ extension Formatter {
 
         case .preserve:
             let templates = [options.categoryMarkComment, "MARK: %c"]
-            let wrapperMarks = Set(order.filter { $0.propertyWrapper != nil }.flatMap { category in
-                templates.compactMap { category.markCommentBody(from: $0, with: options.organizationMode) }
+            let wrapperMarks = Set(order.compactMap(\.propertyWrapper).flatMap { name in
+                templates.map { $0.replacingOccurrences(of: "%c", with: name) }
             })
             // Current amount of variants to pair visibility-type is over 300,
             // so we take only categories that could provide typemark that we want to erase
@@ -887,7 +894,7 @@ extension Formatter {
                 VisibilityCategory.allCases.map { Category(visibility: $0, type: .classMethod, order: 0) }
                     + DeclarationType.allCases.map { Category(visibility: .visibility(.open), type: $0, order: 0) }
                     + DeclarationType.allCases.map { Category(visibility: .explicit($0), type: .classMethod, order: 0) }
-                    + order.filter { $0.comment != nil && $0.propertyWrapper == nil }
+                    + order.filter { $0.comment != nil && $0.type != .propertyWrapper && $0.visibility != .explicit(.propertyWrapper) }
             ).flatMap { category in
                 Set(templates.compactMap { category.markCommentBody(from: $0, with: options.organizationMode) })
             }
@@ -1018,16 +1025,19 @@ struct Category: Equatable, Hashable {
 
     /// The comment tokens that should precede all declarations in this category
     func markCommentBody(from template: String, with mode: DeclarationOrganizationMode) -> String? {
-        template.replacingOccurrences(
-            of: "%c",
-            with: propertyWrapper ?? comment ?? (mode == .type ? type.markComment : visibility.markComment)
-        )
+        let name = (hasPropertyWrapperMark(for: mode) ? propertyWrapper : nil)
+            ?? comment ?? (mode == .type ? type.markComment : visibility.markComment)
+        return name.map { template.replacingOccurrences(of: "%c", with: $0) }
+    }
+
+    func hasPropertyWrapperMark(for mode: DeclarationOrganizationMode) -> Bool {
+        propertyWrapper != nil && (mode == .type || visibility == .explicit(.propertyWrapper))
     }
 
     /// Whether or not a mark comment should be added for this category,
     /// given the set of existing categories with existing mark comments
     func shouldBeMarked(in categoriesWithMarkComment: Set<Category>, for mode: DeclarationOrganizationMode) -> Bool {
-        if propertyWrapper != nil {
+        if hasPropertyWrapperMark(for: mode) {
             return !categoriesWithMarkComment.contains(self)
         }
 
@@ -1035,7 +1045,7 @@ struct Category: Equatable, Hashable {
             return false
         }
 
-        let ordinaryCategories = categoriesWithMarkComment.filter { $0.propertyWrapper == nil }
+        let ordinaryCategories = categoriesWithMarkComment.filter { !$0.hasPropertyWrapperMark(for: mode) }
         switch mode {
         case .type:
             return !ordinaryCategories.contains(where: { $0.type == type || $0.visibility == .explicit(type) })
@@ -1071,7 +1081,7 @@ enum VisibilityCategory: CaseIterable, Hashable, RawRepresentable {
         }
     }
 
-    var markComment: String {
+    var markComment: String? {
         switch self {
         case let .visibility(type):
             return type.rawValue.capitalized
@@ -1161,15 +1171,18 @@ extension Formatter {
 
         switch mode {
         case .visibility:
+            let hasExplicitWrapperSection = VisibilityCategorys.contains(.explicit(.propertyWrapper))
+            let subgroupTypes = declarationTypes.filter { $0 != .propertyWrapper || !hasExplicitWrapperSection }
             let categoryPairings = VisibilityCategorys.flatMap { VisibilityCategory -> [(VisibilityCategory, DeclarationType)] in
                 switch VisibilityCategory {
                 case let .visibility(visibility):
                     // Each visibility / access control level pairs with all of the declaration types
-                    return declarationTypes.compactMap { declarationType in
-                        (.visibility(visibility), declarationType)
-                    }
+                    return subgroupTypes.map { (.visibility(visibility), $0) }
 
                 case let .explicit(explicitDeclarationType):
+                    if explicitDeclarationType == .propertyWrapper {
+                        return [(VisibilityCategory, explicitDeclarationType)]
+                    }
                     // Each top-level declaration category pairs with all of the visibility types
                     return VisibilityCategorys.map { VisibilityCategory in
                         (VisibilityCategory, explicitDeclarationType)

@@ -1098,6 +1098,11 @@ final class ParsingHelpersTests: XCTestCase {
         XCTAssertEqual(formatter.startOfAttribute(at: 2), 0)
     }
 
+    func testStartOfAttributeWithGenericArgumentsMissingAttributeName() {
+        let formatter = Formatter([.startOfScope("<"), .identifier("Int"), .endOfScope(">")])
+        XCTAssertNil(formatter.startOfAttribute(at: 2))
+    }
+
     func testEndOfAttributeWithModuleSelector() {
         let formatter = Formatter(tokenize("@SwiftUI::State var foo: Int"))
         // @SwiftUI at index 0 should extend to State at index 2

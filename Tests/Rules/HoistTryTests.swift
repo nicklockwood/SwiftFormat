@@ -582,6 +582,45 @@ final class HoistTryTests: XCTestCase {
         try testProjectFormatting(for: input, input, declarations: declarations)
     }
 
+    func testHoistTryOutOfRethrowingAutoclosureArgument() {
+        let input = """
+        func expectEqual(_ lhs: @autoclosure () throws -> Int, _ rhs: Int) rethrows {
+            print(try lhs() == rhs)
+        }
+
+        expectEqual(try foo(), 1)
+        """
+        let output = """
+        func expectEqual(_ lhs: @autoclosure () throws -> Int, _ rhs: Int) rethrows {
+            try print(lhs() == rhs)
+        }
+
+        try expectEqual(foo(), 1)
+        """
+        testFormatting(for: input, output, rule: .hoistTry)
+    }
+
+    func testHoistTryOutOfRethrowingAutoclosureArgumentDeclaredInAnotherFile() throws {
+        let declarations = """
+        func expectEqual(_ lhs: @autoclosure () throws -> Int, _ rhs: Int) rethrows {
+            try print(lhs() == rhs)
+        }
+
+        func expectLess<E: Error>(_ lhs: @autoclosure () throws(E) -> Int, _ rhs: Int) throws(E) {
+            try print(lhs() < rhs)
+        }
+        """
+        let input = """
+        expectEqual(try foo(), 1)
+        expectLess(try foo(), 1)
+        """
+        let output = """
+        try expectEqual(foo(), 1)
+        try expectLess(foo(), 1)
+        """
+        try testProjectFormatting(for: input, output, declarations: declarations)
+    }
+
     func testNoHoistFailToTerminate() {
         let input = """
         return ManyInitExample(

@@ -15,7 +15,7 @@ public extension FormatRule {
     ) { formatter in
         guard formatter.tokens.contains(.identifier("map")) else { return }
         let bindings = formatter.explicitBindingTypes()
-        lazy var closureAliases = formatter.projectIndexOrCurrentFile().closureTypealiasNames
+        lazy var closureAliases: Set<String> = formatter.projectIndexOrCurrentFile().closureTypealiasNames
         formatter.forEach(.identifier("map")) { mapIndex, _ in
             // Require a member call with a trailing closure: something `.map { ... }`.
             // `.map(transform)` is left alone — detecting where to insert `.lazy` safely across

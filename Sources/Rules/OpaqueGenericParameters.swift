@@ -18,7 +18,7 @@ public extension FormatRule {
         """,
         options: ["some-any"]
     ) { formatter in
-        lazy var closureTypealiasNames = formatter.projectIndexOrCurrentFile().closureTypealiasNames
+        lazy var closureTypealiasNames: Set<String> = formatter.projectIndexOrCurrentFile().closureTypealiasNames
 
         formatter.forEach(.keyword) { keywordIndex, keyword in
             guard // Opaque generic parameter syntax is only supported in Swift 5.7+

@@ -26,7 +26,9 @@ public extension FormatRule {
                 // no work to do
                 formatter.next(.nonSpaceOrCommentOrLinebreak, after: typeNameIndex) != .startOfScope("<"),
                 let openBraceIndex = formatter.index(of: .startOfScope("{"), after: typeNameIndex),
-                let whereIndex = formatter.index(of: .keyword("where"), in: typeNameIndex + 1 ..< openBraceIndex)
+                let whereIndex = formatter.index(of: .keyword("where"), in: typeNameIndex + 1 ..< openBraceIndex),
+                // Preserve comments on the generic constraints
+                !formatter.tokens[whereIndex ..< openBraceIndex].contains(where: \.isComment)
             else { return }
 
             // Prepopulate a `Self` generic type, which is implicitly present in extension definitions

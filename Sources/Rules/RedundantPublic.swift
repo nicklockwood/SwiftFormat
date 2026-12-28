@@ -40,7 +40,8 @@ public extension FormatRule {
         // Process all declarations recursively
         declarations.forEachRecursiveDeclaration { declaration in
             guard declaration.visibility() == .public,
-                  let parentType = declaration.parentType
+                  let parentType = declaration.parentType,
+                  !formatter.shouldPreserveSwiftUIDynamicPropertyVisibility(declaration, removing: .public)
             else { return }
 
             // Inside public or package extensions, types with no access control modifier

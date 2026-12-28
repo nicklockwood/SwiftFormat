@@ -4119,45 +4119,57 @@ extension Formatter {
     }
 
     func makeSwiftUIDynamicPropertiesPrivate() {
+        parseDeclarations().forEachRecursiveDeclaration { declaration in
+            guard let rule = currentRule,
+                  let scopedOptions = options(ifEnabled: rule, at: declaration.keywordIndex),
+                  canMakeSwiftUIDynamicPropertyPrivate(declaration, options: scopedOptions),
+                  !declaration.modifiers.contains(where: {
+                      _FormatRules.aclModifiers.contains($0) || _FormatRules.aclSetterModifiers.contains($0)
+                  })
+            else { return }
+
+            insert([.keyword("private"), .space(" ")], at: declaration.keywordIndex)
+        }
+    }
+
+    /// Whether the privateSwiftUIDynamicProperties rule would make a property private if no explicit
+    /// access control were specified. Shared with rules that remove redundant access control.
+    func canMakeSwiftUIDynamicPropertyPrivate(_ declaration: Declaration, options: FormatOptions) -> Bool {
+        guard declaration.isStoredInstanceProperty,
+              isViewType(declaration.parentType) || isViewModifierType(declaration.parentType),
+              var propertyWrapper = declaration.swiftUIPropertyWrapper,
+              !declaration.hasModifier("@Previewable")
+        else { return false }
+
         // These wrappers are passed in by the parent view, so making them private
         // would make the synthesized memberwise initializer private as well.
         let preserved = Set(options.preserveSwiftUIPropertyWrapperAccessControl.map {
             $0.hasPrefix("@") ? $0 : "@\($0)"
         })
 
-        parseDeclarations().forEachRecursiveDeclaration { declaration in
-            guard declaration.isStoredInstanceProperty,
-                  isViewType(declaration.parentType) || isViewModifierType(declaration.parentType),
-                  var propertyWrapper = declaration.swiftUIPropertyWrapper
-            else { return }
-
-            // `@FocusState.Binding` and `@AccessibilityFocusState.Binding` are bindings the parent passes in,
-            // unlike the `@FocusState` a view owns, so they can be preserved separately
-            if declaration.modifiers.contains("\(propertyWrapper).Binding") {
-                propertyWrapper += ".Binding"
-            }
-
-            guard !preserved.contains(propertyWrapper) ||
-                declaration.parentType?.visibility() == .public ||
-                declaration.parentType?.visibility() == .open
-            else { return }
-
-            let keywordIndex = declaration.keywordIndex
-
-            // Don't override any existing access control:
-            guard !modifiersForDeclaration(at: keywordIndex, contains: { _, modifier in
-                _FormatRules.aclModifiers.contains(modifier) || _FormatRules.aclSetterModifiers.contains(modifier)
-            }) else {
-                return
-            }
-
-            // Check for @Previewable - we won't modify @Previewable macros.
-            guard !modifiersForDeclaration(at: keywordIndex, contains: "@Previewable") else {
-                return
-            }
-
-            insert([.keyword("private"), .space(" ")], at: keywordIndex)
+        // `@FocusState.Binding` and `@AccessibilityFocusState.Binding` are bindings the parent passes in,
+        // unlike the `@FocusState` a view owns, so they can be preserved separately
+        if declaration.modifiers.contains("\(propertyWrapper).Binding") {
+            propertyWrapper += ".Binding"
         }
+
+        return !preserved.contains(propertyWrapper) ||
+            declaration.parentType?.visibility() == .public ||
+            declaration.parentType?.visibility() == .open
+    }
+
+    /// Removing the last explicit ACL would let another rule make this property private.
+    func shouldPreserveSwiftUIDynamicPropertyVisibility(_ declaration: Declaration, removing visibility: Visibility) -> Bool {
+        guard isRuleConfigured(.privateSwiftUIDynamicProperties) || isRuleConfigured(.privateStateVariables),
+              declaration.isStoredInstanceProperty,
+              let scopedOptions = options(ifEnabled: .privateSwiftUIDynamicProperties, at: declaration.keywordIndex) ??
+              options(ifEnabled: .privateStateVariables, at: declaration.keywordIndex),
+              canMakeSwiftUIDynamicPropertyPrivate(declaration, options: scopedOptions)
+        else { return false }
+
+        return !declaration.modifiers.contains(where: {
+            $0 != visibility.rawValue && (_FormatRules.aclModifiers.contains($0) || _FormatRules.aclSetterModifiers.contains($0))
+        })
     }
 
     // MARK: - Content builders

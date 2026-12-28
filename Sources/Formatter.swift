@@ -59,6 +59,7 @@ public final class Formatter: NSObject {
 
     /// The options that the formatter was initialized with
     public private(set) var options: FormatOptions
+    private let initialOptions: FormatOptions
 
     /// Project-wide information supplied by the command-line formatting session.
     private let context: FormattingContext
@@ -137,6 +138,7 @@ public final class Formatter: NSObject {
     {
         self.tokens = tokens
         self.options = options
+        initialOptions = options
         self.trackChanges = trackChanges
         self.range = range
         self.logger = logger
@@ -167,6 +169,26 @@ public final class Formatter: NSObject {
             return false
         }
         return true
+    }
+
+    /// Whether a rule is configured for this file, regardless of inline directives.
+    func isRuleConfigured(_ rule: FormatRule) -> Bool {
+        initialOptions.enabledRules.contains(rule.name)
+    }
+
+    /// The scoped formatting options for a configured rule, if that rule is enabled at this token.
+    /// A read-only query: restores the current rule's enablement and options before returning.
+    func options(ifEnabled rule: FormatRule, at index: Int) -> FormatOptions? {
+        // The public FormatRule.apply(with:) API can apply a rule without a configured rule list.
+        guard rule == currentRule || isRuleConfigured(rule), range?.contains(index) != false else { return nil }
+        guard !directives.isEmpty else { return options }
+
+        let state = (disabled, options, tempOptions)
+        defer { (disabled, options, tempOptions) = state }
+        options = initialOptions
+        tempOptions = nil
+        updateEnablement(at: index, for: rule)
+        return disabled ? nil : options
     }
 
     /// Check a whole edit before applying it, without changing the current enumeration state.
@@ -315,7 +337,7 @@ public final class Formatter: NSObject {
     }
 
     /// Update `isEnabled` based on directives around the specified index
-    func updateEnablement(at index: Int) {
+    func updateEnablement(at index: Int, for rule: FormatRule? = nil) {
         if directives.isEmpty {
             return
         }
@@ -337,7 +359,7 @@ public final class Formatter: NSObject {
             if case .options = directive.type {
                 return true
             }
-            return directive.applies(to: currentRule)
+            return directive.applies(to: rule ?? currentRule)
         }
 
         let enablementIndex: Int
@@ -383,7 +405,7 @@ public final class Formatter: NSObject {
                 self.tempOptions = nil
             }
             switch directive.type {
-            case .enable where directive.applies(to: currentRule):
+            case .enable where directive.applies(to: rule ?? currentRule):
                 if directive.toggle {
                     disabledCount -= 1
                 } else if directive.line == line {
@@ -391,7 +413,7 @@ public final class Formatter: NSObject {
                 } else {
                     disabledNext = 0
                 }
-            case .disable where directive.applies(to: currentRule):
+            case .disable where directive.applies(to: rule ?? currentRule):
                 if directive.toggle {
                     disabledCount += 1
                 } else if directive.line == line {

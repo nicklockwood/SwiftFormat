@@ -147,19 +147,14 @@ struct FormattingContext {
 struct SourceFileIndex: Codable, Equatable {
     struct TypeDeclaration: Codable, Equatable {
         var name: String
+        /// The visibility the type is declared with, or inherits from the extension it's declared in.
         var visibility: String
+        var isProtocol: Bool = false
         var isGeneric: Bool = false
         var isResultBuilder: Bool = false
         var isDynamicMemberLookup: Bool = false
         var isNoncopyable: Bool = false
         var isUsableFromInline: Bool = false
-    }
-
-    /// The visibility a type is declared with, or inherits from the extension it's declared in.
-    /// Unlike `typeDeclarations`, these include protocols and types nested in `public` or `package` extensions.
-    struct TypeVisibility: Codable, Equatable {
-        var typeName: String
-        var visibility: String
     }
 
     struct ClassInheritance: Codable, Equatable {
@@ -292,7 +287,6 @@ struct SourceFileIndex: Codable, Equatable {
     var contentHash: String
     var moduleIdentifiers: [String]
     var typeDeclarations: [TypeDeclaration]
-    var typeVisibilities: [TypeVisibility]
     var classInheritances: [ClassInheritance]
     var typeConformances: [TypeConformance]
     var protocolDeclarations: [ProtocolDeclaration]
@@ -310,7 +304,6 @@ struct SourceFileIndex: Codable, Equatable {
         contentHash: String,
         moduleIdentifiers: Set<String>,
         typeDeclarations: [TypeDeclaration],
-        typeVisibilities: [TypeVisibility] = [],
         classInheritances: [ClassInheritance] = [],
         typeConformances: [TypeConformance] = [],
         protocolDeclarations: [ProtocolDeclaration] = [],
@@ -327,7 +320,6 @@ struct SourceFileIndex: Codable, Equatable {
         self.contentHash = contentHash
         self.moduleIdentifiers = moduleIdentifiers.sorted()
         self.typeDeclarations = typeDeclarations
-        self.typeVisibilities = typeVisibilities
         self.classInheritances = classInheritances
         self.typeConformances = typeConformances
         self.protocolDeclarations = protocolDeclarations
@@ -421,7 +413,6 @@ struct ProjectIndex {
 
     private struct TypesTable: Codable {
         var typeVisibilities: [TypeKey: Set<String>]
-        var declaredVisibilitiesByModule: [TypeKey: Set<String>]
         var typesByModule: [TypeKey: [SourceFileIndex.TypeDeclaration]]
         var protocolsByModule: Set<TypeKey>
         var protocolDeclarationsByModule: [TypeKey: [SourceFileIndex.ProtocolDeclaration]]
@@ -552,7 +543,6 @@ struct ProjectIndex {
     init(files: [String: SourceFileIndex]) {
         self.files = files.mapValues(File.init)
         var typeVisibilities = [TypeKey: Set<String>]()
-        var declaredVisibilitiesByModule = [TypeKey: Set<String>]()
         var inheritedClassNamesByModule = [String: Set<String>]()
         var typeAndProtocolCountsByModule = [TypeKey: Int]()
         var functionDeclarationsByModule = [String: [String: [SourceFileIndex.FunctionDeclaration]]]()
@@ -597,7 +587,8 @@ struct ProjectIndex {
         }
         for file in files.values {
             for moduleIdentifier in file.moduleIdentifiers {
-                for declaration in file.typeDeclarations {
+                let typeDeclarations = file.typeDeclarations.filter { !$0.isProtocol }
+                for declaration in typeDeclarations {
                     let key = TypeKey(moduleIdentifier: moduleIdentifier, name: declaration.name)
                     typeVisibilities[key, default: []].insert(declaration.visibility)
                     if declaration.isUsableFromInline {
@@ -605,11 +596,7 @@ struct ProjectIndex {
                         typeVisibilities[key, default: []].insert(Self.usableFromInlineMarker)
                     }
                 }
-                for type in file.typeVisibilities {
-                    let key = TypeKey(moduleIdentifier: moduleIdentifier, name: type.typeName)
-                    declaredVisibilitiesByModule[key, default: []].insert(type.visibility)
-                }
-                for name in file.typeDeclarations.map(\.name) + file.protocolDeclarations.map(\.name) {
+                for name in typeDeclarations.map(\.name) + file.protocolDeclarations.map(\.name) {
                     let key = TypeKey(moduleIdentifier: moduleIdentifier, name: name.unqualifiedTypeName)
                     typeAndProtocolCountsByModule[key, default: 0] += 1
                 }
@@ -626,7 +613,7 @@ struct ProjectIndex {
                 for var declaration in file.functionDeclarations {
                     if let owner = declaration.declaringType {
                         let types = typesByModule[TypeKey(moduleIdentifier: moduleIdentifier, name: owner)] ?? []
-                        if types.count != 1 || types[0].isGeneric {
+                        if types.count != 1 || types[0].isGeneric || types[0].isProtocol {
                             declaration.returnType = nil
                             declaration.argumentTypes = nil
                         }
@@ -662,7 +649,7 @@ struct ProjectIndex {
             for declaration in file.symbolDeclarations {
                 symbolDeclarationCountsByName[declaration.name, default: 0] += 1
             }
-            for declaration in file.typeDeclarations {
+            for declaration in file.typeDeclarations where !declaration.isProtocol {
                 let name = declaration.name.split(separator: ".").last.map(String.init) ?? declaration.name
                 typeDeclarationCountsByShortName[name, default: 0] += 1
             }
@@ -684,7 +671,6 @@ struct ProjectIndex {
         })
         types = ProjectIndexTable(value: .init(
             typeVisibilities: typeVisibilities,
-            declaredVisibilitiesByModule: declaredVisibilitiesByModule,
             typesByModule: typesByModule,
             protocolsByModule: protocolsByModule,
             protocolDeclarationsByModule: protocolDeclarationsByModule,
@@ -726,12 +712,8 @@ struct ProjectIndex {
             guard let file = files[path] else { return nil }
             let types = file.typeDeclarations
                 .map {
-                    "\($0.name):\($0.visibility):\($0.isGeneric):\($0.isResultBuilder):\($0.isDynamicMemberLookup):\($0.isNoncopyable):\($0.isUsableFromInline)"
+                    "\($0.name):\($0.visibility):\($0.isProtocol):\($0.isGeneric):\($0.isResultBuilder):\($0.isDynamicMemberLookup):\($0.isNoncopyable):\($0.isUsableFromInline)"
                 }
-                .sorted()
-                .joined(separator: ",")
-            let typeVisibilities = file.typeVisibilities
-                .map { "\($0.typeName):\($0.visibility)" }
                 .sorted()
                 .joined(separator: ",")
             let classInheritances = file.classInheritances
@@ -790,7 +772,7 @@ struct ProjectIndex {
                 }
                 .sorted()
                 .joined(separator: ",")
-            let declarations = "\(file.moduleIdentifiers.joined(separator: ",")):\(types):\(typeVisibilities):\(classInheritances):" +
+            let declarations = "\(file.moduleIdentifiers.joined(separator: ",")):\(types):\(classInheritances):" +
                 "\(typeConformances):\(protocolDeclarations):\(functions):\(unqualifiedAccessWarnings):" +
                 "\(members):\(properties):\(symbolDeclarations)"
             let symbolReferences = file.symbolReferences.sorted().joined(separator: ",")
@@ -835,7 +817,6 @@ struct ProjectIndex {
             for partition in ordered {
                 let table = partition.types.value
                 result.typeVisibilities.merge(table.typeVisibilities) { $0.union($1) }
-                result.declaredVisibilitiesByModule.merge(table.declaredVisibilitiesByModule) { $0.union($1) }
                 result.typesByModule.merge(table.typesByModule, uniquingKeysWith: +)
                 result.protocolsByModule.formUnion(table.protocolsByModule)
                 result.protocolDeclarationsByModule.merge(table.protocolDeclarationsByModule, uniquingKeysWith: +)
@@ -1072,8 +1053,7 @@ struct ProjectIndex {
         var result: Visibility?
         for moduleIdentifier in currentModuleIdentifiers {
             let key = TypeKey(moduleIdentifier: moduleIdentifier, name: name)
-            guard let visibilities = types.value.declaredVisibilitiesByModule[key],
-                  let visibility = visibilities.compactMap(Visibility.init(rawValue:)).min()
+            guard let visibility = typesByModule[key]?.compactMap({ Visibility(rawValue: $0.visibility) }).min()
             else { return nil }
             result = min(result ?? visibility, visibility)
         }
@@ -1751,7 +1731,6 @@ func makeSourceFileIndex(
 ) -> SourceFileIndex {
     let formatter = Formatter(tokenize(source))
     var typeDeclarations = [SourceFileIndex.TypeDeclaration]()
-    var typeVisibilities = [SourceFileIndex.TypeVisibility]()
     var classInheritances = [SourceFileIndex.ClassInheritance]()
     var typeConformances = [SourceFileIndex.TypeConformance]()
     var protocolDeclarations = [SourceFileIndex.ProtocolDeclaration]()
@@ -1824,31 +1803,24 @@ func makeSourceFileIndex(
                 typeConformances.append(.init(typeName: name, conformances: inheritedTypes))
             }
             if typeDeclaration.keyword != "extension" {
-                // `private` at the extension level is equivalent to `fileprivate`
+                // Types with no access control modifier inherit the visibility of the extension they're declared in.
+                // `private` at the extension level is equivalent to `fileprivate`.
                 let extensionVisibility = declaration.parentType.flatMap {
                     $0.keyword == "extension" ? $0.visibility().map { max($0, .fileprivate) } : nil
                 }
-                let visibility = declaration.visibility() ?? extensionVisibility ?? .internal
-                typeVisibilities.append(.init(typeName: name, visibility: visibility.rawValue))
-            }
-            if typeDeclaration.keyword != "extension", typeDeclaration.keyword != "protocol" {
-                let insidePublicOrPackageExtension = declaration.parentDeclarations.contains(where: {
-                    $0.keyword == "extension" && ($0.visibility() ?? .internal) > .internal
-                })
-                if !insidePublicOrPackageExtension {
-                    typeDeclarations.append(.init(
-                        name: name,
-                        visibility: (declaration.visibility() ?? .internal).rawValue,
-                        isGeneric: typeDeclaration.genericParameters != nil ||
-                            declaration.parentDeclarations.contains(where: {
-                                $0.asTypeDeclaration?.genericParameters != nil || $0.keyword == "extension"
-                            }),
-                        isResultBuilder: declaration.attributes.contains("@resultBuilder"),
-                        isDynamicMemberLookup: declaration.attributes.contains("@dynamicMemberLookup"),
-                        isNoncopyable: typeDeclaration.conformances.contains { $0.conformance.string == "~Copyable" },
-                        isUsableFromInline: declaration.hasModifier("@usableFromInline")
-                    ))
-                }
+                typeDeclarations.append(.init(
+                    name: name,
+                    visibility: (declaration.visibility() ?? extensionVisibility ?? .internal).rawValue,
+                    isProtocol: typeDeclaration.keyword == "protocol",
+                    isGeneric: typeDeclaration.genericParameters != nil ||
+                        declaration.parentDeclarations.contains(where: {
+                            $0.asTypeDeclaration?.genericParameters != nil || $0.keyword == "extension"
+                        }),
+                    isResultBuilder: declaration.attributes.contains("@resultBuilder"),
+                    isDynamicMemberLookup: declaration.attributes.contains("@dynamicMemberLookup"),
+                    isNoncopyable: typeDeclaration.conformances.contains { $0.conformance.string == "~Copyable" },
+                    isUsableFromInline: declaration.hasModifier("@usableFromInline")
+                ))
             }
 
             var instanceMembers = Set<String>()
@@ -1979,7 +1951,6 @@ func makeSourceFileIndex(
         contentHash: contentHash ?? computeHash(source),
         moduleIdentifiers: moduleIdentifiers,
         typeDeclarations: typeDeclarations,
-        typeVisibilities: typeVisibilities,
         classInheritances: classInheritances,
         typeConformances: typeConformances,
         protocolDeclarations: protocolDeclarations,
@@ -2934,7 +2905,7 @@ extension ProjectIndex {
                 return .unsafe
             }
             let owners = typesByModule[ownerKey] ?? []
-            if owners.count > 1 || owners.contains(where: \.isGeneric) {
+            if owners.count > 1 || owners.contains(where: { $0.isGeneric || $0.isProtocol }) {
                 return .unsafe
             }
             let type: String?

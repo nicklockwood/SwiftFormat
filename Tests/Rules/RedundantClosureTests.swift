@@ -1367,4 +1367,31 @@ final class RedundantClosureTests: XCTestCase {
         """
         testFormatting(for: input, rule: .redundantClosure)
     }
+
+    func testClosureWithTrailingLineCommentFollowedByCodePreserved() {
+        let input = """
+        let foo = {
+            5 // five
+        }() + 1
+
+        let bar = [
+            {
+                foo // foo
+            }(), 6,
+        ]
+        """
+        testFormatting(for: input, rule: .redundantClosure)
+    }
+
+    func testRemovesClosureWithTrailingLineCommentAtEndOfLine() {
+        let input = """
+        let foo = {
+            5 // five
+        }()
+        """
+        let output = """
+        let foo = 5 // five
+        """
+        testFormatting(for: input, output, rule: .redundantClosure)
+    }
 }

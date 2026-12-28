@@ -37,6 +37,10 @@ Types of PR:
 
 * Major code changes - significant refactors or new functionality should usually be raised as an issue first to avoid wasted effort on a PR that's unlikely to land. This is mainly for your own sake, not ours, so if you prefer to make suggestions in code form then that's fine too. As with fixes, PRs should be made against the **develop** branch.
 
+## Code Review
+
+Pull requests are reviewed against the guidelines in [REVIEW.md](REVIEW.md). Please read through them before opening a pull request.
+
 ## Copyright and Licensing
 
 Any new source files that you add should include the standard license header used in all the existing files. You may include your own name as the author for files that you created or replaced.

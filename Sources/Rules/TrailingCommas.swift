@@ -255,10 +255,20 @@ extension Formatter {
               ["isolated", "borrowing", "consuming", "sending", "__owned", "__shared"].contains(tokens[modifierIndex].string),
               let colonIndex = self.index(of: .nonSpaceOrCommentOrLinebreak, before: modifierIndex),
               tokens[colonIndex] == .delimiter(":"),
-              let outerScope = startOfScope(at: colonIndex)
+              let outerScope = startOfScope(at: colonIndex),
+              tokens[outerScope] == .startOfScope("("),
+              let endOfOuterScope = endOfScope(at: outerScope)
         else { return false }
 
-        return tokens[outerScope] == .startOfScope("(") && !isFunctionCall(at: outerScope)
+        if let keywordIndex = self.index(of: .keyword, before: outerScope),
+           tokens[keywordIndex].isFunctionDeclarationKeyword,
+           parseFunctionDeclaration(keywordIndex: keywordIndex)?.argumentsRange.lowerBound == outerScope
+        {
+            return true
+        }
+
+        // The parameters of a closure or closure type. Otherwise this is a call or a tuple like `(value: sending(foo), 1)`.
+        return ["in", "->", "async", "throws"].contains(next(.nonSpaceOrCommentOrLinebreak, after: endOfOuterScope)?.string)
     }
 
     /// Adds or removes a trailing comma before the given index that marks the end of a comma-separated list.

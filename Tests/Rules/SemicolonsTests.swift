@@ -62,6 +62,118 @@ final class SemicolonsTests: XCTestCase {
         testFormatting(for: input, rule: .semicolons, options: options)
     }
 
+    func testInlineBlocksOnlyOptionParsesAndFormats() throws {
+        let options = try XCTUnwrap(formatOptionsFor(["semicolons": "inline-blocks-only"]))
+        let input = """
+        print("hello"); print("goodbye")
+        """
+        let output = """
+        print("hello")
+        print("goodbye")
+        """
+        testFormatting(for: input, output, rule: .semicolons, options: options)
+    }
+
+    func testInlineBlocksOnlyPreservesSingleLineBlocksAndClosures() {
+        let input = """
+        array.map { a; b }
+
+        array.map { value in a(value); b }
+
+        if check { a; b }
+        """
+        testFormatting(for: input, rule: .semicolons, options: FormatOptions(semicolons: .inlineBlocksOnly),
+                       exclude: [.wrapConditionalBodies])
+    }
+
+    func testInlineBlocksOnlySplitsMultilineBlocksAndPreservesNestedInlineBlocks() {
+        let input = """
+        array.map { a; b
+        }
+
+        if check {
+            a; b
+            array.map { a; b }
+        }
+        """
+        let output = """
+        array.map {
+            a
+            b
+        }
+
+        if check {
+            a
+            b
+            array.map { a; b }
+        }
+        """
+        testFormatting(for: input, output, rule: .semicolons, options: FormatOptions(semicolons: .inlineBlocksOnly))
+    }
+
+    func testInlineBlocksOnlyRemovesTrailingSemicolons() {
+        let input = """
+        a;
+        array.map { a; }
+        if check { a; }
+        """
+        let output = """
+        a
+        array.map { a }
+        if check { a }
+        """
+        testFormatting(for: input, output, rule: .semicolons, options: FormatOptions(semicolons: .inlineBlocksOnly),
+                       exclude: [.wrapConditionalBodies])
+    }
+
+    func testInlineBlocksOnlySplitsMultilineSwitchCaseStatements() {
+        let input = """
+        switch foo {
+        case .bar: bar(); baz()
+        default: quux()
+        }
+        """
+        let output = """
+        switch foo {
+        case .bar:
+            bar()
+            baz()
+        default: quux()
+        }
+        """
+        testFormatting(for: input, output, rule: .semicolons, options: FormatOptions(semicolons: .inlineBlocksOnly),
+                       exclude: [.blankLineAfterSwitchCase])
+    }
+
+    func testInlineBlocksOnlyPreservesSingleLineSwitch() throws {
+        let input = """
+        switch v { case 0: a(); b();default: c() }
+        """
+        let expected = """
+        switch v { case 0: a(); b() default: c() }
+        """
+        let options = FormatOptions(semicolons: .inlineBlocksOnly)
+        let (output, _) = try format(input, rules: [.semicolons], options: options)
+        XCTAssertEqual(output, expected)
+        let (secondPass, _) = try format(output, rules: [.semicolons], options: options)
+        XCTAssertEqual(secondPass, expected)
+    }
+
+    func testInlineBlocksOnlyPreservesRequiredSemicolons() {
+        let input = """
+        return;
+        foo()
+        """
+        testFormatting(for: input, rule: .semicolons, options: FormatOptions(semicolons: .inlineBlocksOnly))
+    }
+
+    func testInlineBlocksOnlyPreservesSingleLineStringInterpolation() {
+        let input = #"""
+        let string = "\(foo { bar(); baz() })"
+        """#
+        testFormatting(for: input, rule: .semicolons, options: FormatOptions(semicolons: .inlineBlocksOnly))
+    }
+
     func testReplaceInlineSemicolon() {
         let input = """
         print(\"hello\"); print(\"goodbye\")

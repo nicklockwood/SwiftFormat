@@ -4238,7 +4238,7 @@ Remove semicolons.
 
 Option | Description
 --- | ---
-`--semicolons` | Allow semicolons: "inline-only" (default) or "never"
+`--semicolons` | Allow semicolons: "inline-only" (default), "inline-blocks-only" or "never"
 
 <details>
 <summary>Examples</summary>
@@ -4260,6 +4260,16 @@ Option | Description
 +     bar()
 +     baz()
   }
+```
+
+With `--semicolons inline-blocks-only`, semicolons are preserved between
+statements in single-line braced blocks and closures, but not elsewhere.
+
+```diff
+- foo(); bar()
++ foo()
++ bar()
+  if check { foo(); bar() }
 ```
 
 ```diff

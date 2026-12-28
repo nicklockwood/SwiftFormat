@@ -408,6 +408,13 @@ final class ArgumentsTests: XCTestCase {
         XCTAssertEqual(argumentsFor(Options(formatOptions: options), excludingDefaults: true)["wrap-single-line-enum-cases"], "true")
     }
 
+    func testInlineBlocksOnlySemicolonsOption() throws {
+        XCTAssertEqual(FormatOptions.default.semicolons, .inlineOnly)
+        let options = try XCTUnwrap(formatOptionsFor(["semicolons": "inline-blocks-only"]))
+        XCTAssertEqual(options.semicolons, .inlineBlocksOnly)
+        XCTAssertEqual(argumentsFor(Options(formatOptions: options), excludingDefaults: true)["semicolons"], "inline-blocks-only")
+    }
+
     func testFileHeaderOptionToArguments() {
         let options = FormatOptions(fileHeader: "//  Hello World\n//  Goodbye World")
         let args = argumentsFor(Options(formatOptions: options), excludingDefaults: true)

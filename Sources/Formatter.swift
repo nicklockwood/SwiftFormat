@@ -54,6 +54,8 @@ public final class Formatter: NSObject {
                 self.options = options
                 tempOptions = nil
             }
+            updateApplicableDirectives()
+            releaseStaleCaches()
         }
     }
 
@@ -94,13 +96,30 @@ public final class Formatter: NSObject {
         var declarationsAreStale = false
         var imports: (mutationCount: Int, value: [[ImportRange]])?
         var enclosingStringDelimiters: (mutationCount: Int, value: [Int?])?
+        var variableAndFunctionIndices: (mutationCount: Int, value: [String: [Int]])?
+        var explicitBindingTypes: (mutationCount: Int, value: [String: [ExplicitBindingType]])?
+        var endOfBraceScopes: (mutationCount: Int, value: [Int: Int?]) = (0, [:])
+        var closures: (mutationCount: Int, value: [Int: Bool]) = (0, [:])
+        var enclosingScopes: (mutationCount: Int, value: [Int: Int?]) = (0, [:])
         var currentFileProjectIndex: (mutationCount: Int, path: String, value: ProjectIndex)?
     }
 
-    /// Whether `parseDeclarations()` would produce the same result for every rule.
+    /// The distinct keywords, identifiers, operators, delimiters and scopes in the file, or nil until needed.
+    /// Updated as tokens are added but not as they're removed, so may include tokens that no longer exist.
+    private var distinctTokens: Set<Token>?
+
+    /// Returns false if the file definitely doesn't contain the given token
+    private func mayContain(_ token: Token) -> Bool {
+        guard token.isTrackedAsDistinct else { return true }
+        let distinctTokens = distinctTokens ?? Set(tokens.lazy.filter(\.isTrackedAsDistinct))
+        self.distinctTokens = distinctTokens
+        return distinctTokens.contains(token)
+    }
+
+    /// Whether `parseDeclarations()` would include every declaration in the file, so can be shared between rules.
     /// Directives, a formatting range, or a rule disabled by a parsing error all exclude declarations.
     var canCacheDeclarations: Bool {
-        directives.isEmpty && range == nil && !ruleDisabled
+        applicableDirectives.isEmpty && range == nil && !ruleDisabled
     }
 
     /// Marks the cached result of `parseDeclarations()` as stale, e.g. after a declaration's
@@ -116,8 +135,33 @@ public final class Formatter: NSObject {
         derivedCaches = DerivedCaches()
     }
 
+    /// Releases outdated values that contain auto-updating references, since these would
+    /// otherwise have to be updated each time a token is added or removed.
+    private func releaseStaleCaches() {
+        if let cached = derivedCaches.declarations, cached.mutationCount != mutationCount {
+            derivedCaches.declarations = nil
+        }
+        if let cached = derivedCaches.explicitBindingTypes, cached.mutationCount != mutationCount {
+            derivedCaches.explicitBindingTypes = nil
+        }
+    }
+
     /// Swiftformat directives found in the file
     private var directives: [Directive] = []
+
+    /// The subset of `directives` that may affect the current rule
+    private var applicableDirectives: [Directive] = []
+
+    private func updateApplicableDirectives() {
+        // Options apply to every rule, and are restored when reaching the directive that follows them
+        let containsOptions = directives.contains { directive in
+            if case .options = directive.type {
+                return true
+            }
+            return false
+        }
+        applicableDirectives = containsOptions ? directives : directives.filter { $0.applies(to: currentRule) }
+    }
 
     /// Whether the file contains any multiline string literals, which affect how directives apply.
     private lazy var containsMultilineStringLiteral = tokens.contains(where: \.isMultilineStringDelimiter)
@@ -147,6 +191,7 @@ public final class Formatter: NSObject {
 
         if !options.enabledRules.isEmpty {
             processDirectives()
+            updateApplicableDirectives()
         }
     }
 
@@ -173,7 +218,7 @@ public final class Formatter: NSObject {
     func isEnabled(in tokenRange: ClosedRange<Int>) -> Bool {
         guard !ruleDisabled, range?.contains(tokenRange.lowerBound) != false,
               range?.contains(tokenRange.upperBound) != false else { return false }
-        guard !directives.isEmpty else { return true }
+        guard !applicableDirectives.isEmpty else { return true }
 
         let state = (disabled, options, tempOptions)
         defer { (disabled, options, tempOptions) = state }
@@ -316,10 +361,13 @@ public final class Formatter: NSObject {
 
     /// Update `isEnabled` based on directives around the specified index
     func updateEnablement(at index: Int) {
-        if directives.isEmpty {
-            return
+        // Kept separate since this is called for every line, and most files don't contain directives
+        if !applicableDirectives.isEmpty {
+            applyDirectives(at: index)
         }
+    }
 
+    private func applyDirectives(at index: Int) {
         let physicalLine: Int
         if case let .linebreak(_, line) = tokens[index] {
             physicalLine = line + 1
@@ -330,7 +378,7 @@ public final class Formatter: NSObject {
         } else {
             physicalLine = 1
         }
-        let hasApplicableLineDirective = directives.contains { directive in
+        let hasApplicableLineDirective = applicableDirectives.contains { directive in
             guard !directive.toggle, directive.line == physicalLine else {
                 return false
             }
@@ -374,7 +422,7 @@ public final class Formatter: NSObject {
 
         var disabledCount = 0
         var disabledNext = 0
-        for directive in directives {
+        for directive in applicableDirectives {
             if directive.line > line || (directive.line == line && directive.index > tokenIndex) {
                 break
             }
@@ -534,6 +582,7 @@ public extension Formatter {
             trackChange(at: index.index, isMove: isMove)
         }
         tokens[index.index] = token
+        distinctTokens?.insert(token)
         mutationCount += 1
     }
 
@@ -733,6 +782,7 @@ public extension Formatter {
         trackChange(at: index, isMove: isMove)
         updateRange(at: index, delta: tokens.count)
         self.tokens.insert(contentsOf: tokens, at: index)
+        distinctTokens?.formUnion(tokens)
         mutationCount += 1
         if enumerationIndex >= index {
             enumerationIndex += tokens.count
@@ -749,6 +799,7 @@ public extension Formatter {
         trackChange(at: index.index)
         updateRange(at: index.index, delta: 1)
         tokens.insert(token, at: index.index)
+        distinctTokens?.insert(token)
         mutationCount += 1
         if enumerationIndex >= index.index {
             enumerationIndex += 1
@@ -794,15 +845,36 @@ public extension Formatter {
 
     /// As above, but only loops through tokens that match the specified filter block
     func forEachToken(where matching: (Token) -> Bool, _ body: (Int, Token) -> Void) {
-        forEachToken { index, token in
-            if matching(token) {
-                body(index, token)
+        guard applicableDirectives.isEmpty else {
+            forEachToken { index, token in
+                if matching(token) {
+                    body(index, token)
+                }
             }
+            return
         }
+
+        // Without any directives to apply we can skip directly to the next matching token
+        assert(enumerationIndex == -1, "forEachToken does not support re-entrancy")
+        enumerationIndex = 0
+        while enumerationIndex < tokens.count,
+              let index = tokens[enumerationIndex...].firstIndex(where: matching)
+        {
+            enumerationIndex = index
+            if isEnabled {
+                body(index, tokens[index]) // May mutate enumerationIndex
+            }
+            enumerationIndex += 1
+        }
+        enumerationIndex = -1
     }
 
     /// As above, but only loops through tokens with the specified type and string
     func forEach(_ token: Token, _ body: (Int, Token) -> Void) {
+        // Most files don't contain most tokens, so avoid searching for them
+        if applicableDirectives.isEmpty, !mayContain(token) {
+            return
+        }
         forEachToken(where: { $0 == token }, body)
     }
 
@@ -815,29 +887,46 @@ public extension Formatter {
 
     /// Returns the index of the next token in the specified range that matches the block
     func index(in range: CountableRange<Int>, where matches: (Token) -> Bool) -> Int? {
+        // This is called very frequently, so use a local copy of `tokens` to avoid an exclusivity check
+        // for each token, and only compare the contents of tokens that can start or end a scope.
+        let tokens = tokens
         let range = range.clamped(to: 0 ..< tokens.count)
         var scopeStack: [Token] = []
         for i in range {
             let token = tokens[i]
-            // TODO: find a better way to deal with this special case
-            if token == .endOfScope("#endif") {
-                while let scope = scopeStack.last, scope != .startOfScope("#if") {
-                    scopeStack.removeLast()
-                }
-            }
-            if let scope = scopeStack.last, token.isEndOfScope(scope) {
-                scopeStack.removeLast()
-                if case .linebreak = token, scopeStack.isEmpty, matches(token) {
+            switch token {
+            case .startOfScope:
+                if scopeStack.isEmpty, matches(token) {
                     return i
                 }
-            } else if token.isSwitchCaseOrDefault, scopeStack.last == .startOfScope("#if") {
-                continue
-            } else if scopeStack.isEmpty, matches(token) {
-                return i
-            } else if token.isEndOfScope {
-                return nil
-            } else if case .startOfScope = token {
                 scopeStack.append(token)
+            case let .endOfScope(string):
+                // TODO: find a better way to deal with this special case
+                if string == "#endif" {
+                    while let scope = scopeStack.last, scope != .startOfScope("#if") {
+                        scopeStack.removeLast()
+                    }
+                }
+                if let scope = scopeStack.last, token.isEndOfScope(scope) {
+                    scopeStack.removeLast()
+                } else if scopeStack.last == .startOfScope("#if"), token.isSwitchCaseOrDefault {
+                    continue
+                } else if scopeStack.isEmpty, matches(token) {
+                    return i
+                } else {
+                    return nil
+                }
+            case .linebreak:
+                if let scope = scopeStack.last, token.isEndOfScope(scope) {
+                    scopeStack.removeLast()
+                }
+                if scopeStack.isEmpty, matches(token) {
+                    return i
+                }
+            default:
+                if scopeStack.isEmpty, matches(token) {
+                    return i
+                }
             }
         }
         return nil
@@ -891,13 +980,20 @@ public extension Formatter {
 
     /// Returns the index of the last token in the specified range that matches the block
     func lastIndex(in range: CountableRange<Int>, where matches: (Token) -> Bool) -> Int? {
+        // As above, avoid an exclusivity check for each token
+        let tokens = tokens
         let range = range.clamped(to: 0 ..< tokens.count)
         var linebreakEncountered = false
         var scopeStack: [Token] = []
+        // Whether the innermost scope is one where `case`, `default` and `:` tokens aren't balanced
+        func isInUnbalancedScope() -> Bool {
+            guard case let .endOfScope(string)? = scopeStack.last else { return false }
+            return string == "}" || string == "#endif"
+        }
         for i in range.reversed() {
             let token = tokens[i]
             switch token {
-            case .startOfScope(":") where [.endOfScope("#endif"), .endOfScope("}")].contains(scopeStack.last):
+            case .startOfScope(":") where isInUnbalancedScope():
                 break
             case .startOfScope where scopeStack.last?.isEndOfScope(token) == true:
                 scopeStack.removeLast()
@@ -913,12 +1009,10 @@ public extension Formatter {
                 return i
             case .linebreak:
                 linebreakEncountered = true
-            case .endOfScope("case"), .endOfScope("default"):
-                if ![.endOfScope("#endif"), .endOfScope("}")].contains(scopeStack.last) {
-                    fallthrough
-                }
             case .endOfScope:
-                scopeStack.append(token)
+                if !token.isSwitchCaseOrDefault || !isInUnbalancedScope() {
+                    scopeStack.append(token)
+                }
             default:
                 break
             }
@@ -949,7 +1043,46 @@ public extension Formatter {
 
     /// Returns the index of the previous token at the current scope of the specified type
     func index(of type: TokenType, before index: AnyIndex, if matches: (Token) -> Bool = { _ in true }) -> Int? {
-        self.index(before: index, where: { $0.is(type) }).flatMap { matches(tokens[$0]) ? $0 : nil }
+        let previousIndex = type == .startOfScope
+            ? indexOfEnclosingScope(before: index.index)
+            : self.index(before: index, where: { $0.is(type) })
+        return previousIndex.flatMap { matches(tokens[$0]) ? $0 : nil }
+    }
+
+    /// Returns the index of the start of the scope that contains the given index.
+    /// Searches one line at a time, and caches the result for the closest linebreak in the scope,
+    /// so that looking up the scope of each element in a long list doesn't search the whole list each time.
+    private func indexOfEnclosingScope(before index: Int) -> Int? {
+        if derivedCaches.enclosingScopes.mutationCount != mutationCount {
+            derivedCaches.enclosingScopes = (mutationCount, [:])
+        }
+        var closestLinebreak: Int?
+        var enclosingScope: Int?
+        var searchIndex = index
+        while searchIndex > 0 {
+            // Later searches start with the linebreak that the previous search ended at
+            var isFirstLinebreak = closestLinebreak != nil
+            guard let match = lastIndex(in: 0 ..< searchIndex, where: { token in
+                guard token.isLinebreak else { return token.isStartOfScope }
+                defer { isFirstLinebreak = false }
+                return !isFirstLinebreak
+            }) else { break }
+
+            guard tokens[match].isLinebreak else {
+                enclosingScope = match
+                break
+            }
+            if let cachedScope = derivedCaches.enclosingScopes.value[match] {
+                enclosingScope = cachedScope
+                break
+            }
+            closestLinebreak = closestLinebreak ?? match
+            searchIndex = match + 1
+        }
+        if let closestLinebreak {
+            derivedCaches.enclosingScopes.value[closestLinebreak] = .some(enclosingScope)
+        }
+        return enclosingScope
     }
 
     /// Returns the previous token at the current scope that matches the block
@@ -1098,6 +1231,18 @@ public extension Formatter {
     /// Unregisters the given reference so it will no longer be notified of modifications.
     internal func unregisterAutoUpdatingReference(_ reference: AutoUpdatingReference) {
         autoUpdatingReferences[ObjectIdentifier(reference)] = nil
+    }
+}
+
+private extension Token {
+    /// Whether this token is likely to occur many times in a file, unlike e.g. comments and line numbers
+    var isTrackedAsDistinct: Bool {
+        switch self {
+        case .keyword, .identifier, .operator, .delimiter, .startOfScope, .endOfScope:
+            return true
+        case .number, .linebreak, .stringBody, .space, .commentBody, .error:
+            return false
+        }
     }
 }
 

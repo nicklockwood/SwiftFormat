@@ -21,7 +21,9 @@ public extension FormatRule {
             default:
                 return
             }
-            guard var endIndex = formatter.index(of: .startOfScope("{"), after: i) else {
+            guard var endIndex = formatter.index(of: .startOfScope("{"), after: i),
+                  formatter.tokens[i ..< endIndex].contains(.operator("&&", .infix))
+            else {
                 return
             }
             if formatter.options.swiftVersion < "5.3", formatter.isInResultBuilder(at: i) {

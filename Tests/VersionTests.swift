@@ -39,6 +39,14 @@ final class VersionTests: XCTestCase {
         XCTAssertEqual(version, "3.0-PREVIEW-4")
     }
 
+    func testParseMalformedVersions() {
+        XCTAssertNil(Version(rawValue: ".5"))
+        XCTAssertNil(Version(rawValue: "v5"))
+        XCTAssertEqual(Version(rawValue: "5.")?.rawValue, "5.")
+        XCTAssertEqual(Version(rawValue: "5..1")?.rawValue, "5..1")
+        XCTAssertGreaterThan(Version(rawValue: "12345678901.0") ?? "0", "5.10")
+    }
+
     func testComparison() {
         let version = Version(rawValue: "3.1.5")
         XCTAssertLessThan(version ?? "0", "3.2")

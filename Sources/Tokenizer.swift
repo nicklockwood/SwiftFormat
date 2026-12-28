@@ -330,6 +330,9 @@ public extension Token {
             if string.hasPrefix("$") {
                 return String(string.dropFirst())
             }
+            guard string.utf8.contains(UInt8(ascii: "`")) else {
+                return string
+            }
             return string.replacingOccurrences(of: "`", with: "")
         case let .number(string, .integer), let .number(string, .decimal):
             return string.replacingOccurrences(of: "_", with: "")
@@ -502,7 +505,7 @@ public extension Token {
 
     var isSwitchCaseOrDefault: Bool {
         if case let .endOfScope(string) = self {
-            return ["case", "default"].contains(string)
+            return string == "case" || string == "default"
         }
         return self == .keyword("@unknown") // support `@unknown default` as well
     }
@@ -599,6 +602,9 @@ public extension Token {
             case "#if":
                 return closing == "#endif"
             default:
+                if closing == "\"" || closing == "\"\"\"" {
+                    return true
+                }
                 if let delimiterType = stringDelimiterType {
                     let quotes = delimiterType.isRegex ? "/" : (
                         delimiterType.isMultiline ? "\"\"\"" : "\""
@@ -1478,6 +1484,8 @@ public func tokenize(_ source: String) -> [Token] {
                         tokens[index] = .space(offset)
                     }
                 }
+                // Interpolated expressions may have been moved by the changes above
+                lastOperator = (nil, 0)
                 tokens.append(.endOfScope("\(delimiter)\(terminator)"))
                 scopeIndexStack.removeLast()
                 return
@@ -1663,6 +1671,7 @@ public func tokenize(_ source: String) -> [Token] {
     }
 
     func stitchOperators(at index: Int) {
+        lastOperator = (nil, 0)
         guard case var .operator(string, _) = tokens[index] else {
             assertionFailure()
             return
@@ -1733,6 +1742,7 @@ public func tokenize(_ source: String) -> [Token] {
         guard let prevNonSpaceIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: i) else {
             if string == "/" {
                 tokens[i] = .startOfScope("/")
+                lastOperator = (nil, 0)
             } else if tokens.count > i + 1 {
                 tokens[i] = .operator(string, .prefix)
             }
@@ -1818,6 +1828,7 @@ public func tokenize(_ source: String) -> [Token] {
                    ].contains(prevNonSpaceToken)
                 {
                     tokens[i] = .startOfScope("/")
+                    lastOperator = (nil, 0)
                 } else if prevToken.isLvalue {
                     type = .postfix
                     break
@@ -1864,6 +1875,19 @@ public func tokenize(_ source: String) -> [Token] {
             index -= 1
         }
         return nil
+    }
+
+    // The last operator before `endIndex`, which must be reset if operators before it are added, removed or moved
+    var lastOperator: (index: Int?, endIndex: Int) = (nil, 0)
+
+    // As above, but only searches tokens that were added since the previous call
+    func indexOfLastOperator(before index: Int) -> Int? {
+        guard index >= lastOperator.endIndex else {
+            return tokens[..<index].lastIndex(where: \.isOperator)
+        }
+        let newOperator = tokens[lastOperator.endIndex ..< index].lastIndex(where: \.isOperator)
+        lastOperator = (newOperator ?? lastOperator.index, index)
+        return lastOperator.index
     }
 
     func index(of type: TokenType, after index: Int) -> Int? {
@@ -1983,7 +2007,7 @@ public func tokenize(_ source: String) -> [Token] {
                     break
                 }
             }
-            if let lastOperatorIndex = index(of: .operator, before: count - 1) {
+            if let lastOperatorIndex = indexOfLastOperator(before: count - 1) {
                 // Set operator type
                 setOperatorType(at: lastOperatorIndex)
             }

@@ -405,6 +405,77 @@ final class PreferKeyPathTests: XCTestCase {
         testFormatting(for: input, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
     }
 
+    func testReceiverFromInnermostScopeIsUsed() {
+        let input = """
+        struct Item {
+            let value: Int?
+            let count: Int
+        }
+
+        let items: [Item] = []
+
+        func values(items: Item?) {
+            let a = items.flatMap { $0.value }
+            let b = items.flatMap { $0.count }
+        }
+        """
+        let output = """
+        struct Item {
+            let value: Int?
+            let count: Int
+        }
+
+        let items: [Item] = []
+
+        func values(items: Item?) {
+            let a = items.flatMap(\\.value)
+            let b = items.flatMap { $0.count }
+        }
+        """
+        testFormatting(for: input, output, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
+    }
+
+    func testClosureArgumentShadowingFunctionArgumentKeepsClosure() {
+        let input = """
+        struct Item {
+            let value: Int?
+        }
+
+        func values(items: [Item]) {
+            let result = other.map { items in
+                items.compactMap { $0.value }
+            }
+        }
+        """
+        testFormatting(for: input, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
+    }
+
+    func testRedeclaredReceiverKeepsClosure() {
+        let input = """
+        struct Item {
+            let value: Int?
+        }
+
+        func values(items: [Item]) {
+            let items: [Other] = others()
+            let result = items.compactMap { $0.value }
+        }
+        """
+        testFormatting(for: input, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
+    }
+
+    func testMemberSharingNameWithVariableKeepsClosure() {
+        let input = """
+        struct Item {
+            let value: Int?
+        }
+
+        let items: [Item] = []
+        let result = other.items.compactMap { $0.value }
+        """
+        testFormatting(for: input, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
+    }
+
     func testNoKeyPathInsideSwiftTestingExpectations() {
         let input = """
         @Test func values() throws {
@@ -495,6 +566,97 @@ final class PreferKeyPathTests: XCTestCase {
         testFormatting(for: input, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
     }
 
+    func testStaticMemberOfProtocolTypeSharingNameWithInstancePropertyKeepsClosure() {
+        let input = """
+        protocol Proto {
+            static var name: String { get }
+        }
+
+        struct Item {
+            let name: String
+        }
+
+        func names(lists: [[Proto.Type]], values: [String: Proto.Type]) {
+            let types = [Foo.self as Proto.Type]
+            let a = types.map { $0.name }
+            let b = lists[0].map { $0.name }
+            let c = values.values.map { $0.name }
+            let d = allTypes().map { $0.name }
+        }
+        """
+        testFormatting(for: input, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
+    }
+
+    func testStaticMemberOfTypealiasedProtocolTypeKeepsClosure() {
+        let input = """
+        protocol Proto {
+            static var name: String { get }
+        }
+
+        struct Item {
+            let name: String
+        }
+
+        typealias ProtoType = Proto.Type
+
+        func names(of types: [ProtoType]) -> [String] {
+            types.map { $0.name }
+        }
+        """
+        testFormatting(for: input, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
+    }
+
+    func testStaticMemberOfNestedProtocolTypeKeepsClosure() {
+        let input = """
+        protocol Proto {
+            static var name: String { get }
+        }
+
+        struct Item {
+            let type: Proto.Type
+            let detail: Detail
+        }
+
+        struct Detail {
+            let name: String
+        }
+
+        let items: [Item] = []
+        let a = items.map { $0.type.name }
+        let b = items.map { $0.detail.name }
+        """
+        let output = """
+        protocol Proto {
+            static var name: String { get }
+        }
+
+        struct Item {
+            let type: Proto.Type
+            let detail: Detail
+        }
+
+        struct Detail {
+            let name: String
+        }
+
+        let items: [Item] = []
+        let a = items.map { $0.type.name }
+        let b = items.map(\\.detail.name)
+        """
+        testFormatting(for: input, output, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
+    }
+
+    func testStaticMemberOfPrivateProtocolTypeKeepsClosure() {
+        let input = """
+        private protocol Proto {
+            static var name: String { get }
+        }
+
+        let names = allTypes().map { $0.name }
+        """
+        testFormatting(for: input, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
+    }
+
     func testMetatypeReceiverFromUnrelatedScopeIsNotUsed() {
         let input = """
         func names(of values: [Proto.Type]) -> [String] {
@@ -512,6 +674,28 @@ final class PreferKeyPathTests: XCTestCase {
 
         func names(of values: [Item]) -> [String] {
             values.map(\\.name)
+        }
+        """
+        testFormatting(for: input, output, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
+    }
+
+    func testShadowedMetatypeReceiverIsNotUsed() {
+        let input = """
+        func names(of values: [Proto.Type]) {
+            let a = values.map { $0.name }
+            do {
+                let values: [Item] = items()
+                let b = values.map { $0.name }
+            }
+        }
+        """
+        let output = """
+        func names(of values: [Proto.Type]) {
+            let a = values.map { $0.name }
+            do {
+                let values: [Item] = items()
+                let b = values.map(\\.name)
+            }
         }
         """
         testFormatting(for: input, output, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
@@ -551,11 +735,13 @@ final class PreferKeyPathTests: XCTestCase {
         let input = """
         let a = Reporters.all.map { $0.name }
         let b = reporters.map { $0.fileExtension }
+        let rules: [Rule] = []
         let c = rules.map { $0.name }
         """
         let output = """
         let a = Reporters.all.map { $0.name }
         let b = reporters.map { $0.fileExtension }
+        let rules: [Rule] = []
         let c = rules.map(\\.name)
         """
         _ = FormatRules.all

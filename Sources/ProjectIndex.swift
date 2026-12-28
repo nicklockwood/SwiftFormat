@@ -1593,12 +1593,15 @@ struct ProjectIndex {
         }
     }
 
-    /// Whether a project-defined protocol, or an extension of it in the same module,
-    /// declares a static property with the given name.
-    func isStaticPropertyOfProtocol(named name: String) -> Bool {
-        protocolsByModule.contains { key in
-            staticPropertiesByModule[TypeKey(moduleIdentifier: key.moduleIdentifier, name: "\(key.name).\(name)")] != nil
-        }
+    /// Names of static properties declared in project-defined protocols, or in extensions of them in the same module.
+    func staticPropertyNamesOfProtocols() -> Set<String> {
+        Set(staticPropertiesByModule.flatMap { key, properties in
+            properties.filter {
+                // Unlike `protocolsByModule`, `typesByModule` includes private protocols
+                let owner = TypeKey(moduleIdentifier: key.moduleIdentifier, name: $0.declaringType)
+                return typesByModule[owner]?.contains(where: \.isProtocol) == true
+            }.map(\.name)
+        })
     }
 
     /// Whether a project-defined type with the given name is declared with `@dynamicMemberLookup`

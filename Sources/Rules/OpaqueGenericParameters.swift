@@ -209,6 +209,12 @@ public extension FormatRule {
                 return
             }
 
+            // Removing parts of the signature would also delete the comments written there
+            let signatureRanges = [genericParameterRange] + [declaration.whereClauseRange].compactMap { $0 }
+            if signatureRanges.contains(where: { formatter.tokens[$0].contains(where: \.isComment) }) {
+                return
+            }
+
             // We perform modifications to the function signature in reverse order
             // so we don't invalidate any of the indices we've recorded. So first
             // we remove components of the where clause.

@@ -72,6 +72,15 @@ public extension FormatRule {
 extension Formatter {
     func simplifyGenericConstraints(genericStartIndex: Int, genericEndIndex _: Int, whereIndex: Int) {
         // Parse generics from angle brackets
+        // Moving constraints out of the where clause would delete the comments written there
+        var commentRange = parseGenericTypes(from: whereIndex).range
+        if let braceIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: commentRange.upperBound),
+           tokens[braceIndex] == .startOfScope("{")
+        {
+            commentRange = commentRange.lowerBound ... braceIndex
+        }
+        guard !tokens[commentRange].contains(where: \.isComment) else { return }
+
         var genericTypes = [Formatter.GenericType]()
         parseGenericTypes(
             from: genericStartIndex,

@@ -1593,6 +1593,14 @@ struct ProjectIndex {
         }
     }
 
+    /// Whether a project-defined protocol, or an extension of it in the same module,
+    /// declares a static property with the given name.
+    func isStaticPropertyOfProtocol(named name: String) -> Bool {
+        protocolsByModule.contains { key in
+            staticPropertiesByModule[TypeKey(moduleIdentifier: key.moduleIdentifier, name: "\(key.name).\(name)")] != nil
+        }
+    }
+
     /// Whether a project-defined type with the given name is declared with `@dynamicMemberLookup`
     /// in any module containing the current file.
     func isDynamicMemberLookupType(named name: String, visibleFrom fileURL: URL) -> Bool {

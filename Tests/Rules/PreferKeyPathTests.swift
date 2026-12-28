@@ -437,4 +437,138 @@ final class PreferKeyPathTests: XCTestCase {
         """
         testFormatting(for: input, output, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
     }
+
+    func testStaticMemberOfProtocolTypeKeepsClosure() {
+        let input = """
+        protocol Proto {
+            static var name: String { get }
+        }
+
+        struct Item {
+            let name: String
+        }
+
+        let list: [Proto.Type] = []
+        let optionalList: [any Proto.Type]? = nil
+        let items: [Item] = []
+        let a = list.map { $0.name }
+        let b = optionalList?.map { $0.name }
+        let c = items.map { $0.name }
+        """
+        let output = """
+        protocol Proto {
+            static var name: String { get }
+        }
+
+        struct Item {
+            let name: String
+        }
+
+        let list: [Proto.Type] = []
+        let optionalList: [any Proto.Type]? = nil
+        let items: [Item] = []
+        let a = list.map { $0.name }
+        let b = optionalList?.map { $0.name }
+        let c = items.map(\\.name)
+        """
+        testFormatting(for: input, output, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
+    }
+
+    func testStaticMemberOfProtocolTypeWithUnknownReceiverKeepsClosure() {
+        let input = """
+        protocol Command {
+            static var configuration: Configuration { get }
+        }
+
+        extension Command {
+            static var name: String {
+                configuration.name ?? "command"
+            }
+        }
+
+        func names(of commands: [Command.Type]) {
+            let parents = commands.dropLast()
+            let a = parents.map { $0.name }
+            let b = commands.reversed().map { $0.configuration.version }
+        }
+        """
+        testFormatting(for: input, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
+    }
+
+    func testMetatypeReceiverFromUnrelatedScopeIsNotUsed() {
+        let input = """
+        func names(of values: [Proto.Type]) -> [String] {
+            values.map { $0.name }
+        }
+
+        func names(of values: [Item]) -> [String] {
+            values.map { $0.name }
+        }
+        """
+        let output = """
+        func names(of values: [Proto.Type]) -> [String] {
+            values.map { $0.name }
+        }
+
+        func names(of values: [Item]) -> [String] {
+            values.map(\\.name)
+        }
+        """
+        testFormatting(for: input, output, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
+    }
+
+    func testStaticMemberOfConcreteTypeDoesNotPreventKeyPath() {
+        let input = """
+        enum Constants {
+            static let count = 5
+        }
+
+        let a = values.map { $0.count }
+        """
+        let output = """
+        enum Constants {
+            static let count = 5
+        }
+
+        let a = values.map(\\.count)
+        """
+        testFormatting(for: input, output, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
+    }
+
+    func testStaticMemberOfProtocolTypeFromProjectIndex() throws {
+        let declarations = """
+        protocol Reporter {
+            static var name: String { get }
+            static var fileExtension: String { get }
+        }
+        enum Reporters {
+            static let all: [Reporter.Type] = []
+        }
+        struct Rule {
+            let name: String
+        }
+        """
+        let input = """
+        let a = Reporters.all.map { $0.name }
+        let b = reporters.map { $0.fileExtension }
+        let c = rules.map { $0.name }
+        """
+        let output = """
+        let a = Reporters.all.map { $0.name }
+        let b = reporters.map { $0.fileExtension }
+        let c = rules.map(\\.name)
+        """
+        _ = FormatRules.all
+        let fileURL = URL(fileURLWithPath: "/Project/Call.swift")
+        let project = ProjectIndex(files: [
+            "/Project/Types.swift": makeSourceFileIndex(from: declarations, moduleIdentifiers: ["App"]),
+            fileURL.path: makeSourceFileIndex(from: input, moduleIdentifiers: ["App"]),
+        ])
+        let result = try applyRules(
+            [.preferKeyPath], to: tokenize(input), with: FormatOptions(swiftVersion: "5.2"),
+            trackChanges: false, range: nil,
+            context: FormattingContext(currentFileURL: fileURL, projectIndex: project)
+        )
+        XCTAssertEqual(sourceCode(for: result.tokens), output)
+    }
 }

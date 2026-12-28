@@ -14,7 +14,7 @@ public extension FormatRule {
         orderAfter: [.redundantCompactMap]
     ) { formatter in
         let bindings = formatter.tokens.contains(where: {
-            $0 == .identifier("compactMap") || $0 == .identifier("flatMap")
+            $0 == .identifier("compactMap") || $0 == .identifier("flatMap") || $0 == .identifier("Type")
         }) ? formatter.explicitBindingTypes() : [:]
         lazy var project: ProjectIndex = formatter.projectIndexOrCurrentFile()
         formatter.forEach(.startOfScope("{")) { i, _ in
@@ -61,6 +61,8 @@ public extension FormatRule {
             } else if label != nil {
                 return
             }
+            let functionIndex = parenthesized
+                ? formatter.index(of: .nonSpaceOrLinebreak, before: prevIndex) : prevIndex
             var replacementTokens: [Token]
             if nextIndex == lastIndex {
                 // https://bugs.swift.org/browse/SR-12897
@@ -68,14 +70,14 @@ public extension FormatRule {
                 replacementTokens = tokenize("\\.self")
             } else {
                 let tokens = formatter.tokens[nextIndex + 1 ... lastIndex]
-                guard tokens.allSatisfy({ $0.isSpace || $0.isIdentifier || $0.isOperator(".") }) else {
-                    return
-                }
+                guard tokens.allSatisfy({ $0.isSpace || $0.isIdentifier || $0.isOperator(".") }),
+                      let functionIndex, !formatter.mayAccessStaticProtocolMember(
+                          in: tokens, passedToFunctionAt: functionIndex, bindings: bindings, project: project
+                      )
+                else { return }
                 replacementTokens = [.operator("\\", .prefix)] + tokens
             }
             if ["compactMap", "flatMap"].contains(name) {
-                let functionIndex = parenthesized
-                    ? formatter.index(of: .nonSpaceOrLinebreak, before: prevIndex) : prevIndex
                 guard let functionIndex,
                       let dot = formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: functionIndex),
                       formatter.tokens[dot].isOperator("."),
@@ -135,6 +137,37 @@ extension Formatter {
             index = scope
         }
         return false
+    }
+
+    /// Whether a closure body like `$0.foo` might access a static member of a protocol type, as in
+    /// `[Foo.Type].map { $0.foo }`. Key paths can't refer to these. Leaving a closure unchanged is
+    /// always safe, so any matching declaration is enough.
+    func mayAccessStaticProtocolMember(
+        in body: ArraySlice<Token>,
+        passedToFunctionAt functionIndex: Int,
+        bindings: [String: [ExplicitBindingType]],
+        project: ProjectIndex
+    ) -> Bool {
+        func containsMetatype(_ type: String) -> Bool {
+            let tokens = tokenize(type)
+            return zip(tokens, tokens.dropFirst()).contains { $0.isOperator(".") && $1 == .identifier("Type") }
+        }
+        var receiver: String?
+        if let dot = index(of: .nonSpaceOrCommentOrLinebreak, before: functionIndex), tokens[dot].isOperator(".") {
+            receiver = tokens[..<dot].last(where: { !$0.isSpaceOrCommentOrLinebreak && !$0.isUnwrapOperator })?.string
+        }
+        if let receiver, bindings[receiver, default: []].contains(where: {
+            $0.scope?.range.contains(functionIndex) != false && containsMetatype($0.type)
+        }) {
+            return true
+        }
+        // The type of the receiver often isn't known, so check whether a protocol declares the member
+        let members = body.filter(\.isIdentifier).map(\.string).filter(project.isStaticPropertyOfProtocol(named:))
+        guard !members.isEmpty else { return false }
+        let fileURL = currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")
+        let properties = project.propertyDeclarations(visibleFrom: fileURL)
+        return properties.contains { $0.name == receiver && $0.type.map(containsMetatype) == true } ||
+            members.contains { member in !properties.contains { !$0.isStatic && $0.name == member } }
     }
 
     func keyPathResultIsCompatible(

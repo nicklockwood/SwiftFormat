@@ -24,6 +24,10 @@ public extension FormatRule {
             }) else {
                 return
             }
+            // `PHFetchResult` has a `count` property but doesn't have an `isEmpty` property
+            if formatter.last(.nonSpaceOrCommentOrLinebreak, before: dotIndex) == .identifier("fetchResult") {
+                return
+            }
             var isOptional = false
             var index = dotIndex
             var wasIdentifier = false

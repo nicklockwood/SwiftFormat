@@ -760,9 +760,10 @@ public extension FormatRule {
                     stringBodyIndentStack.append("")
                 }
                 if linewrapped, formatter.options.xcodeIndentation,
-                   let conformanceIndent = formatter.indentForTypeConformances(at: i)
+                   let alignedIndent = formatter.indentForTypeConformances(at: i) ??
+                   formatter.indentForWhereClauseRequirements(at: i)
                 {
-                    indent = conformanceIndent
+                    indent = alignedIndent
                 }
                 // Avoid indenting commented code
                 guard !formatter.isCommentedCode(at: nextNonSpaceIndex) else {
@@ -1199,6 +1200,44 @@ extension Formatter {
         else { return nil }
 
         return spaceEquivalentToTokens(from: startOfLine(at: first.index), upTo: first.index)
+    }
+
+    /// Xcode aligns the wrapped requirements of a declaration's generic `where` clause
+    /// with the first requirement in the clause.
+    func indentForWhereClauseRequirements(at i: Int) -> String? {
+        guard last(.nonSpaceOrCommentOrLinebreak, before: i) == .delimiter(","),
+              let whereIndex = index(before: i, where: { $0.isKeyword && $0 != .keyword("repeat") }),
+              tokens[whereIndex] == .keyword("where"),
+              let keywordIndex = index(before: whereIndex, where: {
+                  $0.isKeyword && !$0.isAttribute && !["throws", "rethrows", "repeat"].contains($0.string)
+              }),
+              case let .keyword(keyword) = tokens[keywordIndex],
+              Token.swiftTypeKeywords.contains(keyword) || tokens[keywordIndex].isFunctionDeclarationKeyword
+              || ["associatedtype", "typealias"].contains(keyword),
+              let firstIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: whereIndex)
+        else { return nil }
+
+        // Lines nested inside a requirement are indented relative to the declaration rather than
+        // the requirement, so only align the clause if every requirement fits on a single line
+        var requirementIndex = firstIndex
+        while true {
+            let endOfLine = endOfLine(at: requirementIndex)
+            guard let lastIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: endOfLine),
+                  !tokens[lastIndex].isOperator(ofType: .infix),
+                  next(.nonSpaceOrCommentOrLinebreak, after: endOfLine)?.isOperator(ofType: .infix) != true
+            else { return nil }
+            if let scopeStart = startOfScope(at: lastIndex + 1), scopeStart > whereIndex,
+               tokens[scopeStart] != .startOfScope("{")
+            {
+                return nil
+            }
+            guard tokens[lastIndex] == .delimiter(","),
+                  let nextIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: lastIndex)
+            else { break }
+            requirementIndex = nextIndex
+        }
+
+        return spaceEquivalentToTokens(from: startOfLine(at: firstIndex), upTo: firstIndex)
     }
 
     func isWrappedDeclaration(at i: Int) -> Bool {

@@ -164,6 +164,8 @@
 		E4FABAD6202FEF060065716E /* OptionDescriptor.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4FABAD4202FEF060065716E /* OptionDescriptor.swift */; };
 		E4FABAD7202FEF060065716E /* OptionDescriptor.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4FABAD4202FEF060065716E /* OptionDescriptor.swift */; };
 		E4FABAD8202FEF060065716E /* OptionDescriptor.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4FABAD4202FEF060065716E /* OptionDescriptor.swift */; };
+		F46A1BC4C4504D75A8A02013 /* OptionsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4962DDF203F3CD500A02013 /* OptionsStore.swift */; };
+		F46A1BC4C4504D75A8A02014 /* XcodeOptionsStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F46A1BC4C4504D75A8A02015 /* XcodeOptionsStoreTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -304,6 +306,7 @@
 		E4E4D3C82033F17C000D7CB1 /* EnumAssociable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnumAssociable.swift; sourceTree = "<group>"; };
 		E4E4D3CD2033F1EF000D7CB1 /* EnumAssociableTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnumAssociableTests.swift; sourceTree = "<group>"; };
 		E4FABAD4202FEF060065716E /* OptionDescriptor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OptionDescriptor.swift; sourceTree = "<group>"; };
+		F46A1BC4C4504D75A8A02015 /* XcodeOptionsStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XcodeOptionsStoreTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -466,6 +469,7 @@
 				01F3DF8F1DBA003E00454944 /* InferenceTests.swift */,
 				01BEC5762236E1A700D0DD83 /* MetadataTests.swift */,
 				E43EF47B202FF47C00E523BD /* OptionDescriptorTests.swift */,
+				F46A1BC4C4504D75A8A02015 /* XcodeOptionsStoreTests.swift */,
 				01426E4D23AA29B100E7D871 /* ParsingHelpersTests.swift */,
 				2EF737532C5E897800128F91 /* ProjectFilePaths.swift */,
 				013DEDA2306F09BF005941A5 /* ProjectIndexTests.swift */,
@@ -950,6 +954,8 @@
 				E4E4D3CE2033F1EF000D7CB1 /* EnumAssociableTests.swift in Sources */,
 				2EDC9DDF2CCE9BC70085DBE2 /* DeclarationV2Tests.swift in Sources */,
 				E43EF47C202FF47C00E523BD /* OptionDescriptorTests.swift in Sources */,
+				F46A1BC4C4504D75A8A02013 /* OptionsStore.swift in Sources */,
+				F46A1BC4C4504D75A8A02014 /* XcodeOptionsStoreTests.swift in Sources */,
 				01045A9E2119A37F00D2BE3D /* ArgumentsTests.swift in Sources */,
 				01BEC5772236E1A700D0DD83 /* MetadataTests.swift in Sources */,
 				01F3DF901DBA003E00454944 /* InferenceTests.swift in Sources */,
@@ -1369,6 +1375,7 @@
 				MACOSX_DEPLOYMENT_TARGET = 10.14;
 				PRODUCT_BUNDLE_IDENTIFIER = com.charcoaldesign.SwiftFormatTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SWIFTFORMAT_XCODE_OPTIONS_TESTS";
 				SWIFT_SWIFT3_OBJC_INFERENCE = Off;
 			};
 			name = Debug;
@@ -1390,6 +1397,7 @@
 				MACOSX_DEPLOYMENT_TARGET = 10.14;
 				PRODUCT_BUNDLE_IDENTIFIER = com.charcoaldesign.SwiftFormatTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SWIFTFORMAT_XCODE_OPTIONS_TESTS";
 				SWIFT_SWIFT3_OBJC_INFERENCE = Off;
 			};
 			name = Release;

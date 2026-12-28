@@ -21,12 +21,13 @@ public extension FormatRule {
                let prevTokenIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: i)
             {
                 let prevToken = formatter.tokens[prevTokenIndex]
-                if prevToken == .keyword("return") || (
+                if prevToken == .keyword("return") || nextToken == .startOfScope("{") || (
                     formatter.options.swiftVersion < "3" &&
                         // Might be a traditional for loop (not supported in Swift 3 and above)
                         formatter.currentScope(at: i) == .startOfScope("(")
                 ) {
-                    // Not safe to remove or replace
+                    // Not safe to remove or replace: a directly following closure could
+                    // otherwise be parsed as a trailing closure of the previous expression.
                 } else if case .identifier = prevToken, formatter.last(
                     .nonSpaceOrCommentOrLinebreak, before: prevTokenIndex
                 ) == .keyword("var") {

@@ -167,6 +167,47 @@ final class SemicolonsTests: XCTestCase {
         testFormatting(for: input, rule: .semicolons, options: FormatOptions(semicolons: .inlineBlocksOnly))
     }
 
+    func testPreserveSemicolonBeforeImmediatelyInvokedClosure() {
+        let input = """
+        func run() {
+            before(); { independent() }()
+        }
+        """
+        for mode in SemicolonsMode.allCases {
+            testFormatting(for: input, rule: .semicolons, options: FormatOptions(semicolons: mode),
+                           exclude: [.redundantClosure])
+        }
+    }
+
+    func testPreserveSemicolonBeforeImmediatelyInvokedClosureOnNextLine() {
+        let input = """
+        func run() {
+            before(); // The following closure is a separate statement.
+            { independent() }()
+        }
+        """
+        for mode in SemicolonsMode.allCases {
+            testFormatting(for: input, rule: .semicolons, options: FormatOptions(semicolons: mode),
+                           exclude: [.redundantClosure])
+        }
+    }
+
+    func testSplitSemicolonBeforeParenthesizedClosure() {
+        let input = """
+        func run() {
+            before(); ({ independent() })()
+        }
+        """
+        let output = """
+        func run() {
+            before()
+            ({ independent() })()
+        }
+        """
+        testFormatting(for: input, output, rule: .semicolons,
+                       options: FormatOptions(semicolons: .inlineBlocksOnly))
+    }
+
     func testInlineBlocksOnlyPreservesSingleLineStringInterpolation() {
         let input = #"""
         let string = "\(foo { bar(); baz() })"

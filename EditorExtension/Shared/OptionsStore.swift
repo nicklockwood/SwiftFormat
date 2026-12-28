@@ -31,6 +31,10 @@
 
 import Foundation
 
+#if SWIFTFORMAT_XCODE_OPTIONS_TESTS
+    @testable import SwiftFormat
+#endif
+
 struct SavedOption {
     var argumentValue: String
     let descriptor: OptionDescriptor
@@ -74,6 +78,7 @@ struct OptionsStore {
     fileprivate typealias OptionStoreRepresentation = [ArgumentName: ArgumentValue]
 
     private let optionsKey = "format-options"
+    private let inlineBlocksOnlyKey = "format-options-semicolons-inline-blocks-only"
     private let inferOptionsKey = "infer-options"
     private let store: UserDefaults
 
@@ -178,13 +183,30 @@ extension OptionsStore {
 extension OptionsStore {
     private func clear() {
         store.set(nil, forKey: optionsKey)
+        store.removeObject(forKey: inlineBlocksOnlyKey)
     }
 
     private func load() -> OptionStoreRepresentation {
-        guard let options = store
+        guard var options = store
             .value(forKey: optionsKey) as? OptionStoreRepresentation
         else {
-            return OptionStoreRepresentation()
+            return [:]
+        }
+        // The legacy alias is a sentinel as well as a valid value in older versions.
+        // If an older version writes a canonical semicolon value, respect that change.
+        if store.bool(forKey: inlineBlocksOnlyKey), options["semicolons"] == "inline" {
+            options["semicolons"] = SemicolonsMode.inlineBlocksOnly.rawValue
+        }
+        // Preferences may have been saved by a newer version. Keep valid values and
+        // fall back per option instead of making the entire store unreadable.
+        for (id, value) in options {
+            if let descriptor = Descriptors.byName[id] {
+                if !descriptor.validateArgument(value) {
+                    options[id] = descriptor.defaultArgument
+                }
+            } else {
+                options[id] = nil
+            }
         }
         return options
     }
@@ -203,6 +225,15 @@ extension OptionsStore {
 
     /// Will replace the options with the param
     private func save(_ options: OptionStoreRepresentation) {
-        store.set(options, forKey: optionsKey)
+        var compatibleOptions = options
+        if options["semicolons"] == SemicolonsMode.inlineBlocksOnly.rawValue {
+            // Old Xcode integrations can decode "inline" but not the new mode.
+            // Store the new preference separately without changing CLI serialization.
+            compatibleOptions["semicolons"] = "inline"
+            store.set(true, forKey: inlineBlocksOnlyKey)
+        } else {
+            store.removeObject(forKey: inlineBlocksOnlyKey)
+        }
+        store.set(compatibleOptions, forKey: optionsKey)
     }
 }

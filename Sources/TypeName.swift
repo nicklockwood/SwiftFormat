@@ -144,6 +144,12 @@ extension TypeName {
         return newType.withoutParens()
     }
 
+    /// The final name in a non-optional alias reference like Namespace.Handler<Int>.
+    var referencedAliasName: String? {
+        guard !isOptionalType else { return nil }
+        return formatter.last(.identifier, in: tokens.indices)?.unescaped()
+    }
+
     /// Whether this type has a top-level optional suffix (`?` or `!`) applied to it.
     var isOptionalType: Bool {
         trailingUnwrapOperatorIndex != nil && !isClosure

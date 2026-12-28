@@ -1111,7 +1111,8 @@ final class PreferLazyMapTests: XCTestCase {
     func testPreservesNonEscapingClosureAliasInChainedMap() {
         let input = """
         enum Operations {
-            typealias Op<T> = (T) -> T
+            typealias Op<T> = Transform<T>
+            typealias Transform<T> = (T) -> T
         }
 
         func rank(_ values: [Int], key: Int, default: Operations.Op<Int>) -> Int? {
@@ -1119,6 +1120,18 @@ final class PreferLazyMapTests: XCTestCase {
                 .reduce([key]) { $0 + [$1] }
                 .map { `default`($0) }
                 .max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testPreservesClosureAliasWithNestedEscapingParameter() {
+        let input = """
+        typealias Base<T> = (T) -> Int
+        typealias Op<T> = Base<T>
+
+        func rank(_ values: [Int], op: Op<(@escaping () -> Void) -> Void>) -> Int? {
+            values.map { $0 + op { _ in } }.max()
         }
         """
         testFormatting(for: input, rule: .preferLazyMap)

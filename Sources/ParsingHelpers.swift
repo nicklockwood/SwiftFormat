@@ -4400,23 +4400,6 @@ extension Formatter {
         return parseIndex ... endOfComment
     }
 
-    /// The names of the typealiases in this file that refer to a closure type,
-    /// e.g. `Handler` in `typealias Handler<T> = (T) -> Void`
-    func closureTypealiasNames() -> Set<String> {
-        var names = Set<String>()
-        forEach(.keyword("typealias")) { typealiasIndex, _ in
-            guard let nameIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: typealiasIndex),
-                  tokens[nameIndex].isIdentifier,
-                  let equalsIndex = index(of: .operator("=", .infix), after: nameIndex),
-                  let typeIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: equalsIndex),
-                  let type = parseType(at: typeIndex),
-                  type.withoutParens().isClosure
-            else { return }
-            names.insert(tokens[nameIndex].string)
-        }
-        return names
-    }
-
     /// Parses the prorocol composition typealias declaration starting at the given `typealias` keyword index.
     /// Returns `nil` if the given index isn't a protocol composition typealias.
     func parseProtocolCompositionTypealias(at typealiasIndex: Int)

@@ -669,6 +669,16 @@ final class OpaqueGenericParametersTests: XCTestCase {
         testFormatting(for: input, output, rule: .opaqueGenericParameters, options: options)
     }
 
+    func testPreservesGenericArgumentOfIndirectClosureAlias() {
+        let input = """
+        typealias `default`<T> = Transform<T>
+        typealias Transform<T> = (T) -> Void
+
+        func run<T: Sendable>(_: `default`<T>) {}
+        """
+        testFormatting(for: input, rule: .opaqueGenericParameters, options: FormatOptions(swiftVersion: "5.7"))
+    }
+
     func testFinalGenericParamRemovedProperlyWithoutHangingComma() {
         let input = """
         func foo<Bar, Baaz>(

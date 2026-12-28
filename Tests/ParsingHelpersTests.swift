@@ -2593,6 +2593,17 @@ final class ParsingHelpersTests: XCTestCase {
         XCTAssertEqual(formatter.parseType(at: 5)?.string, "Foo<Bar, Baaz>")
     }
 
+    func testReferencedAliasName() {
+        let qualified = Formatter(tokenize("""
+        Operations.`default`<Int>
+        """))
+        let optional = Formatter(tokenize("""
+        Operations.Op<Int>?
+        """))
+        XCTAssertEqual(qualified.parseType(at: 0)?.referencedAliasName, "default")
+        XCTAssertNil(optional.parseType(at: 0)?.referencedAliasName)
+    }
+
     func testParseOptionalGenericType() {
         let formatter = Formatter(tokenize("""
         let foo: Foo<Bar, Baaz>? = .init()
@@ -2625,18 +2636,6 @@ final class ParsingHelpersTests: XCTestCase {
         let formatter = Formatter(tokenize("((Int) -> (Int, Int))"))
         let type = try XCTUnwrap(formatter.parseType(at: 0))
         XCTAssertEqual(type.withoutParens().string, "(Int) -> (Int, Int)")
-    }
-
-    func testClosureTypealiasNames() {
-        let formatter = Formatter(tokenize("""
-        typealias Callback = () -> Void
-        typealias Transform<T> = (T) -> T
-        typealias Pair = (Int) -> (Int, Int)
-        typealias Wrapped = ((Int) -> (Int, Int))
-        typealias Maybe = ((Int) -> Int)?
-        typealias Count = Int
-        """))
-        XCTAssertEqual(formatter.closureTypealiasNames(), ["Callback", "Transform", "Pair", "Wrapped"])
     }
 
     func testParseClosureType() {

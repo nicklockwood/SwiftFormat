@@ -15,7 +15,7 @@ public extension FormatRule {
     ) { formatter in
         guard formatter.tokens.contains(.identifier("map")) else { return }
         let bindings = formatter.explicitBindingTypes()
-        let closureAliases = Set(formatter.closureTypealiasNames().map { Token.identifier($0).unescaped() })
+        lazy var closureAliases = formatter.projectIndexOrCurrentFile().closureTypealiasNames
         formatter.forEach(.identifier("map")) { mapIndex, _ in
             // Require a member call with a trailing closure: something `.map { ... }`.
             // `.map(transform)` is left alone — detecting where to insert `.lazy` safely across
@@ -397,13 +397,6 @@ extension Formatter {
         assert(tokens[startOfScopeIndex] == .startOfScope("{"))
         guard let endOfScopeIndex = endOfScope(at: startOfScopeIndex) else { return true }
 
-        // Match the type name in `Operations.Op<Int>` without looking inside type arguments.
-        // An optional closure is escaping, even if its wrapped type is an alias.
-        func isClosureAlias(_ type: TypeName) -> Bool {
-            guard !closureAliases.isEmpty, !type.isOptionalType, let name = last(.identifier, in: type.tokens.indices) else { return false }
-            return closureAliases.contains(name.unescaped())
-        }
-
         var nonEscapingNames = Set<String>()
         var scopeIndex = startOfScopeIndex
         while let startIndex = startOfScope(at: scopeIndex) {
@@ -423,9 +416,10 @@ extension Formatter {
             for argument in function.arguments {
                 let type = argument.type.withoutParens()
                 let isInout = type.tokens.contains(.keyword("inout"))
-                let isNonEscapingClosure = (type.isClosure || isClosureAlias(type))
+                let isClosureAlias = type.referencedAliasName.map(closureAliases.contains) == true
+                let isNonEscapingClosure = (type.isClosure || isClosureAlias)
                     && !argument.attributes.contains("@escaping")
-                    && !argument.type.tokens.contains(.keyword("@escaping"))
+                    && index(of: .keyword("@escaping"), in: type.tokens.indices) == nil
                 if isInout || isNonEscapingClosure, let name = argument.internalLabel {
                     nonEscapingNames.insert(name)
                 }

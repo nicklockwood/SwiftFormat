@@ -467,6 +467,113 @@ final class ExtensionAccessControlTests: XCTestCase {
         testFormatting(for: input, rule: .extensionAccessControl, exclude: [.redundantPublic])
     }
 
+    func testAccessNotHoistedIfEnclosingTypeVisibilityIsLower() {
+        // `Inner` is marked `public`, but is effectively internal since `Outer` is internal
+        let input = """
+        enum Outer {
+            public struct Inner {}
+        }
+
+        extension Outer.Inner {
+            public func foo() {}
+        }
+        """
+        testFormatting(for: input, rule: .extensionAccessControl, exclude: [.redundantPublic])
+    }
+
+    func testAccessNotHoistedIfTypeExtendedToAddNestedTypeIsInternal() {
+        let input = """
+        extension Outer.Middle.Inner {
+            public func foo() {}
+        }
+
+        enum Outer {}
+
+        extension Outer {
+            public enum Middle {
+                public struct Inner {}
+            }
+        }
+        """
+        testFormatting(for: input, rule: .extensionAccessControl, exclude: [.redundantPublic])
+    }
+
+    func testPublicRemovedFromExtensionOfPublicTypeNestedInInternalType() {
+        // `public extension Outer.Inner` wouldn't compile once `redundantPublic` makes `Inner` internal
+        let input = """
+        enum Outer {
+            public struct Inner {}
+        }
+
+        extension Outer.Inner {
+            public func foo() {}
+        }
+        """
+        let output = """
+        enum Outer {
+            struct Inner {}
+        }
+
+        extension Outer.Inner {
+            func foo() {}
+        }
+        """
+        testFormatting(for: input, [output], rules: [.extensionAccessControl, .redundantPublic])
+    }
+
+    func testAccessNotHoistedIfProtocolVisibilityIsLower() {
+        let input = """
+        protocol Foo {}
+
+        extension Foo {
+            public func bar() {}
+        }
+        """
+        testFormatting(for: input, rule: .extensionAccessControl)
+    }
+
+    func testFileprivateAccessNotHoistedIfProtocolIsPrivate() {
+        let input = """
+        private protocol Foo {}
+
+        extension Foo {
+            fileprivate func bar() {}
+        }
+        """
+        testFormatting(for: input, rule: .extensionAccessControl)
+    }
+
+    func testAccessNotHoistedIfTypeIsNestedInPackageExtension() {
+        let input = """
+        public struct Foo {}
+
+        package extension Foo {
+            struct Bar {}
+        }
+
+        extension Foo.Bar {
+            public func baaz() {}
+        }
+        """
+        testFormatting(for: input, rule: .extensionAccessControl)
+    }
+
+    func testAccessNotHoistedIfTypeInPublicExtensionIsInternal() {
+        let input = """
+        public struct Foo {}
+
+        public extension Foo {
+            internal struct Bar {}
+            struct Baaz {}
+        }
+
+        extension Foo.Bar {
+            public func quux() {}
+        }
+        """
+        testFormatting(for: input, rule: .extensionAccessControl)
+    }
+
     func testFileprivateAccessNotHoistedIfTypeIsPrivate() {
         // `fileprivate extension` of a `private` type doesn't compile
         let input = """
@@ -483,6 +590,28 @@ final class ExtensionAccessControlTests: XCTestCase {
         }
         """
         testFormatting(for: input, rule: .extensionAccessControl)
+    }
+
+    func testFileprivateAccessHoistedForTypeNestedInPrivateType() {
+        let input = """
+        private enum Outer {
+            struct Inner {}
+        }
+
+        extension Outer.Inner {
+            fileprivate func foo() {}
+        }
+        """
+        let output = """
+        private enum Outer {
+            struct Inner {}
+        }
+
+        fileprivate extension Outer.Inner {
+            func foo() {}
+        }
+        """
+        testFormatting(for: input, output, rule: .extensionAccessControl, exclude: [.redundantFileprivate])
     }
 
     func testAccessHoistedForPublicNestedType() {
@@ -581,6 +710,32 @@ final class ExtensionAccessControlTests: XCTestCase {
         try testProjectFormatting(for: input, otherFile: otherFile)
     }
 
+    func testDoesNotHoistPublicOntoExtensionOfTypeNestedInInternalTypeDeclaredInOtherFile() throws {
+        let input = """
+        extension Foo.Bar {
+            public func baaz() {}
+        }
+        """
+        let otherFile = """
+        struct Foo {
+            public struct Bar {}
+        }
+        """
+        try testProjectFormatting(for: input, otherFile: otherFile)
+    }
+
+    func testDoesNotHoistPublicOntoExtensionOfInternalProtocolDeclaredInOtherFile() throws {
+        let input = """
+        extension Foo {
+            public func bar() {}
+        }
+        """
+        let otherFile = """
+        protocol Foo {}
+        """
+        try testProjectFormatting(for: input, otherFile: otherFile)
+    }
+
     func testDoesNotHoistPublicOntoExtensionOfPackageTypeDeclaredInOtherFile() throws {
         let input = """
         extension Foo {
@@ -629,21 +784,20 @@ final class ExtensionAccessControlTests: XCTestCase {
     }
 
     func testProjectIndexTypeVisibility() {
-        let fileURL = URL(fileURLWithPath: "/Project/Sources/App/Input.swift")
-        let projectIndex = ProjectIndex(files: [
-            fileURL.path: makeSourceFileIndex(from: """
+        var projectIndex = ProjectIndex(files: [
+            "/Project/Sources/App/Input.swift": makeSourceFileIndex(from: """
             public struct Foo {
                 struct Bar {}
             }
             package struct Baz {}
             """, moduleIdentifiers: ["App"]),
         ])
-        XCTAssertEqual(projectIndex.typeVisibility(named: "Foo", from: fileURL), .public)
-        XCTAssertEqual(projectIndex.typeVisibility(named: "Foo.Bar", from: fileURL), .internal)
-        XCTAssertEqual(projectIndex.typeVisibility(named: "Baz", from: fileURL), .package)
-        XCTAssertNil(projectIndex.typeVisibility(named: "Qux", from: fileURL))
-        XCTAssertNil(projectIndex.typeVisibility(
-            named: "Foo", from: URL(fileURLWithPath: "/Elsewhere/Other.swift")
-        ))
+        projectIndex.currentModuleIdentifiers = ["App"]
+        XCTAssertEqual(projectIndex.typeVisibility(named: "Foo"), .public)
+        XCTAssertEqual(projectIndex.typeVisibility(named: "Foo.Bar"), .internal)
+        XCTAssertEqual(projectIndex.typeVisibility(named: "Baz"), .package)
+        XCTAssertNil(projectIndex.typeVisibility(named: "Qux"))
+        projectIndex.currentModuleIdentifiers = ["Other"]
+        XCTAssertNil(projectIndex.typeVisibility(named: "Foo"))
     }
 }

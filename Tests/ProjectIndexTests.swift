@@ -1310,6 +1310,35 @@ final class ProjectIndexTests: XCTestCase {
         XCTAssertEqual(index.typeConformances, [])
     }
 
+    func testSourceFileIndexRecordsVisibilityOfTypesInExtensionsAndProtocols() {
+        let index = makeSourceFileIndex(
+            from: """
+            public extension Foo {
+                struct Inherited {
+                    struct Nested {}
+                }
+
+                internal struct Explicit {}
+            }
+
+            private extension Foo {
+                struct Hidden {}
+            }
+
+            private protocol Bar {}
+            """,
+            moduleIdentifiers: ["App"]
+        )
+
+        XCTAssertEqual(index.typeDeclarations, [
+            .init(name: "Foo.Inherited", visibility: "public", isGeneric: true),
+            .init(name: "Foo.Inherited.Nested", visibility: "internal", isGeneric: true),
+            .init(name: "Foo.Explicit", visibility: "internal", isGeneric: true),
+            .init(name: "Foo.Hidden", visibility: "fileprivate", isGeneric: true),
+            .init(name: "Bar", visibility: "private", isProtocol: true),
+        ])
+    }
+
     func testSourceFileIndexRoundTripsConformancesThroughCodable() throws {
         let index = makeSourceFileIndex(
             from: """
@@ -1319,7 +1348,7 @@ final class ProjectIndexTests: XCTestCase {
             moduleIdentifiers: ["App"]
         )
 
-        XCTAssertEqual(SourceFileIndex.cacheVersion, 14)
+        XCTAssertEqual(SourceFileIndex.cacheVersion, 15)
         XCTAssertEqual(try JSONDecoder().decode(
             SourceFileIndex.self,
             from: JSONEncoder().encode(index)

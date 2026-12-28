@@ -1474,7 +1474,7 @@ final class IndentTests: XCTestCase {
         """
         testFormatting(for: input, output, rule: .indent,
                        options: FormatOptions(xcodeIndentation: true),
-                       exclude: [.wrapMultilineStatementBraces, .simplifyGenericConstraints])
+                       exclude: [.wrapMultilineStatementBraces])
     }
 
     func testWhereClauseOnNewLineWithWrappedRequirementsAlignedInXcodeMode() {

@@ -100,11 +100,14 @@ public extension FormatRule {
                     replacing: startIndex ... closureCallCloseParenIndex
                 )
 
-                if needsParens {
-                    // An if/switch expression isn't valid within parens, and
-                    // a trailing line comment would comment out the closing paren.
-                    guard !hasSingleConditionalExpression,
-                          let lastBodyIndex = formatter.index(of: .nonSpaceOrLinebreak, before: closureEndIndex),
+                // An if/switch expression isn't valid within parens
+                if needsParens, hasSingleConditionalExpression {
+                    return
+                }
+
+                // A trailing line comment would comment out the closing paren, or any code following the closure call
+                if needsParens || formatter.next(.nonSpace, after: closureCallCloseParenIndex)?.isLinebreak == false {
+                    guard let lastBodyIndex = formatter.index(of: .nonSpaceOrLinebreak, before: closureEndIndex),
                           !formatter.tokens[formatter.startOfLine(at: lastBodyIndex) ... lastBodyIndex].contains(.startOfScope("//"))
                     else { return }
                 }

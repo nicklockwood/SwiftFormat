@@ -6,6 +6,10 @@ on:
       - main
       - develop
   pull_request:
+
+permissions:
+  contents: read
+
 jobs:
   check-for-changes:
     runs-on: ubuntu-latest
@@ -34,6 +38,8 @@ jobs:
           xcode-version: ${{ matrix.xcode }}
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Build and Test
         run: |
           # Set up a git user for the git tests
@@ -89,6 +95,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Build and Test
         run: |
           # Set up a git user for the git tests
@@ -121,6 +129,8 @@ jobs:
         shell: pwsh
         run: echo "C:\Program Files\Swift\ToolChain\usr\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - run: swift test
 
   command-line-tool:
@@ -140,6 +150,8 @@ jobs:
           xcode-version: ${{ matrix.xcode }}
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Build Command Line Tool
         run: xcodebuild -project SwiftFormat.xcodeproj -scheme "SwiftFormat (Command Line Tool)" -sdk macosx clean build
 
@@ -158,6 +170,8 @@ jobs:
           xcode-version: ${{ matrix.xcode }}
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Build Swift Format for Xcode app
         run: xcodebuild -project SwiftFormat.xcodeproj -scheme "SwiftFormat for Xcode" -sdk macosx clean build
 
@@ -176,6 +190,8 @@ jobs:
           xcode-version: ${{ matrix.xcode }}
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Build Editor Extension
         run: xcodebuild -project SwiftFormat.xcodeproj -scheme "SwiftFormat (Editor Extension)" -sdk macosx clean build
 
@@ -196,6 +212,8 @@ jobs:
           xcode-version: ${{ matrix.xcode }}
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Run Regression Tests
         run: xcodebuild -project SwiftFormat.xcodeproj -scheme "Regression Tests" -resultBundlePath "${{ runner.temp }}/RegressionTests.xcresult" test
 
@@ -223,5 +241,7 @@ jobs:
           xcode-version: ${{ matrix.xcode }}
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Build Target
         run: xcodebuild -project SwiftFormat.xcodeproj -scheme "Performance Tests" build

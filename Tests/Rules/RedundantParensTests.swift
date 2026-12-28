@@ -1872,4 +1872,17 @@ final class RedundantParensTests: XCTestCase {
         """
         testFormatting(for: input, rule: .redundantParens)
     }
+
+    func testParensNotRemovedAroundMultilineCompilerDirectiveCondition() {
+        let input = """
+        #if (os(iOS) ||
+            os(tvOS))
+            print("mobile")
+        #elseif (DEBUG &&
+            !BETA)
+            print("debug")
+        #endif
+        """
+        testFormatting(for: input, rule: .redundantParens, exclude: [.indent])
+    }
 }

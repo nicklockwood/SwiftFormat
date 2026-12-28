@@ -417,6 +417,143 @@ final class PreferLazyMapTests: XCTestCase {
         testFormatting(for: input, rule: .preferLazyMap)
     }
 
+    func testWildcardDoesNotShadowEscapedProperty() {
+        let input = """
+        final class Ranking {
+            var `_` = 7
+
+            func rank(_ values: [Int]) -> Int? {
+                values.map { _ in `_` + 1 }.max()
+            }
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testInsertsLazyForSubscriptLabelInClass() {
+        let input = """
+        final class Ranking {
+            func rank(_ values: [Row]) -> Int? {
+                values.map { $0[index: 2].self }.max()
+            }
+        }
+        """
+        let output = """
+        final class Ranking {
+            func rank(_ values: [Row]) -> Int? {
+                values.lazy.map { $0[index: 2].self }.max()
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .preferLazyMap)
+    }
+
+    func testInsertsLazyWhenPostfixSelfIsNotACapture() {
+        let input = """
+        func total(_ rows: [Row], weight: Int) -> Int {
+            rows.map { $0.self.weight }.reduce(weight, +)
+        }
+        """
+        let output = """
+        func total(_ rows: [Row], weight: Int) -> Int {
+            rows.lazy.map { $0.self.weight }.reduce(weight, +)
+        }
+        """
+        testFormatting(for: input, output, rule: .preferLazyMap)
+    }
+
+    func testPreservesImplicitSelfProjectedValue() {
+        let input = """
+        final class Ranking {
+            @Score var weight = 3
+
+            func rank(_ values: [Int]) -> Int? {
+                values.map { $0 * $weight }.max()
+            }
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testPreservesProjectedValueAsDictionaryKey() {
+        let input = """
+        final class Ranking {
+            @Score var weight = 3
+
+            func rank(_ values: [Int]) -> Int? {
+                values.map { [$weight: $0].self.count }.max()
+            }
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenConsumerMutatesProjectedPropertyThroughSelf() {
+        let input = """
+        struct Ranking {
+            @Weight var weight = 1
+
+            func total(_ values: [Int]) -> Int {
+                values.map { $0 * $weight }.reduce(0) { partial, value in
+                    self.weight += 1
+                    return partial + value
+                }
+            }
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenProjectionUsesParenthesizedSelf() {
+        let input = """
+        struct Ranking {
+            @Weight var weight = 1
+
+            func total(_ values: [Int]) -> Int {
+                values.map { $0 * ((self)).$weight }.reduce(0) { partial, value in
+                    weight += 1
+                    return partial + value
+                }
+            }
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap, exclude: [.redundantParens])
+    }
+
+    func testInsertsLazyWhenSelfIsAnArgumentOfTheReceiver() {
+        let input = """
+        struct Ranking {
+            func total(_ values: [Int], weight: Int) -> Int {
+                values.map { $0 * copy(self).weight }.reduce(weight, +)
+            }
+        }
+        """
+        let output = """
+        struct Ranking {
+            func total(_ values: [Int], weight: Int) -> Int {
+                values.lazy.map { $0 * copy(self).weight }.reduce(weight, +)
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenMapParameterDoesNotShadowExplicitMember() {
+        let input = """
+        struct Ranking {
+            @Weight var weight = 1
+
+            func total(_ values: [Int]) -> Int {
+                values.map { weight in weight * self.weight }.reduce(0) { partial, value in
+                    $weight += 1
+                    return partial + value
+                }
+            }
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
     func testInsertsLazyForGlobalFunctionCallOutsideAnyType() {
         let input = """
         let closest = points.map { hypot($0.x, $0.y) }.min()
@@ -971,6 +1108,134 @@ final class PreferLazyMapTests: XCTestCase {
         testFormatting(for: input, rule: .preferLazyMap)
     }
 
+    func testPreservesNonEscapingClosureAliasInChainedMap() {
+        let input = """
+        enum Operations {
+            typealias Op<T> = (T) -> T
+        }
+
+        func rank(_ values: [Int], key: Int, default: Operations.Op<Int>) -> Int? {
+            values.map { [key: $0].count }
+                .reduce([key]) { $0 + [$1] }
+                .map { `default`($0) }
+                .max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenClosureAliasDeclarationIsEscaped() {
+        let input = """
+        typealias `Op` = (Int) -> Int
+
+        func rank(_ values: [Int], op: Op) -> Int? {
+            values.map { op($0) }.max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap, exclude: [.redundantBackticks])
+    }
+
+    func testNoLazyWhenClosureAliasReferenceIsEscaped() {
+        let input = """
+        typealias Op = (Int) -> Int
+
+        func rank(_ values: [Int], op: `Op`) -> Int? {
+            values.map { op($0) }.max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap, exclude: [.redundantBackticks])
+    }
+
+    func testNoLazyWhenClosureParameterTypeIsParenthesized() {
+        let input = """
+        func rank(_ values: [Int], op: ((Int) -> Int)) -> Int? {
+            values.map { op($0) }.max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap, exclude: [.redundantParens])
+    }
+
+    func testNoLazyWhenClosureTypeInAliasIsParenthesized() {
+        let input = """
+        typealias Op = ((Int) -> (Int, Int))
+
+        func rank(_ values: [Int], op: Op) -> Int? {
+            values.map { op($0).0 }.max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap, exclude: [.redundantParens])
+    }
+
+    func testNoLazyWhenClosureAliasIsParenthesized() {
+        let input = """
+        typealias Op = (Int) -> Int
+
+        func rank(_ values: [Int], op: (Op)) -> Int? {
+            values.map { op($0) }.max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap, exclude: [.redundantParens])
+    }
+
+    func testNoLazyWhenCapturedParameterTypeStartsOnNextLine() {
+        let input = """
+        func rank(_ values: [Int], count:
+            inout Int) -> Int?
+        {
+            values.map { [count: $0].count }.max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testPreservesInoutDictionaryKeyInChainedMap() {
+        let input = """
+        func rank(_ values: [Int], key: Int, default: inout Int) -> Int? {
+            values.map { [key: $0].count }
+                .reduce([key]) { $0 + [$1] }
+                .map { [`default`: $0].count }
+                .max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testInsertsLazyForEscapingClosureAlias() {
+        let input = """
+        typealias Op = (Int) -> Int
+
+        func rank(_ values: [Int], op: @escaping Op) -> Int? {
+            values.map { op($0) }.max()
+        }
+        """
+        let output = """
+        typealias Op = (Int) -> Int
+
+        func rank(_ values: [Int], op: @escaping Op) -> Int? {
+            values.lazy.map { op($0) }.max()
+        }
+        """
+        testFormatting(for: input, output, rule: .preferLazyMap)
+    }
+
+    func testInsertsLazyForOptionalClosureAlias() {
+        let input = """
+        typealias Op = (Int) -> Int
+
+        func rank(_ values: [Int], op: Op?) -> Int? {
+            values.map { op?($0) ?? $0 }.max()
+        }
+        """
+        let output = """
+        typealias Op = (Int) -> Int
+
+        func rank(_ values: [Int], op: Op?) -> Int? {
+            values.lazy.map { op?($0) ?? $0 }.max()
+        }
+        """
+        testFormatting(for: input, output, rule: .preferLazyMap)
+    }
+
     func testNoLazyWhenClosureRefersToMemberInMutatingFunction() {
         let input = """
         struct Foo {
@@ -1187,6 +1452,87 @@ final class PreferLazyMapTests: XCTestCase {
         }
         """
         testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenMapReadsProjectionAndConsumerMutatesWrappedValue() {
+        let input = """
+        func total(_ values: [Int]) -> Int {
+            @Weight var weight = 1
+            return values.map { $0 * $weight }.reduce(0) { partial, value in
+                weight += 1
+                return partial + value
+            }
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenMapParameterDoesNotShadowProjection() {
+        let input = """
+        func total(_ values: [Int]) -> Int {
+            @Weight var weight = 1
+            return values.map { weight in weight * $weight }.reduce(0) { partial, value in
+                weight += 1
+                return partial + value
+            }
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenWildcardCannotShadowWrappedValue() {
+        let input = """
+        func total(_ values: [Int]) -> Int {
+            @Weight var `_` = 1
+            return values.map { _ in `_` }.reduce(0) { partial, value in
+                $_ += 1
+                return partial + value
+            }
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenMapReadsEscapedProjectedValue() {
+        let input = """
+        func total(_ values: [Int]) -> Int {
+            @Weight var weight = 1
+            return values.map { $0 * `$weight` }.reduce(0) { partial, value in
+                weight += 1
+                return partial + value
+            }
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap, exclude: [.redundantBackticks])
+    }
+
+    func testNoLazyWhenConsumerMutatesProjectionOfWrappedValue() {
+        let input = """
+        func total(_ values: [Int]) -> Int {
+            @Weight var weight = 1
+            return values.map { $0 * weight }.reduce(0) { partial, value in
+                $weight += 1
+                return partial + value
+            }
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testInsertsLazyWhenOnlyMapReadsProjectedValue() {
+        let input = """
+        func total(_ values: [Int]) -> Int {
+            @Weight var weight = 1
+            return values.map { $0 * $weight }.reduce(0, +)
+        }
+        """
+        let output = """
+        func total(_ values: [Int]) -> Int {
+            @Weight var weight = 1
+            return values.lazy.map { $0 * $weight }.reduce(0, +)
+        }
+        """
+        testFormatting(for: input, output, rule: .preferLazyMap)
     }
 
     func testNoLazyWhenConsumerArgumentUsesValueReadByMap() {

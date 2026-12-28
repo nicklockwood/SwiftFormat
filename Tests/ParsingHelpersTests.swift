@@ -2621,6 +2621,24 @@ final class ParsingHelpersTests: XCTestCase {
         XCTAssertEqual(formatter.parseType(at: 5)?.string, "(Foo, Bar)")
     }
 
+    func testUnwrappingClosureTypePreservesArgumentAndReturnParens() throws {
+        let formatter = Formatter(tokenize("((Int) -> (Int, Int))"))
+        let type = try XCTUnwrap(formatter.parseType(at: 0))
+        XCTAssertEqual(type.withoutParens().string, "(Int) -> (Int, Int)")
+    }
+
+    func testClosureTypealiasNames() {
+        let formatter = Formatter(tokenize("""
+        typealias Callback = () -> Void
+        typealias Transform<T> = (T) -> T
+        typealias Pair = (Int) -> (Int, Int)
+        typealias Wrapped = ((Int) -> (Int, Int))
+        typealias Maybe = ((Int) -> Int)?
+        typealias Count = Int
+        """))
+        XCTAssertEqual(formatter.closureTypealiasNames(), ["Callback", "Transform", "Pair", "Wrapped"])
+    }
+
     func testParseClosureType() {
         let formatter = Formatter(tokenize("""
         let foo: (Foo, Bar) -> (Foo, Bar) = { foo, bar in (foo, bar) }
@@ -3770,6 +3788,16 @@ final class ParsingHelpersTests: XCTestCase {
     }
 
     // MARK: parseFunctionDeclarationArgumentLabels
+
+    func testParseFunctionArgumentWithTypeOnNextLine() {
+        let formatter = Formatter(tokenize("""
+        func rank(_ count:
+            inout Int) {}
+        """))
+        let arguments = formatter.parseFunctionDeclarationArguments(startOfScope: 3)
+        XCTAssertEqual(arguments.first?.internalLabel, "count")
+        XCTAssertEqual(arguments.first?.type.string, "inout Int")
+    }
 
     func testParseFunctionDeclarationArguments() {
         let input = """

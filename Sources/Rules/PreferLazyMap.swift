@@ -13,7 +13,9 @@ public extension FormatRule {
         help: "Prefer `lazy.map` over `map` before single-pass operations like `min()`.",
         disabledByDefault: true
     ) { formatter in
-        let bindings = formatter.tokens.contains(.identifier("map")) ? formatter.explicitBindingTypes() : [:]
+        guard formatter.tokens.contains(.identifier("map")) else { return }
+        let bindings = formatter.explicitBindingTypes()
+        let closureAliases = Set(formatter.closureTypealiasNames().map { Token.identifier($0).unescaped() })
         formatter.forEach(.identifier("map")) { mapIndex, _ in
             // Require a member call with a trailing closure: something `.map { ... }`.
             // `.map(transform)` is left alone — detecting where to insert `.lazy` safely across
@@ -50,7 +52,7 @@ public extension FormatRule {
             // alone, so unless implicit capture is permitted here, bail on any of them.
             guard formatter.closureBodyOnlyReferencesItsArguments(atStartOfScope: openBraceIndex)
                 || (formatter.implicitSelfCaptureIsPermittedInEscapingClosure(at: openBraceIndex)
-                    && !formatter.closureCapturesNonEscapingValue(atStartOfScope: openBraceIndex))
+                    && !formatter.closureCapturesNonEscapingValue(atStartOfScope: openBraceIndex, closureAliases: closureAliases))
             else { return }
 
             // The mapped sequence must be consumed directly by one of the operations that walks it
@@ -123,7 +125,41 @@ public extension FormatRule {
 }
 
 extension Formatter {
-    /// Whether the call starting at `callIndex`, including any trailing closure, refers to a bare name
+    /// Return a reference without backticks, keeping `$weight` distinct from a parameter named
+    /// `weight`. Only shared-state checks need to consider members qualified with `self.`.
+    func mapReference(at index: Int) -> (name: String, isSelfMember: Bool)? {
+        guard case let .identifier(spelling) = tokens[index], spelling != "_", !tokens[index].isLiteralIdentifier
+        else { return nil }
+
+        // Only numbered names like `$0` are shorthand arguments. `$weight` may be a capture.
+        if spelling.hasPrefix("$"), Int(spelling.dropFirst()) != nil {
+            return nil
+        }
+        // A dictionary key is a reference, unlike a call or subscript label.
+        if isLabel(at: index) {
+            guard let open = startOfScope(at: index), tokens[open] == .startOfScope("["),
+                  !isSubscriptOrFunctionCall(at: open)
+            else { return nil }
+        }
+        let name = spelling.hasPrefix("$") ? spelling : tokens[index].unescaped()
+        if let dot = self.index(of: .nonSpaceOrCommentOrLinebreak, before: index), tokens[dot].isOperator(".") {
+            guard var receiver = self.index(of: .nonSpaceOrCommentOrLinebreak, before: dot) else { return nil }
+            // Look through grouping parentheses in `(self).value`, but not a call like `copy(self).value`.
+            while tokens[receiver] == .endOfScope(")") {
+                guard let open = startOfScope(at: receiver), !isSubscriptOrFunctionCall(at: open),
+                      let first = self.index(of: .nonSpaceOrCommentOrLinebreak, after: open),
+                      let last = self.index(of: .nonSpaceOrCommentOrLinebreak, before: receiver),
+                      first == last || endOfScope(at: first) == last
+                else { return nil }
+                receiver = last
+            }
+            guard isReference(to: "self", at: receiver) else { return nil }
+            return (name, true)
+        }
+        return (name, false)
+    }
+
+    /// Whether the call starting at `callIndex`, including any trailing closure, refers to a name
     /// that the body of the closure starting at `closureIndex` also refers to, other than the
     /// closure's own arguments.
     func consumerCall(at callIndex: Int, sharesNamesWithClosureAt closureIndex: Int) -> Bool {
@@ -143,22 +179,20 @@ extension Formatter {
         let argumentNames = closureLocalNames(arguments)
         let bodyStart = (arguments?.inKeywordIndex ?? closureIndex) + 1
 
-        func bareNames(in range: Range<Int>) -> Set<String> {
-            var names = Set<String>()
-            for index in range {
-                guard case let .identifier(name) = tokens[index],
-                      !tokens[index].isLiteralIdentifier, name != "_", !name.hasPrefix("$"),
-                      last(.nonSpaceOrCommentOrLinebreak, before: index)?.isOperator(".") != true,
-                      !isLabel(at: index)
-                else { continue }
-                names.insert(tokens[index].unescaped())
-            }
-            return names
+        // The outer token walk can't be re-entered, and references inside nested scopes count too.
+        func referencedNames(in range: Range<Int>, excluding locals: Set<String> = []) -> Set<String> {
+            Set(tokens[range].indices.compactMap { index in
+                guard let reference = mapReference(at: index),
+                      reference.isSelfMember || !locals.contains(reference.name)
+                else { return nil }
+                // Compare projected and wrapped storage only after excluding shadowed names.
+                return Token.identifier(reference.name).unescaped()
+            })
         }
 
-        let closureNames = bareNames(in: bodyStart ..< closureEnd).subtracting(argumentNames)
+        let closureNames = referencedNames(in: bodyStart ..< closureEnd, excluding: argumentNames)
         guard !closureNames.isEmpty else { return false }
-        return !closureNames.isDisjoint(with: bareNames(in: callIndex + 1 ..< callEnd))
+        return !closureNames.isDisjoint(with: referencedNames(in: callIndex + 1 ..< callEnd))
     }
 
     /// Whether the closure at `start` captures an `inout` parameter of an enclosing closure: one with an
@@ -200,7 +234,9 @@ extension Formatter {
     }
 
     func closureLocalNames(_ arguments: ClosureArguments?) -> Set<String> {
-        var names = Set((arguments?.argumentIndices ?? []).map { tokens[$0].unescaped() })
+        var names = Set((arguments?.argumentIndices ?? []).compactMap {
+            tokens[$0].string == "_" ? nil : tokens[$0].unescaped()
+        })
         if let captures = arguments?.captureListRange {
             names.formUnion(parseClosureCaptures(in: captures).map(\.name))
         }
@@ -357,9 +393,16 @@ extension Formatter {
     ///
     /// A bare name may be a member of `self`, so any bare name in a `mutating` function or `init`
     /// counts. Callers only need this once the body refers to more than its own arguments.
-    func closureCapturesNonEscapingValue(atStartOfScope startOfScopeIndex: Int) -> Bool {
+    func closureCapturesNonEscapingValue(atStartOfScope startOfScopeIndex: Int, closureAliases: Set<String>) -> Bool {
         assert(tokens[startOfScopeIndex] == .startOfScope("{"))
         guard let endOfScopeIndex = endOfScope(at: startOfScopeIndex) else { return true }
+
+        // Match the type name in `Operations.Op<Int>` without looking inside type arguments.
+        // An optional closure is escaping, even if its wrapped type is an alias.
+        func isClosureAlias(_ type: TypeName) -> Bool {
+            guard !closureAliases.isEmpty, !type.isOptionalType, let name = last(.identifier, in: type.tokens.indices) else { return false }
+            return closureAliases.contains(name.unescaped())
+        }
 
         var nonEscapingNames = Set<String>()
         var scopeIndex = startOfScopeIndex
@@ -378,8 +421,9 @@ extension Formatter {
             }
 
             for argument in function.arguments {
-                let isInout = argument.type.tokens.contains(.keyword("inout"))
-                let isNonEscapingClosure = argument.type.isClosure
+                let type = argument.type.withoutParens()
+                let isInout = type.tokens.contains(.keyword("inout"))
+                let isNonEscapingClosure = (type.isClosure || isClosureAlias(type))
                     && !argument.attributes.contains("@escaping")
                     && !argument.type.tokens.contains(.keyword("@escaping"))
                 if isInout || isNonEscapingClosure, let name = argument.internalLabel {
@@ -388,12 +432,10 @@ extension Formatter {
             }
         }
 
-        return (startOfScopeIndex + 1 ..< endOfScopeIndex).contains { index in
-            guard case let .identifier(name) = tokens[index], nonEscapingNames.contains(name) else {
-                return false
-            }
-            return last(.nonSpaceOrCommentOrLinebreak, before: index)?.isOperator(".") != true
-                && !isLabel(at: index)
+        guard !nonEscapingNames.isEmpty else { return false }
+        return tokens[startOfScopeIndex + 1 ..< endOfScopeIndex].indices.contains { index in
+            guard let reference = mapReference(at: index), !reference.isSelfMember else { return false }
+            return nonEscapingNames.contains(reference.name)
         }
     }
 
@@ -413,35 +455,12 @@ extension Formatter {
 
         let arguments = parseClosureArguments(at: startOfScopeIndex)
         let argumentNames = Set((arguments?.argumentIndices ?? []).map { tokens[$0].string })
-        let bodyStartIndex = arguments?.inKeywordIndex ?? startOfScopeIndex
-
-        for index in (bodyStartIndex + 1) ..< endOfScopeIndex {
-            guard case let .identifier(name) = tokens[index] else { continue }
-            // Literals, which the tokenizer represents as identifiers rather than keywords, and the
-            // wildcard. None of these name anything.
-            if tokens[index].isLiteralIdentifier || name == "_" {
-                continue
-            }
-            // `$0` and friends are the closure's own arguments.
-            if name.hasPrefix("$") {
-                continue
-            }
-            // A name declared by the closure's parameter list.
-            if argumentNames.contains(name) {
-                continue
-            }
-            // A member of another value rather than a bare name, as in `$0.foo`.
-            if last(.nonSpaceOrCommentOrLinebreak, before: index)?.isOperator(".") == true {
-                continue
-            }
-            // An argument label, as in `$0.reduce(into: [])`.
-            if isLabel(at: index) {
-                continue
-            }
-            return false
+        let bodyStart = (arguments?.inKeywordIndex ?? startOfScopeIndex) + 1
+        return tokens[bodyStart ..< endOfScopeIndex].indices.allSatisfy { index in
+            guard let reference = mapReference(at: index), !reference.isSelfMember else { return true }
+            // Compare the spelling here so a wildcard cannot shadow a property named `_`.
+            return argumentNames.contains(tokens[index].string)
         }
-
-        return true
     }
 
     /// `Sequence` operations that consume their receiver in a single pass without materializing it,

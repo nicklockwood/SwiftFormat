@@ -134,7 +134,7 @@ extension TypeName {
         }
 
         guard formatter.tokens[range.lowerBound] == .startOfScope("("),
-              formatter.tokens[range.upperBound] == .endOfScope(")"),
+              formatter.endOfScope(at: range.lowerBound) == range.upperBound,
               let tokenAfterFirst = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: range.lowerBound),
               let tokenBeforeLast = formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: range.upperBound),
               tokenAfterFirst <= tokenBeforeLast

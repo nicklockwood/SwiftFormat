@@ -2396,4 +2396,22 @@ final class RedundantMemberwiseInitTests: XCTestCase {
         """
         testFormatting(for: input, output, rule: .redundantMemberwiseInit)
     }
+
+    func testDontRemoveInitWithCommentsInParameterList() {
+        let input = """
+        struct Limits {
+            let timeout: Int
+            let size: Int
+
+            init(
+                timeout: Int, // seconds
+                size: Int // bytes
+            ) {
+                self.timeout = timeout
+                self.size = size
+            }
+        }
+        """
+        testFormatting(for: input, rule: .redundantMemberwiseInit)
+    }
 }

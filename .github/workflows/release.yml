@@ -12,7 +12,7 @@ jobs:
     runs-on: macos-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v5.1.0
         with:
           persist-credentials: false
       - name: Set Version Number
@@ -28,7 +28,7 @@ jobs:
       - name: Strip macOS binary  
         run: strip -rSTx .build/apple/Products/Release/swiftformat
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v4.6.2
         with:
           name: swiftformat_macos
           path: .build/apple/Products/Release/swiftformat
@@ -39,17 +39,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v5.1.0
         with:
           persist-credentials: false
       - name: Set Version Number
         run: echo "Using version number $GITHUB_REF_NAME" && sed -i "s/let swiftFormatVersion = \"[^\"]*\"/let swiftFormatVersion = \"$GITHUB_REF_NAME\"/" Sources/SwiftFormat.swift
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@v4.4.1
       - name: Install cross-binutils for aarch64
         run: sudo apt-get update && sudo apt-get install -y binutils-aarch64-linux-gnu
       - name: Build and export binaries
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -62,13 +62,13 @@ jobs:
           aarch64-linux-gnu-strip artifacts/linux_arm64/workspace/swiftformat
           mv artifacts/linux_arm64/workspace/swiftformat "${HOME}/swiftformat_linux_aarch64"
       - name: Upload AMD64 Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v4.6.2
         with:
           name: swiftformat_linux
           path: ~/swiftformat_linux
           retention-days: 5
       - name: Upload ARM64 Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v4.6.2
         with:
           name: swiftformat_linux_aarch64
           path: ~/swiftformat_linux_aarch64
@@ -82,10 +82,10 @@ jobs:
       contents: write
     steps:
       - name: Checkout the repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v5.1.0
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v5.0.0
         with:
           path: downloaded_artifacts
           pattern: swiftformat_*

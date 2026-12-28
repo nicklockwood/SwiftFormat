@@ -39,7 +39,7 @@ jobs:
           update-sdk-modules: true
 
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v5.1.0
         with:
           persist-credentials: false
 
@@ -103,10 +103,10 @@ jobs:
       contents: write
     steps:
       - name: Checkout the repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v5.1.0
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v5.0.0
         with:
           path: downloaded-artifacts
           pattern: SwiftFormat.*.msi
@@ -119,7 +119,7 @@ jobs:
       - name: Display structure of uploadable files
         run: ls -R .
       - name: Upload release assets
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@v3.1.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:

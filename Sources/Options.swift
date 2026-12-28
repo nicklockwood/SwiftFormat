@@ -311,6 +311,13 @@ public struct Version: RawRepresentable, Comparable, ExpressibleByStringLiteral,
     }
 
     public init?(rawValue: String) {
+        // Rules frequently compare against version literals, so avoid the slower parsing below for simple versions
+        if let components = Self.parseSimpleVersion(rawValue) {
+            self.rawValue = rawValue
+            self.components = components
+            return
+        }
+
         let rawValue = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard CharacterSet.decimalDigits.contains(rawValue.unicodeScalars.first ?? " ") else {
             return nil
@@ -318,6 +325,28 @@ public struct Version: RawRepresentable, Comparable, ExpressibleByStringLiteral,
         self.rawValue = rawValue
         let parts = rawValue.split(separator: ".", omittingEmptySubsequences: false).map { Int($0) }
         components = parts.allSatisfy { $0 != nil } ? parts.map { $0! } : nil
+    }
+
+    /// Parses versions like `5.10` that only contain short, dot-separated sequences of ASCII digits.
+    private static func parseSimpleVersion(_ string: String) -> [Int]? {
+        var components = [Int]()
+        var component = 0, digitCount = 0
+        for byte in string.utf8 {
+            switch byte {
+            case UInt8(ascii: "0") ... UInt8(ascii: "9") where digitCount < 9:
+                component = component * 10 + Int(byte - UInt8(ascii: "0"))
+                digitCount += 1
+            case UInt8(ascii: ".") where digitCount > 0:
+                components.append(component)
+                component = 0
+                digitCount = 0
+            default:
+                return nil
+            }
+        }
+        guard digitCount > 0 else { return nil }
+        components.append(component)
+        return components
     }
 
     public static func < (lhs: Version, rhs: Version) -> Bool {

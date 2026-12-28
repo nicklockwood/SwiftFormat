@@ -47,12 +47,7 @@ extension Formatter {
     /// Flattens an else body containing only an if statement into an else-if chain.
     func flattenElseIf(at ifIndex: Int) -> Bool {
         let branches = ifStatementBranches(at: ifIndex)
-        guard !isIfExpression(at: ifIndex),
-              // Explicit returns rule out a builder even when its return type looks like one.
-              !isInResultBuilder(at: ifIndex) || branches.contains(where: {
-                  next(.nonSpaceOrCommentOrLinebreak, after: $0.startOfBranch) == .keyword("return")
-              }),
-              let outerBranch = branches.last,
+        guard let outerBranch = branches.last,
               let elseIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: outerBranch.startOfBranch),
               tokens[elseIndex] == .keyword("else"),
               let nestedIfIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: outerBranch.startOfBranch),
@@ -66,6 +61,12 @@ extension Formatter {
                       return body.isCommentDirective
                   }
                   return token.isMultilineStringDelimiter
+              }),
+              !isIfExpression(at: ifIndex),
+              // Detecting result builders is expensive, so only do it once everything else matches.
+              // Explicit returns rule out a builder even when its return type looks like one.
+              !isInResultBuilder(at: ifIndex) || branches.contains(where: {
+                  next(.nonSpaceOrCommentOrLinebreak, after: $0.startOfBranch) == .keyword("return")
               })
         else { return false }
 
@@ -80,8 +81,6 @@ extension Formatter {
     /// Merges an if statement that is the only statement in the body of the if at `ifIndex`.
     func mergeNestedIf(at ifIndex: Int) -> Bool {
         guard tokens[ifIndex] == .keyword("if"),
-              !isIfExpression(at: ifIndex),
-              !isInResultBuilder(at: ifIndex),
               let outerBodyStart = startOfConditionalBranchBody(after: ifIndex),
               let outerBodyEnd = endOfScope(at: outerBodyStart),
               index(of: .nonSpaceOrCommentOrLinebreak, after: outerBodyEnd).map({
@@ -90,6 +89,7 @@ extension Formatter {
               let nestedIfIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: outerBodyStart),
               nestedIfIndex < outerBodyEnd,
               tokens[nestedIfIndex] == .keyword("if"),
+              !isIfExpression(at: ifIndex),
               !isIfExpression(at: nestedIfIndex),
               let nestedBodyStart = startOfConditionalBranchBody(after: nestedIfIndex),
               let nestedBodyEnd = endOfScope(at: nestedBodyStart),
@@ -105,7 +105,9 @@ extension Formatter {
               let conditionCommentLines = nestedIfCommentLines(
                   in: outerBodyStart + 1 ..< nestedIfIndex
               ),
-              !tokens[outerConditionEnd + 1 ... outerBodyStart].contains(where: \.isComment)
+              !tokens[outerConditionEnd + 1 ... outerBodyStart].contains(where: \.isComment),
+              // Detecting result builders is expensive, so only do it once everything else matches.
+              !isInResultBuilder(at: ifIndex)
         else {
             return false
         }

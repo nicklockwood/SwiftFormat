@@ -120,6 +120,11 @@ extension Formatter {
         let typeDeclaresConformance: Bool
     }
 
+    struct ForwardingFunction {
+        let function: FunctionDeclaration
+        let call: (name: String, arguments: [FunctionCallArgument])
+    }
+
     struct RedundantDefaultArgumentMatch {
         let insertionIndex: Int
         let defaultValueRange: ClosedRange<Int>
@@ -177,9 +182,11 @@ extension Formatter {
             for wrapper in functions where !declarationIsObjectiveC(wrapper) && !wrapper.hasModifier("override") &&
                 options.overloadVisibility.includes(effectiveVisibility(of: wrapper))
             {
+                guard let forwardingFunction = parseForwardingFunction(wrapper) else { continue }
                 let matchingFunctions = functions.filter { target in
                     target !== wrapper && defaultArgumentMatch(
                         wrapper: wrapper,
+                        forwardingFunction: forwardingFunction,
                         target: target,
                         kind: .function
                     ) != nil
@@ -211,9 +218,11 @@ extension Formatter {
             for wrapper in extensionFunctions where !declarationIsObjectiveC(wrapper) &&
                 options.overloadVisibility.includes(effectiveVisibility(of: wrapper))
             {
+                guard let forwardingFunction = parseForwardingFunction(wrapper) else { continue }
                 let matchingCases = enumCases.filter { enumCase in
                     defaultArgumentMatch(
                         wrapper: wrapper,
+                        forwardingFunction: forwardingFunction,
                         target: enumCase.declaration,
                         kind: .enumCase
                     ) != nil
@@ -265,18 +274,38 @@ extension Formatter {
         }
     }
 
+    /// Parses a function whose body only calls another function or enum case with the same name.
+    func parseForwardingFunction(_ wrapper: Declaration) -> ForwardingFunction? {
+        guard wrapper.isValid,
+              let function = parseFunctionDeclaration(keywordIndex: wrapper.keywordIndex),
+              let call = forwardingCall(in: function),
+              call.name == function.name,
+              !wrapper.tokens.contains(where: \.isComment)
+        else { return nil }
+
+        return ForwardingFunction(function: function, call: call)
+    }
+
     func defaultArgumentMatch(
         wrapper: Declaration,
         target: Declaration,
         kind: RedundantOverloadCandidate.Kind
     ) -> RedundantDefaultArgumentMatch? {
-        guard wrapper.isValid, target.isValid,
-              !wrapper.tokens.contains(where: \.isComment),
-              let wrapperFunction = parseFunctionDeclaration(keywordIndex: wrapper.keywordIndex),
-              wrapperFunction.bodyRange != nil,
-              let call = forwardingCall(in: wrapperFunction)
-        else { return nil }
+        parseForwardingFunction(wrapper).flatMap {
+            defaultArgumentMatch(wrapper: wrapper, forwardingFunction: $0, target: target, kind: kind)
+        }
+    }
 
+    func defaultArgumentMatch(
+        wrapper: Declaration,
+        forwardingFunction: ForwardingFunction,
+        target: Declaration,
+        kind: RedundantOverloadCandidate.Kind
+    ) -> RedundantDefaultArgumentMatch? {
+        guard target.isValid else { return nil }
+
+        let wrapperFunction = forwardingFunction.function
+        let call = forwardingFunction.call
         let targetName: String
         let targetParameters: [DefaultableParameter]
         let insertionIndexForParameter: (Int) -> Int?

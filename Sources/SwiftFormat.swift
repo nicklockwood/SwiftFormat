@@ -853,10 +853,12 @@ func applyRules(
     let timeout = 2 * (options.timeout + TimeInterval(originalTokens.count) / 1000)
     var changes = [Formatter.Change]()
     var lastChanges = [Formatter.Change]()
+    var identifierRenames = [[Token: Token]]()
     for iteration in 0 ..< maxIterations {
         let formatter = Formatter(tokens, options: options,
                                   trackChanges: trackChanges, range: range,
                                   logger: logger, context: context)
+        formatter.identifierRenames = identifierRenames
         let progress = RuleProgress()
         // The project index is shared by every file, so building it (or waiting for another file
         // to build it) is not charged to whichever rule happens to request it first.
@@ -889,6 +891,7 @@ func applyRules(
         }
 
         // Record changes
+        identifierRenames = formatter.identifierRenames
         lastChanges = formatter.changes
         changes += lastChanges
 

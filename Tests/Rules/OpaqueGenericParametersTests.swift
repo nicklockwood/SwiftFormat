@@ -669,6 +669,21 @@ final class OpaqueGenericParametersTests: XCTestCase {
         testFormatting(for: input, output, rule: .opaqueGenericParameters, options: options)
     }
 
+    func testClosureAliasReusingNominalTypeNameAfterRename() {
+        let input = """
+        private struct UrlBox<T> {}
+        private typealias UrrlBox<T> = (T) -> Void
+        private func run<T: Sendable>(_: UrlBox<T>) {}
+        """
+        let output = """
+        private struct URLBox<T> {}
+        private typealias UrlBox<T> = (T) -> Void
+        private func run(_: URLBox<some Sendable>) {}
+        """
+        let options = FormatOptions(typos: ["urrl": "url"], swiftVersion: "5.7")
+        testFormatting(for: input, [output], rules: [.acronyms, .commonTypos, .opaqueGenericParameters], options: options)
+    }
+
     func testPreservesGenericArgumentOfIndirectClosureAlias() {
         let input = """
         typealias `default`<T> = Transform<T>

@@ -89,6 +89,8 @@ extension Formatter {
             renames[names[0]] = transformedName
         }
 
+        // An escaped identifier and its bare spelling can have different replacements.
+        var appliedRenames = [Token: Token]()
         forEachToken { index, token in
             switch token {
             case let .identifier(name):
@@ -106,7 +108,9 @@ extension Formatter {
                 guard transformedName != name else { return }
                 let escapedName = !transformedName.hasPrefix("`") && backticksRequired(forName: transformedName, at: index)
                     ? "`\(transformedName)`" : transformedName
-                replaceToken(at: index, with: .identifier(escapedName))
+                let replacement = Token.identifier(escapedName)
+                appliedRenames[token] = replacement
+                replaceToken(at: index, with: replacement)
             case let .commentBody(comment):
                 let transformedComment = transform(comment)
                 guard transformedComment != comment else { return }
@@ -114,6 +118,9 @@ extension Formatter {
             default:
                 break
             }
+        }
+        if !appliedRenames.isEmpty {
+            identifierRenames.append(appliedRenames)
         }
     }
 

@@ -418,6 +418,7 @@ struct ProjectIndex {
     /// The modules containing the current file. Set by `projectIndexOrCurrentFile()`.
     var currentModuleIdentifiers = [String]()
     fileprivate var currentFilePath: String?
+    fileprivate var identifierRenames = [[Token: Token]]()
     let fingerprints: Fingerprints
     var fingerprint: String {
         fingerprints.all
@@ -1579,9 +1580,18 @@ struct ProjectIndex {
         let table = types.value
         let local = currentFilePath.flatMap { table.privateTypealiasesByFile[$0] } ?? []
         // A chain can cross index partitions but not unrelated modules.
-        return currentModuleIdentifiers.reduce(into: []) { names, module in
+        var names = currentModuleIdentifiers.reduce(into: Set<String>()) { names, module in
             names.formUnion(Self.closureTypealiasNames(in: (table.typealiasesByModule[module] ?? []) + local))
         }
+        // Later rules can rename an alias again or reuse its old spelling. Apply each
+        // rule's renames to the names it saw, independently of dictionary order.
+        for renames in identifierRenames {
+            let previousNames = names
+            for (old, new) in renames where previousNames.contains(old.unescaped()) {
+                names.insert(new.unescaped())
+            }
+        }
+        return names
     }
 
     private static func closureTypealiasNames(in aliases: [SourceFileIndex.TypealiasDeclaration]) -> Set<String> {
@@ -1752,9 +1762,14 @@ extension Formatter {
     /// The project index, or an index of the current file if there is none.
     func projectIndexOrCurrentFile() -> ProjectIndex {
         let path = (currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")).standardizedFileURL.path
-        var project = projectIndex(requiring: [.declarations]).flatMap {
-            $0.files[path]?.moduleIdentifiers.isEmpty == false ? $0 : nil
-        } ?? currentFileProjectIndex(path: path)
+        var project: ProjectIndex
+        if let index = projectIndex(requiring: [.declarations]), index.files[path]?.moduleIdentifiers.isEmpty == false {
+            project = index
+            project.identifierRenames = identifierRenames
+        } else {
+            // A standalone index is built from the current tokens, including any renames.
+            project = currentFileProjectIndex(path: path)
+        }
         project.currentModuleIdentifiers = project.files[path]?.moduleIdentifiers ?? []
         project.currentFilePath = path
         return project

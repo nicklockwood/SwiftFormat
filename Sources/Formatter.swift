@@ -80,6 +80,9 @@ public final class Formatter: NSObject {
         return context.projectIndexAccess.index(requiring: features)
     }
 
+    /// Identifier changes by rule application, in order since the project was indexed.
+    var identifierRenames = [[Token: Token]]()
+
     /// The token array managed by the formatter (read-only)
     public private(set) var tokens: [Token]
 

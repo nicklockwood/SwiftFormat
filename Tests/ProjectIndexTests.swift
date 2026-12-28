@@ -95,15 +95,51 @@ final class ProjectIndexTests: XCTestCase {
         XCTAssertEqual(formatter.projectIndexOrCurrentFile().closureTypealiasNames, ["Transform", "Intermediate", "Local"])
     }
 
-    func testRulesRecognizeIndirectClosureAliasesAcrossFiles() throws {
+    func testRulesRecognizeRenamedIndirectClosureAliasesAcrossFiles() throws {
         let input = """
-        func rank(_ values: [Int], op: Op<Int>) -> Int? {
+        private typealias RetreiveUrl<T> = UrlOp<T>
+        private func rank(_ values: [Int], op: RetreiveUrl<Int>) -> Int? {
             values.map { op($0) }.max()
         }
-        func run<T: Sendable>(_: Op<T>) {}
+        func run<T: Sendable>(_: UrlOp<T>) {}
         """
+        let output = """
+        private typealias RetrieveURL<T> = URLOp<T>
+        private func rank(_ values: [Int], op: RetrieveURL<Int>) -> Int? {
+            values.map { op($0) }.max()
+        }
+        func run<T: Sendable>(_: URLOp<T>) {}
+        """
+        try checkRenamedAliases(input, output, aliasName: "UrlOp")
+    }
+
+    func testClosureAliasAndNestedTypeRenamedToSameSpelling() throws {
+        let input = """
+        enum Operations { private struct RetreiveURL {} }
+        func run<T: Sendable>(_: RetrieveUrl<T>) {}
+        """
+        let output = """
+        enum Operations { private struct RetrieveURL {} }
+        func run<T: Sendable>(_: RetrieveURL<T>) {}
+        """
+        try checkRenamedAliases(input, output, aliasName: "RetrieveUrl")
+    }
+
+    func testClosureAliasAndEscapedIdentifierRenamedDifferently() throws {
+        let input = """
+        func run<T: Sendable>(_: UrlId<T>) {}
+        enum Operations { private static func `UrlId`() {} }
+        """
+        let output = """
+        func run<T: Sendable>(_: URLID<T>) {}
+        enum Operations { private static func `URLId`() {} }
+        """
+        try checkRenamedAliases(input, output, aliasName: "UrlId")
+    }
+
+    private func checkRenamedAliases(_ input: String, _ output: String, aliasName: String) throws {
         let alias = """
-        typealias Op<T> = Transform<T>
+        typealias \(aliasName)<T> = Transform<T>
         """
         let transform = """
         typealias Transform<T> = (T) -> T
@@ -116,11 +152,12 @@ final class ProjectIndexTests: XCTestCase {
         ])
         _ = FormatRules.all
         let result = try applyRules(
-            [.preferLazyMap, .opaqueGenericParameters], to: tokenize(input), with: FormatOptions(swiftVersion: "5.7"),
+            [.acronyms, .commonTypos, .preferLazyMap, .opaqueGenericParameters],
+            to: tokenize(input), with: FormatOptions(swiftVersion: "5.7"),
             trackChanges: false, range: nil,
             context: FormattingContext(currentFileURL: fileURL, projectIndex: project)
         )
-        XCTAssertEqual(sourceCode(for: result.tokens), input)
+        XCTAssertEqual(sourceCode(for: result.tokens), output)
     }
 
     func testTypealiasTargetAffectsDeclarationFingerprint() {

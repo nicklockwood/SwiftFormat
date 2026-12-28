@@ -2119,6 +2119,13 @@ extension Formatter {
         return false
     }
 
+    /// Whether the token at this index is between a switch `case` and its `:`, at any depth.
+    func isInSwitchCasePattern(at index: Int) -> Bool {
+        tokens[..<index].last(where: {
+            [.endOfScope("case"), .startOfScope(":")].contains($0)
+        }) == .endOfScope("case")
+    }
+
     /// Whether `unsafe` introduces an expression instead of naming a value.
     func isUnsafeExpression(at index: Int) -> Bool {
         guard token(at: index) == .identifier("unsafe"),

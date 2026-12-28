@@ -389,6 +389,42 @@ final class TypeSugarTests: XCTestCase {
         testFormatting(for: input, rule: .typeSugar)
     }
 
+    func testSwitchCaseOptionalNotReplacedAfterOtherPattern() {
+        let input = """
+        switch foo {
+        case .some(.bar), Optional<Foo>.none:
+            break
+        }
+        """
+        testFormatting(for: input, rule: .typeSugar, exclude: [.sortSwitchCases, .wrapSwitchCases])
+    }
+
+    func testSwitchCaseOptionalNotReplacedInTuplePattern() {
+        let input = """
+        switch (foo, bar) {
+        case (Optional<Foo>.none, _):
+            break
+        }
+        """
+        testFormatting(for: input, rule: .typeSugar)
+    }
+
+    func testOptionalReplacedInSwitchCaseBody() {
+        let input = """
+        switch foo {
+        case .bar(true):
+            foo = Optional<Foo>.none
+        }
+        """
+        let output = """
+        switch foo {
+        case .bar(true):
+            foo = Foo?.none
+        }
+        """
+        testFormatting(for: input, output, rule: .typeSugar)
+    }
+
     func testUnwrappedOptionalSomeParenthesized() {
         let input = """
         func foo() -> Optional<some Publisher<String, Never>> {}

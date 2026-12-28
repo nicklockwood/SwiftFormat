@@ -476,6 +476,28 @@ final class PreferKeyPathTests: XCTestCase {
         testFormatting(for: input, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
     }
 
+    func testUnwrappedReceiverIsNotTreatedAsOptional() {
+        let input = """
+        struct Group {
+            let value: Int?
+        }
+
+        let group: Group? = nil
+        let a = group.flatMap { $0.value }
+        let b = group?.compactMap { $0.value }
+        """
+        let output = """
+        struct Group {
+            let value: Int?
+        }
+
+        let group: Group? = nil
+        let a = group.flatMap(\\.value)
+        let b = group?.compactMap { $0.value }
+        """
+        testFormatting(for: input, output, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
+    }
+
     func testNoKeyPathInsideSwiftTestingExpectations() {
         let input = """
         @Test func values() throws {
@@ -699,6 +721,50 @@ final class PreferKeyPathTests: XCTestCase {
         }
         """
         testFormatting(for: input, output, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
+    }
+
+    func testUnwrappedMetatypeReceiverKeepsClosure() {
+        let input = """
+        func names(of values: [Proto.Type]?, items: [Item]?) {
+            let a = values?.map { $0.name }
+            let b = values!.map { $0.name }
+            let c = items?.map { $0.name }
+        }
+        """
+        let output = """
+        func names(of values: [Proto.Type]?, items: [Item]?) {
+            let a = values?.map { $0.name }
+            let b = values!.map { $0.name }
+            let c = items?.map(\\.name)
+        }
+        """
+        testFormatting(for: input, output, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
+    }
+
+    func testMetatypeReceiverSharingNameWithClosureArgumentKeepsClosure() {
+        let input = """
+        func names(of values: [Proto.Type]) -> [String] {
+            values.map { $0.name }
+        }
+
+        let result = other.map { values in
+            print(values)
+        }
+        """
+        testFormatting(for: input, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
+    }
+
+    func testMetatypeMemberReceiverKeepsClosure() {
+        let input = """
+        struct Registry {
+            static let values: [Proto.Type] = []
+
+            func names() -> [String] {
+                Self.values.map { $0.name }
+            }
+        }
+        """
+        testFormatting(for: input, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
     }
 
     func testStaticMemberOfConcreteTypeDoesNotPreventKeyPath() {

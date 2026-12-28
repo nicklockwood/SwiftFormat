@@ -60,11 +60,10 @@ public extension FormatRule {
             } else if label != nil {
                 return
             }
-            let functionIndex = parenthesized
+            guard let functionIndex = parenthesized
                 ? formatter.index(of: .nonSpaceOrLinebreak, before: prevIndex) : prevIndex
-            let receiverType = functionIndex.flatMap {
-                formatter.explicitReceiverType(ofMethodAt: $0, bindings: bindings)
-            }
+            else { return }
+            let receiver = formatter.explicitReceiverType(ofMethodAt: functionIndex, bindings: bindings)
             var replacementTokens: [Token]
             if nextIndex == lastIndex {
                 // https://bugs.swift.org/browse/SR-12897
@@ -73,15 +72,15 @@ public extension FormatRule {
             } else {
                 let tokens = formatter.tokens[nextIndex + 1 ... lastIndex]
                 guard tokens.allSatisfy({ $0.isSpace || $0.isIdentifier || $0.isOperator(".") }),
-                      !formatter.mayAccessStaticProtocolMember(
-                          in: nextIndex ... lastIndex, receiverType: receiverType,
+                      !receiver.mayContainMetatypes, !formatter.mayAccessStaticProtocolMember(
+                          in: nextIndex ... lastIndex, receiverType: receiver.type,
                           staticProtocolMembers: staticProtocolMembers, project: project
                       )
                 else { return }
                 replacementTokens = [.operator("\\", .prefix)] + tokens
             }
             if ["compactMap", "flatMap"].contains(name) {
-                guard let receiverType, formatter.keyPathResultIsCompatible(
+                guard let receiverType = receiver.type, formatter.keyPathResultIsCompatible(
                     in: nextIndex ... lastIndex, receiverType: receiverType,
                     method: name, project: project
                 )
@@ -130,25 +129,35 @@ extension Formatter {
         return false
     }
 
-    /// The explicit type of the variable that a method like `foo.map` is called on, if it can be determined.
+    /// The explicit type of the variable that a method like `foo.map` is called on, if it can be determined,
+    /// and whether the variable might contain metatypes, like `[Foo.Type]`.
     func explicitReceiverType(
         ofMethodAt functionIndex: Int,
         bindings: [String: [ExplicitBindingType]]
-    ) -> String? {
+    ) -> (type: String?, mayContainMetatypes: Bool) {
+        func containsMetatype(_ type: String) -> Bool {
+            let tokens = tokenize(type)
+            return zip(tokens, tokens.dropFirst()).contains { $0.isOperator(".") && $1 == .identifier("Type") }
+        }
         guard let dot = index(of: .nonSpaceOrCommentOrLinebreak, before: functionIndex),
               tokens[dot].isOperator("."),
-              let receiver = index(of: .nonSpaceOrCommentOrLinebreak, before: dot),
-              tokens[receiver].isIdentifier,
-              last(.nonSpaceOrCommentOrLinebreak, before: receiver)?.isOperator(".") != true
-        else { return nil }
+              let receiver = tokens[..<dot].lastIndex(where: { !$0.isSpaceOrCommentOrLinebreak && !$0.isUnwrapOperator })
+        else { return (nil, false) }
         let visibleBindings = bindings[tokens[receiver].string, default: []].filter {
             $0.scope?.range.contains(receiver) != false
         }
-        // The scope of a closure argument or loop variable isn't known, so it might shadow the others
-        guard visibleBindings.allSatisfy({ !$0.type.isEmpty }) else { return nil }
         let innermostScope = visibleBindings.compactMap { $0.scope?.range.lowerBound }.max()
         let innermostBindings = visibleBindings.filter { $0.scope?.range.lowerBound == innermostScope }
-        return innermostBindings.count == 1 ? innermostBindings.first?.type : nil
+        // The scope of a closure argument or loop variable isn't known, so it might shadow the others
+        if innermostBindings.count == 1, visibleBindings.allSatisfy({ !$0.type.isEmpty }),
+           // The type of `bar.foo` or `foo?` isn't the type of the variable `foo`
+           last(.nonSpaceOrCommentOrLinebreak, before: receiver)?.isOperator(".") != true,
+           index(of: .nonSpaceOrCommentOrLinebreak, after: receiver) == dot
+        {
+            let type = innermostBindings[0].type
+            return (type, containsMetatype(type))
+        }
+        return (nil, visibleBindings.contains { containsMetatype($0.type) })
     }
 
     /// Whether a closure body like `$0.foo` might access a static member of a protocol type, as in
@@ -159,10 +168,6 @@ extension Formatter {
         staticProtocolMembers: Set<String>,
         project: ProjectIndex
     ) -> Bool {
-        let typeTokens = tokenize(receiverType ?? "")
-        if zip(typeTokens, typeTokens.dropFirst()).contains(where: { $0.isOperator(".") && $1 == .identifier("Type") }) {
-            return true
-        }
         guard tokens[range].contains(where: { $0.isIdentifier && staticProtocolMembers.contains($0.string) }) else {
             return false
         }

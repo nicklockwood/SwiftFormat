@@ -259,4 +259,18 @@ final class IsEmptyTests: XCTestCase {
         """
         testFormatting(for: input, rule: .isEmpty)
     }
+
+    func testOptionalFetchResultCountNotReplaced() {
+        let input = """
+        if fetchResult?.count == 0 {}
+        """
+        testFormatting(for: input, rule: .isEmpty)
+    }
+
+    func testForceUnwrappedFetchResultCountNotReplaced() {
+        let input = """
+        if fetchResult!.count > 0 {}
+        """
+        testFormatting(for: input, rule: .isEmpty)
+    }
 }

@@ -4116,4 +4116,40 @@ final class TrailingCommasTests: XCTestCase {
         let options = FormatOptions(trailingCommas: .always, swiftVersion: "6.2")
         testFormatting(for: input, [input, output2], rules: [.trailingCommas], options: options)
     }
+
+    func testTrailingCommaNotAddedToParenthesizedTypeWithParameterModifier() {
+        let input = """
+        func foo(
+            isolation: isolated (
+                any Actor
+            )? = #isolation,
+            bar: sending (
+                any Bar & Baaz
+            ),
+        ) {
+            print(isolation, bar)
+        }
+        """
+        for swiftVersion: Version in ["6.1", "6.2"] {
+            let options = FormatOptions(trailingCommas: .always, swiftVersion: swiftVersion)
+            testFormatting(for: input, rule: .trailingCommas, options: options)
+        }
+    }
+
+    func testTrailingCommaAddedToCallOfFunctionNamedLikeParameterModifier() {
+        let input = """
+        foo(bar: sending(
+            bar,
+            baaz
+        ))
+        """
+        let output = """
+        foo(bar: sending(
+            bar,
+            baaz,
+        ))
+        """
+        let options = FormatOptions(trailingCommas: .always, swiftVersion: "6.1")
+        testFormatting(for: input, output, rule: .trailingCommas, options: options)
+    }
 }

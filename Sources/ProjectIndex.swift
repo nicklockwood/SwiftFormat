@@ -1647,6 +1647,10 @@ struct ProjectIndex {
         /// A qualified type name keeps its original backticks in the index.
         private var spellings = [String: String]()
 
+        init(fileOnly: Bool) {
+            self.fileOnly = fileOnly
+        }
+
         mutating func record(_ token: Token, as replacement: Token) {
             spellings[token.string] = replacement.string
             replacements[token.unescaped(), default: []].insert(replacement.unescaped())

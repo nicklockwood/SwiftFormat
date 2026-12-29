@@ -24,6 +24,12 @@ public extension FormatRule {
             }) else {
                 return
             }
+            // Preserve `self.count` in the implementation of `isEmpty`, which would otherwise call itself
+            if formatter.last(.nonSpaceOrCommentOrLinebreak, before: dotIndex) == .identifier("self"),
+               formatter.parseEnclosingType(containing: i)?.body.declaration(containing: i)?.name == "isEmpty"
+            {
+                return
+            }
             var isOptional = false
             var index = dotIndex
             var wasIdentifier = false

@@ -252,4 +252,43 @@ final class IsEmptyTests: XCTestCase {
         """
         testFormatting(for: input, output, rule: .isEmpty)
     }
+
+    func testSelfCountPreservedInIsEmptyImplementation() {
+        let input = """
+        extension Stack {
+            var isEmpty: Bool {
+                self.count == 0
+            }
+        }
+        """
+        let options = FormatOptions(explicitSelf: .insert)
+        testFormatting(for: input, rule: .isEmpty, options: options)
+    }
+
+    func testOtherCountsReplacedInTypeImplementingIsEmpty() {
+        let input = """
+        extension Stack {
+            var isEmpty: Bool {
+                self.items.count == 0
+            }
+
+            var hasItems: Bool {
+                self.count > 0
+            }
+        }
+        """
+        let output = """
+        extension Stack {
+            var isEmpty: Bool {
+                self.items.isEmpty
+            }
+
+            var hasItems: Bool {
+                !self.isEmpty
+            }
+        }
+        """
+        let options = FormatOptions(explicitSelf: .insert)
+        testFormatting(for: input, output, rule: .isEmpty, options: options)
+    }
 }

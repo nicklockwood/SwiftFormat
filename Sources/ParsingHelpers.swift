@@ -2121,9 +2121,17 @@ extension Formatter {
 
     /// Whether the token at this index is between a switch `case` and its `:`, at any depth.
     func isInSwitchCasePattern(at index: Int) -> Bool {
-        tokens[..<index].last(where: {
-            [.endOfScope("case"), .startOfScope(":")].contains($0)
-        }) == .endOfScope("case")
+        guard let scopeIndex = self.index(before: index, where: {
+            $0 == .endOfScope("case") || $0.isStartOfScope
+        }) else { return false }
+        switch tokens[scopeIndex] {
+        case .endOfScope("case"):
+            return true
+        case .startOfScope(":"):
+            return false
+        default:
+            return isInSwitchCasePattern(at: scopeIndex)
+        }
     }
 
     /// Whether `unsafe` introduces an expression instead of naming a value.

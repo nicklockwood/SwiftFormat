@@ -468,7 +468,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
         )
     }
 
-    func testOrganizeSwiftUIViewWithResultBuildersAndPropertyWrapperGrouping() {
+    func testOrganizeSwiftUIViewWithConfiguredResultBuilderExclusions() {
         let input = """
         struct ContentView: View {
 
@@ -583,7 +583,13 @@ final class OrganizeDeclarationsTests: XCTestCase {
         testFormatting(
             for: input, output,
             rule: .organizeDeclarations,
-            options: FormatOptions(categoryMarkComment: "MARK: %c", organizationMode: .type, typeOrder: propertyWrapperTypeOrder),
+            options: FormatOptions(
+                categoryMarkComment: "MARK: %c", organizationMode: .type, typeOrder: propertyWrapperTypeOrder,
+                propertyWrapperExclusions: [
+                    "ChartContentBuilder", "CommandsBuilder", "ContentBuilder", "MapContentBuilder",
+                    "SceneBuilder", "ToolbarContentBuilder", "ViewBuilder",
+                ]
+            ),
             exclude: [.blankLinesAtStartOfScope, .blankLinesAtEndOfScope, .privateSwiftUIDynamicProperties, .contentBuilder]
         )
     }
@@ -5337,6 +5343,41 @@ final class OrganizeDeclarationsTests: XCTestCase {
             options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder, blankLineAfterSubgroups: false),
             exclude: [.wrapPropertyBodies]
         )
+    }
+
+    func testPropertyWrapperGroupingExcludesOnlyConfiguredBuilders() throws {
+        let input = """
+        struct Content {
+            @MainActor var value = 1
+
+            @ViewBuilder var content: Int {
+                2
+            }
+
+            @UI.CustomBuilder var preview: Int {
+                3
+            }
+        }
+        """
+        let output = """
+        struct Content {
+            @ViewBuilder var content: Int {
+                2
+            }
+
+            @MainActor var value = 1
+
+            @UI.CustomBuilder var preview: Int {
+                3
+            }
+        }
+        """
+
+        var options = try XCTUnwrap(formatOptionsFor(["property-wrapper-exclusions": "CustomBuilder"]))
+        options.visibilityOrder = propertyWrapperVisibilityOrder
+        options.markCategories = false
+        options.blankLineAfterSubgroups = false
+        testFormatting(for: input, output, rule: .organizeDeclarations, options: options, exclude: [.contentBuilder])
     }
 
     func testPropertyWrapperGroupingIsDisabledByDefault() {

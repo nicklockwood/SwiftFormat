@@ -1061,6 +1061,7 @@ public struct FormatOptions: CustomStringConvertible {
     public var typeBodyMarks: TypeBodyMarks
     public var visibilityOrder: [String]?
     public var typeOrder: [String]?
+    public var propertyWrapperExclusions: Set<String>
     public var customVisibilityMarks: Set<String>
     public var customTypeMarks: Set<String>
     public var blankLineAfterSubgroups: Bool
@@ -1258,6 +1259,7 @@ public struct FormatOptions: CustomStringConvertible {
                 typeBodyMarks: TypeBodyMarks = .preserve,
                 visibilityOrder: [String]? = nil,
                 typeOrder: [String]? = nil,
+                propertyWrapperExclusions: Set<String> = [],
                 customVisibilityMarks: Set<String> = [],
                 customTypeMarks: Set<String> = [],
                 blankLineAfterSubgroups: Bool = true,
@@ -1437,6 +1439,7 @@ public struct FormatOptions: CustomStringConvertible {
         self.typeBodyMarks = typeBodyMarks
         self.visibilityOrder = visibilityOrder
         self.typeOrder = typeOrder
+        self.propertyWrapperExclusions = propertyWrapperExclusions
         self.customVisibilityMarks = customVisibilityMarks
         self.customTypeMarks = customTypeMarks
         self.blankLineAfterSubgroups = blankLineAfterSubgroups

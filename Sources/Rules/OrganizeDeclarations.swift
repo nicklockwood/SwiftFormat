@@ -23,7 +23,7 @@ public extension FormatRule {
             "enum-threshold", "extension-threshold", "mark-struct-threshold",
             "mark-class-threshold", "mark-enum-threshold", "mark-extension-threshold",
             "organization-mode", "type-body-marks", "visibility-order", "type-order", "visibility-marks",
-            "type-marks", "group-blank-lines", "sort-swiftui-properties",
+            "type-marks", "group-blank-lines", "sort-swiftui-properties", "property-wrapper-exclusions",
         ],
         sharedOptions: ["sorted-patterns", "locale", "line-after-marks", "linebreaks"]
     ) { formatter in
@@ -61,6 +61,10 @@ public extension FormatRule {
         such as `@Fetch`, `@Shared`, or `@Presents`. Groups follow first appearance, match names case-sensitively,
         retain module qualification, and ignore attribute arguments. SwiftFormat identifies these attributes by
         syntax and skips common annotations such as `@available`, `@MainActor`, and `@objc`.
+
+        Use `--property-wrapper-exclusions` to configure which additional attributes to skip. Supply a comma-delimited
+        list of case-sensitive base names without `@` or module qualification, such as `ViewBuilder,ContentBuilder`.
+        The list is empty by default.
 
         In `type` mode, the position of `propertyWrapper` in `--type-order` places the wrapper groups relative to
         other declaration types. In `visibility` mode, `--type-order` places the groups within each access level.
@@ -345,12 +349,10 @@ extension Formatter {
     }
 
     func propertyWrapperGroupName(in range: Range<Int>) -> String? {
-        let excludedNames: Set = [
+        let commonAnnotations: Set = [
             "available", "backDeployed", "MainActor", "objc", "nonobjc", "NSManaged",
             "IBOutlet", "IBInspectable", "GKInspectable", "preconcurrency", "inlinable",
             "usableFromInline", "inline", "_spi", "_documentation",
-            "ChartContentBuilder", "CommandsBuilder", "ContentBuilder", "MapContentBuilder",
-            "SceneBuilder", "ToolbarContentBuilder", "ViewBuilder",
         ]
 
         var start = range.lowerBound
@@ -383,7 +385,7 @@ extension Formatter {
                 }
             }
             let baseName = tokens[nameEnd].string.trimmingCharacters(in: CharacterSet(charactersIn: "@"))
-            if !excludedNames.contains(baseName) {
+            if !commonAnnotations.contains(baseName), !options.propertyWrapperExclusions.contains(baseName) {
                 return tokens[attributeIndex ... nameEnd].filter { !$0.isSpaceOrCommentOrLinebreak }.string
             }
             start = end + 1

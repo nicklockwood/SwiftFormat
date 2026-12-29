@@ -15,6 +15,7 @@ public extension FormatRule {
         disabledByDefault: true
     ) { formatter in
         lazy var project: ProjectIndex = formatter.projectIndexOrCurrentFile()
+        lazy var declarations = formatter.parseDeclarations(_useForEachToken: false)
         formatter.forEach(.identifier("count")) { i, _ in
             guard let dotIndex = formatter.index(of: .nonSpaceOrLinebreak, before: i, if: {
                 $0.isOperator(".")
@@ -26,16 +27,18 @@ public extension FormatRule {
                 return
             }
             if formatter.last(.nonSpaceOrCommentOrLinebreak, before: dotIndex) == .identifier("self"),
-               let enclosingType = formatter.parseEnclosingType(containing: i)
+               let enclosingType = formatter.parseEnclosingType(containing: i, declarations: declarations)
             {
+                let enclosingMember = enclosingType.body.declaration(containing: i)
                 // Preserve `self.count` in the implementation of `isEmpty`, which would otherwise call itself
-                if enclosingType.body.declaration(containing: i)?.name == "isEmpty" {
+                if enclosingMember?.name == "isEmpty" {
                     return
                 }
                 // Preserve `self.count` in a type that has its own `count` property but no `isEmpty` property
                 let fileURL = formatter.currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")
+                let isStatic = enclosingMember?.modifiers.contains(where: { ["static", "class"].contains($0) }) == true
                 if let typeName = enclosingType.fullyQualifiedName,
-                   project.hasCountWithoutIsEmpty(typeNamed: typeName, visibleFrom: fileURL)
+                   project.hasCountWithoutIsEmpty(typeNamed: typeName, isStatic: isStatic, visibleFrom: fileURL)
                 {
                     return
                 }

@@ -1177,23 +1177,37 @@ struct ProjectIndex {
 
     /// Whether the type is known to have a `count` property, but no known `isEmpty` property.
     /// Includes properties of the type's superclasses and protocols.
-    func hasCountWithoutIsEmpty(typeNamed typeName: String, visibleFrom fileURL: URL) -> Bool {
-        let properties = propertyDeclarations(visibleFrom: fileURL).filter { !$0.isStatic }
-        func types(declaring name: String) -> Set<String> {
-            Set(properties.filter { $0.name == name }.map(\.declaringType.unqualifiedTypeName))
+    func hasCountWithoutIsEmpty(typeNamed typeName: String, isStatic: Bool, visibleFrom fileURL: URL) -> Bool {
+        let properties = propertyDeclarations(visibleFrom: fileURL).filter { $0.isStatic == isStatic }
+        let typesWithCount = Set(properties.filter { $0.name == "count" }.map(\.declaringType))
+        let typesWithIsEmpty = Set(properties.filter { $0.name == "isEmpty" }.map(\.declaringType))
+        let moduleIdentifiers = files[fileURL.standardizedFileURL.path]?.moduleIdentifiers ?? []
+        return moduleIdentifiers.contains { module in
+            var hasCount = false
+            var visitedNames = Set<String>()
+            // In `extension Foo<Int>`, properties can come from the extension or from `Foo` itself
+            var pending = [typeName, typeName.withoutGenericArguments].map {
+                TypeKey(moduleIdentifier: module, name: $0)
+            }
+            while let key = pending.popLast() {
+                guard visitedNames.insert(key.name).inserted else { continue }
+                if typesWithIsEmpty.contains(key.name) {
+                    return false
+                }
+                if !isStatic, Self.protocolsWithIsEmpty.contains(key.name.unqualifiedTypeName) {
+                    return false
+                }
+                hasCount = hasCount || typesWithCount.contains(key.name)
+                // The conformances of a type from another module can't be looked up by its qualified name
+                let inheritedNames = typesByModule[key] == nil
+                    ? inheritedNamesByTypeName[key.name.unqualifiedTypeName]
+                    : conformancesByModule[key]
+                pending += Array(inheritedNames ?? []).inheritedNamesToResolve.map {
+                    declarationTypeKey(named: $0, relativeTo: key.name, in: module)
+                }
+            }
+            return hasCount
         }
-        let typesWithCount = types(declaring: "count")
-        let typesWithIsEmpty = types(declaring: "isEmpty").union(Self.protocolsWithIsEmpty)
-        var hasCount = false
-        var visitedNames = Set<String>()
-        var pendingNames: Set = [typeName.unqualifiedTypeName]
-        while let name = pendingNames.popFirst() {
-            guard visitedNames.insert(name).inserted else { continue }
-            guard !typesWithIsEmpty.contains(name.unqualifiedTypeName) else { return false }
-            hasCount = hasCount || typesWithCount.contains(name)
-            pendingNames.formUnion(inheritedNamesByTypeName[name] ?? [])
-        }
-        return hasCount
     }
 
     /// Standard library and Foundation protocols that inherit from `Sendable`
@@ -2054,6 +2068,20 @@ extension String {
     /// The last component of a qualified type name, ignoring generic arguments.
     var unqualifiedTypeName: String {
         prefix { $0 != "<" }.split(separator: ".").last.map(String.init) ?? self
+    }
+
+    /// The type name with the generic arguments of each component removed, e.g. `Foo.Bar` for `Foo<Int>.Bar`.
+    var withoutGenericArguments: String {
+        var depth = 0
+        return filter { character in
+            if character == "<" {
+                depth += 1
+            } else if character == ">" {
+                depth -= 1
+                return false
+            }
+            return depth == 0
+        }
     }
 }
 

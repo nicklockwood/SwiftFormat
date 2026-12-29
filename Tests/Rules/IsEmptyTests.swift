@@ -422,6 +422,104 @@ final class IsEmptyTests: XCTestCase {
         testFormatting(for: input, output, rule: .isEmpty, options: options)
     }
 
+    func testSelfCountPreservedWhenOtherTypeWithSameNameHasIsEmpty() {
+        let input = """
+        enum Clicks {
+            struct Counter {
+                var count = 0
+
+                var hasStarted: Bool {
+                    self.count > 0
+                }
+            }
+        }
+
+        enum Words {
+            struct Counter: Collection {
+                var count = 0
+
+                var hasStarted: Bool {
+                    self.count > 0
+                }
+            }
+        }
+        """
+        let output = """
+        enum Clicks {
+            struct Counter {
+                var count = 0
+
+                var hasStarted: Bool {
+                    self.count > 0
+                }
+            }
+        }
+
+        enum Words {
+            struct Counter: Collection {
+                var count = 0
+
+                var hasStarted: Bool {
+                    !self.isEmpty
+                }
+            }
+        }
+        """
+        let options = FormatOptions(explicitSelf: .insert)
+        testFormatting(for: input, output, rule: .isEmpty, options: options)
+    }
+
+    func testStaticSelfCountReplacedInTypeWithStaticIsEmpty() {
+        let input = """
+        struct Counter {
+            static var count = 0
+            static var isEmpty = true
+            let count: Int
+
+            static func hasCounters() -> Bool {
+                self.count > 0
+            }
+
+            func hasStarted() -> Bool {
+                self.count > 0
+            }
+        }
+        """
+        let output = """
+        struct Counter {
+            static var count = 0
+            static var isEmpty = true
+            let count: Int
+
+            static func hasCounters() -> Bool {
+                !self.isEmpty
+            }
+
+            func hasStarted() -> Bool {
+                self.count > 0
+            }
+        }
+        """
+        let options = FormatOptions(explicitSelf: .insert)
+        testFormatting(for: input, output, rule: .isEmpty, options: options)
+    }
+
+    func testSelfCountPreservedInExtensionOfGenericTypeWithoutIsEmpty() {
+        let input = """
+        struct Counter<Value> {
+            var count = 0
+        }
+
+        extension Counter<Int> {
+            var hasStarted: Bool {
+                self.count > 0
+            }
+        }
+        """
+        let options = FormatOptions(explicitSelf: .insert)
+        testFormatting(for: input, rule: .isEmpty, options: options)
+    }
+
     func testSelfCountPreservedInExtensionOfTypeInOtherFileWithoutIsEmpty() throws {
         let input = """
         extension Counter {

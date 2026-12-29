@@ -291,4 +291,160 @@ final class IsEmptyTests: XCTestCase {
         let options = FormatOptions(explicitSelf: .insert)
         testFormatting(for: input, output, rule: .isEmpty, options: options)
     }
+
+    func testSelfCountPreservedInTypeWithoutIsEmpty() {
+        let input = """
+        struct CounterView: View {
+            @State private var count = 0
+
+            var body: some View {
+                Button("Reset", action: self.reset)
+                    .disabled(self.count == 0)
+            }
+        }
+        """
+        let options = FormatOptions(explicitSelf: .insert)
+        testFormatting(for: input, rule: .isEmpty, options: options)
+    }
+
+    func testMemberCountReplacedInTypeWithoutIsEmpty() {
+        let input = """
+        struct Counter {
+            var count = 0
+            var items: [String] = []
+
+            var hasItems: Bool {
+                self.count != 0 || self.items.count != 0
+            }
+        }
+        """
+        let output = """
+        struct Counter {
+            var count = 0
+            var items: [String] = []
+
+            var hasItems: Bool {
+                self.count != 0 || !self.items.isEmpty
+            }
+        }
+        """
+        let options = FormatOptions(explicitSelf: .insert)
+        testFormatting(for: input, output, rule: .isEmpty, options: options)
+    }
+
+    func testSelfCountPreservedInTypeInheritingCountWithoutIsEmpty() {
+        let input = """
+        protocol Countable {
+            var count: Int { get }
+        }
+
+        extension Countable {
+            var hasStarted: Bool {
+                self.count > 0
+            }
+        }
+
+        struct Counter: Countable {
+            let count: Int
+
+            var isReset: Bool {
+                self.count == 0
+            }
+        }
+        """
+        let options = FormatOptions(explicitSelf: .insert)
+        testFormatting(for: input, rule: .isEmpty, options: options)
+    }
+
+    func testSelfCountReplacedInCollection() {
+        let input = """
+        struct Stack {
+            var count: Int {
+                self.items.count
+            }
+
+            var hasItems: Bool {
+                self.count > 0
+            }
+        }
+
+        extension Stack: RandomAccessCollection {}
+        """
+        let output = """
+        struct Stack {
+            var count: Int {
+                self.items.count
+            }
+
+            var hasItems: Bool {
+                !self.isEmpty
+            }
+        }
+
+        extension Stack: RandomAccessCollection {}
+        """
+        let options = FormatOptions(explicitSelf: .insert)
+        testFormatting(for: input, output, rule: .isEmpty, options: options)
+    }
+
+    func testSelfCountReplacedInTypeInheritingIsEmpty() {
+        let input = """
+        extension Container {
+            var isEmpty: Bool {
+                self.count == 0
+            }
+        }
+
+        struct Stack: Container {
+            let count: Int
+
+            var hasItems: Bool {
+                self.count > 0
+            }
+        }
+        """
+        let output = """
+        extension Container {
+            var isEmpty: Bool {
+                self.count == 0
+            }
+        }
+
+        struct Stack: Container {
+            let count: Int
+
+            var hasItems: Bool {
+                !self.isEmpty
+            }
+        }
+        """
+        let options = FormatOptions(explicitSelf: .insert)
+        testFormatting(for: input, output, rule: .isEmpty, options: options)
+    }
+
+    func testSelfCountPreservedInExtensionOfTypeInOtherFileWithoutIsEmpty() throws {
+        let input = """
+        extension Counter {
+            var hasStarted: Bool {
+                self.count > 0
+            }
+        }
+        """
+        _ = FormatRules.all
+        let counterURL = URL(fileURLWithPath: "/Project/Sources/App/Counter.swift")
+        let extensionURL = URL(fileURLWithPath: "/Project/Sources/App/Counter+Started.swift")
+        let projectIndex = ProjectIndex(files: [
+            counterURL.path: makeSourceFileIndex(from: "struct Counter { var count = 0 }", moduleIdentifiers: ["App"]),
+            extensionURL.path: makeSourceFileIndex(from: input, moduleIdentifiers: ["App"]),
+        ])
+        let result = try applyRules(
+            [.isEmpty],
+            to: tokenize(input),
+            with: .default,
+            trackChanges: false,
+            range: nil,
+            context: FormattingContext(currentFileURL: extensionURL, projectIndex: projectIndex)
+        )
+        XCTAssertEqual(sourceCode(for: result.tokens), input)
+    }
 }

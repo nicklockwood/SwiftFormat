@@ -1169,6 +1169,33 @@ struct ProjectIndex {
         return status
     }
 
+    /// Standard library protocols that provide an `isEmpty` property
+    private static let protocolsWithIsEmpty: Set<String> = [
+        "Collection", "BidirectionalCollection", "RandomAccessCollection", "MutableCollection",
+        "RangeReplaceableCollection", "LazyCollectionProtocol", "StringProtocol", "SetAlgebra", "OptionSet",
+    ]
+
+    /// Whether the type is known to have a `count` property, but no known `isEmpty` property.
+    /// Includes properties of the type's superclasses and protocols.
+    func hasCountWithoutIsEmpty(typeNamed typeName: String, visibleFrom fileURL: URL) -> Bool {
+        let properties = propertyDeclarations(visibleFrom: fileURL).filter { !$0.isStatic }
+        func types(declaring name: String) -> Set<String> {
+            Set(properties.filter { $0.name == name }.map(\.declaringType.unqualifiedTypeName))
+        }
+        let typesWithCount = types(declaring: "count")
+        let typesWithIsEmpty = types(declaring: "isEmpty").union(Self.protocolsWithIsEmpty)
+        var hasCount = false
+        var visitedNames = Set<String>()
+        var pendingNames: Set = [typeName.unqualifiedTypeName]
+        while let name = pendingNames.popFirst() {
+            guard visitedNames.insert(name).inserted else { continue }
+            guard !typesWithIsEmpty.contains(name.unqualifiedTypeName) else { return false }
+            hasCount = hasCount || typesWithCount.contains(name)
+            pendingNames.formUnion(inheritedNamesByTypeName[name] ?? [])
+        }
+        return hasCount
+    }
+
     /// Standard library and Foundation protocols that inherit from `Sendable`
     private static let sendableProtocols: Set<String> = [
         "Sendable", "Error", "LocalizedError", "CustomNSError", "RecoverableError", "CodingKey",

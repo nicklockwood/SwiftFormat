@@ -14,6 +14,7 @@ public extension FormatRule {
         help: "Prefer `isEmpty` over comparing `count` against zero.",
         disabledByDefault: true
     ) { formatter in
+        lazy var project: ProjectIndex = formatter.projectIndexOrCurrentFile()
         formatter.forEach(.identifier("count")) { i, _ in
             guard let dotIndex = formatter.index(of: .nonSpaceOrLinebreak, before: i, if: {
                 $0.isOperator(".")
@@ -24,11 +25,20 @@ public extension FormatRule {
             }) else {
                 return
             }
-            // Preserve `self.count` in the implementation of `isEmpty`, which would otherwise call itself
             if formatter.last(.nonSpaceOrCommentOrLinebreak, before: dotIndex) == .identifier("self"),
-               formatter.parseEnclosingType(containing: i)?.body.declaration(containing: i)?.name == "isEmpty"
+               let enclosingType = formatter.parseEnclosingType(containing: i)
             {
-                return
+                // Preserve `self.count` in the implementation of `isEmpty`, which would otherwise call itself
+                if enclosingType.body.declaration(containing: i)?.name == "isEmpty" {
+                    return
+                }
+                // Preserve `self.count` in a type that has its own `count` property but no `isEmpty` property
+                let fileURL = formatter.currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")
+                if let typeName = enclosingType.fullyQualifiedName,
+                   project.hasCountWithoutIsEmpty(typeNamed: typeName, visibleFrom: fileURL)
+                {
+                    return
+                }
             }
             var isOptional = false
             var index = dotIndex

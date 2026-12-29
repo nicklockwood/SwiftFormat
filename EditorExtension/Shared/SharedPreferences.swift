@@ -47,12 +47,23 @@ extension UserDefaults {
         guard let store = UserDefaults(suiteName: groupDomain) else {
             fatalError("The UserDefaults Store is invalid")
         }
-        // Either process may be the first to open the new suite after an upgrade.
-        store.importSettingsIfNeeded(from: "com.charcoaldesign.SwiftFormat", to: groupDomain)
+        if let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupDomain) {
+            store.importSettingsIfNeeded(
+                from: "com.charcoaldesign.SwiftFormat",
+                to: groupDomain,
+                lockURL: container.appendingPathComponent("PreferencesMigration.lock")
+            )
+        }
         return store
     }()
 
-    func importSettingsIfNeeded(from oldDomain: String, to newDomain: String) {
+    func importSettingsIfNeeded(from oldDomain: String, to newDomain: String, lockURL: URL) {
+        // The app and extension can start together. Check for missing keys only
+        // after the other importer has finished, so a stale read can't undo an edit.
+        let lock = open(lockURL.path, O_CREAT | O_RDWR | O_EXLOCK | O_CLOEXEC | O_NOFOLLOW, 0o600)
+        guard lock >= 0 else { return }
+        defer { close(lock) }
+
         let current = persistentDomain(forName: newDomain) ?? [:]
         let keys = [Self.rulesKey, Self.optionsKey, Self.inferOptionsKey]
         let missing = keys.filter { current[$0] == nil }
@@ -61,12 +72,6 @@ extension UserDefaults {
         }
         for key in missing where previous[key] != nil {
             set(previous[key], forKey: key)
-        }
-    }
-
-    func clearAll(in domainName: String) {
-        persistentDomain(forName: domainName)?.forEach {
-            removeObject(forKey: $0.key)
         }
     }
 }

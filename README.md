@@ -276,7 +276,9 @@ You can configure the formatting [rules](#rules) and [options](#options) using t
 
 The format of the configuration file is described in the [Config section](#config-file) below.
 
-Before upgrading, export your settings from the File menu. If macOS prevents the updated app from reading the old shared preferences, open the exported `.swiftformat` file in SwiftFormat for Xcode to restore them.
+Before upgrading, choose **File > Save** to back up your settings. To include your saved formatting options, turn off **Infer Options Automatically** before saving. You can turn it back on after saving.
+
+If macOS prevents the updated app from reading the old shared preferences, choose **File > Open** in SwiftFormat for Xcode and select the saved `.swiftformat` file. Turn **Infer Options Automatically** back on if you used it before.
 
 **Note:** SwiftFormat for Xcode cannot automatically detect changes to an imported configuration file. If you update the `.swiftformat` file for your project, you will need to manually re-import that file into SwiftFormat for Xcode in order for the Xcode source editor extension to use the new configuration.
 

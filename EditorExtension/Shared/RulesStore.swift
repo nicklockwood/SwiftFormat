@@ -31,6 +31,9 @@
 
 import Foundation
 import NaturalLanguage
+#if SWIFTFORMAT_TESTS
+    @testable import SwiftFormat
+#endif
 
 struct Rule {
     let name: String
@@ -77,11 +80,11 @@ struct RulesStore {
     private typealias RuleName = String
     private typealias RuleIsEnabled = Bool
     private typealias RulesRepresentation = [RuleName: RuleIsEnabled]
+    private static let defaults = FormatRules.byName.mapValues { !$0.disabledByDefault }
     private let store: UserDefaults
 
     init(_ store: UserDefaults = .sharedStore) {
         self.store = store
-        setupDefaultValuesIfNeeded()
     }
 
     var rules: [Rule] {
@@ -95,90 +98,29 @@ struct RulesStore {
     }
 
     func save(_ rules: [Rule]) {
-        var active = Set<String>()
-        var disabled = Set<String>()
-
-        for rule in rules {
-            if rule.isEnabled {
-                active.insert(rule.name)
-            } else {
-                disabled.insert(rule.name)
-            }
-        }
-        save(active: active, disabled: disabled)
+        save(rules, over: load())
     }
 
     func restore(_ rules: [Rule]) {
-        clear()
-        save(rules)
-        addNewRulesIfNeeded()
+        save(rules, over: Self.defaults)
     }
 
     func resetRulesToDefaults() {
-        let allRuleNames = Set(FormatRules.all.map(\.name))
-        let disabledRules = Set(FormatRules.disabledByDefault.map(\.name))
-        let activeRules = allRuleNames.subtracting(disabledRules)
-
-        clear()
-        save(active: activeRules, disabled: disabledRules)
-    }
-}
-
-// MARK: - Business Rules
-
-extension RulesStore {
-    private func setupDefaultValuesIfNeeded() {
-        //  check if first time
-        if store.value(forKey: UserDefaults.rulesKey) == nil {
-            resetRulesToDefaults()
-        } else {
-            addNewRulesIfNeeded()
-        }
-    }
-
-    private func addNewRulesIfNeeded() {
-        let currentRules = load()
-        let currentRuleNames = Set(currentRules.keys)
-        let allRuleNames = Set(FormatRules.all.map(\.name))
-        let newRuleNames = allRuleNames.subtracting(currentRuleNames)
-        if newRuleNames.isEmpty {
-            return
-        }
-
-        let disabledRules = Set(FormatRules.disabledByDefault.map(\.name))
-        var rules = currentRules
-        for newRuleName in newRuleNames {
-            rules[newRuleName] = !disabledRules.contains(newRuleName)
-        }
-
-        save(rules)
-    }
-}
-
-// MARK: - Store Interactions
-
-extension RulesStore {
-    private func clear() {
-        store.set(nil, forKey: UserDefaults.rulesKey)
+        save(Self.defaults)
     }
 
     private func load() -> RulesRepresentation {
-        guard let rules = store.value(forKey: UserDefaults.rulesKey) as? RulesRepresentation else {
-            return RulesRepresentation()
-        }
-        return rules
+        // Writing defaults on launch would prevent a later import if the old suite was unavailable.
+        let saved = store.dictionary(forKey: UserDefaults.rulesKey) as? RulesRepresentation ?? [:]
+        return Self.defaults.merging(saved) { _, saved in saved }
     }
 
-    /// Save the provided rules
-    /// Will only override the rules in the params
-    private func save(active: Set<String>, disabled: Set<String>) {
-        var rules = load()
-        active.forEach { rules[$0] = true }
-        disabled.forEach { rules[$0] = false }
-        save(rules)
+    private func save(_ rules: [Rule], over base: RulesRepresentation) {
+        // Disabling a rule takes precedence if it occurs twice.
+        let changes = Dictionary(rules.map { ($0.name, $0.isEnabled) }, uniquingKeysWith: { $0 && $1 })
+        save(base.merging(changes) { _, updated in updated })
     }
 
-    /// Will replace the rules with the param
     private func save(_ rules: RulesRepresentation) {
         store.set(rules, forKey: UserDefaults.rulesKey)
     }

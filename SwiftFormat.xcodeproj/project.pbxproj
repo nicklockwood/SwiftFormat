@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		33D195E96CAC4F69AF29C502 /* SharedPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33D195E96CAC4F69AF29C501 /* SharedPreferences.swift */; };
+		33D195E96CAC4F69AF29C506 /* OptionsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4962DDF203F3CD500A02013 /* OptionsStore.swift */; };
+		33D195E96CAC4F69AF29C505 /* RulesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4872128201E3DD50014845E /* RulesStore.swift */; };
 		33D195E96CAC4F69AF29C503 /* SharedPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33D195E96CAC4F69AF29C501 /* SharedPreferences.swift */; };
 		33D195E96CAC4F69AF29C504 /* SharedPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33D195E96CAC4F69AF29C501 /* SharedPreferences.swift */; };
 		01045A91211988F100D2BE3D /* Inference.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01045A90211988F100D2BE3D /* Inference.swift */; };
@@ -957,6 +959,8 @@
 				E43EF47C202FF47C00E523BD /* OptionDescriptorTests.swift in Sources */,
 				01045A9E2119A37F00D2BE3D /* ArgumentsTests.swift in Sources */,
 				33D195E96CAC4F69AF29C502 /* SharedPreferences.swift in Sources */,
+				33D195E96CAC4F69AF29C506 /* OptionsStore.swift in Sources */,
+				33D195E96CAC4F69AF29C505 /* RulesStore.swift in Sources */,
 				01BEC5772236E1A700D0DD83 /* MetadataTests.swift in Sources */,
 				01F3DF901DBA003E00454944 /* InferenceTests.swift in Sources */,
 				015CE8B12B448CCE00924504 /* SingularizeTests.swift in Sources */,
@@ -1379,6 +1383,7 @@
 				MACOSX_DEPLOYMENT_TARGET = 10.14;
 				PRODUCT_BUNDLE_IDENTIFIER = com.charcoaldesign.SwiftFormatTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SWIFTFORMAT_TESTS";
 				SWIFT_SWIFT3_OBJC_INFERENCE = Off;
 			};
 			name = Debug;
@@ -1400,6 +1405,7 @@
 				MACOSX_DEPLOYMENT_TARGET = 10.14;
 				PRODUCT_BUNDLE_IDENTIFIER = com.charcoaldesign.SwiftFormatTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SWIFTFORMAT_TESTS";
 				SWIFT_SWIFT3_OBJC_INFERENCE = Off;
 			};
 			name = Release;

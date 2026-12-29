@@ -30,6 +30,9 @@
 //
 
 import Foundation
+#if SWIFTFORMAT_TESTS
+    @testable import SwiftFormat
+#endif
 
 struct SavedOption {
     var argumentValue: String
@@ -73,15 +76,11 @@ struct OptionsStore {
     fileprivate typealias OptionRepresentation = (id: ArgumentName, arg: ArgumentValue)
     fileprivate typealias OptionStoreRepresentation = [ArgumentName: ArgumentValue]
 
+    private static let defaults = Descriptors.byName.mapValues(\.defaultArgument)
     private let store: UserDefaults
 
     init(_ store: UserDefaults = .sharedStore) {
         self.store = store
-        // A previous installation may have saved the inference setting on its own.
-        if store.object(forKey: UserDefaults.inferOptionsKey) == nil {
-            inferOptions = true
-        }
-        addNewOptionsIfNeeded()
     }
 
     var formatOptions: FormatOptions {
@@ -108,70 +107,29 @@ struct OptionsStore {
     }
 
     func save(_ options: FormatOptions) {
-        save(Descriptors.all.map {
-            let value = $0.fromOptions(options)
-            return SavedOption(argumentValue: value, descriptor: $0)
-        } as [SavedOption])
-    }
-
-    func restore(_ options: FormatOptions) {
-        clear()
-        save(options)
-        addNewOptionsIfNeeded()
+        save(Descriptors.byName.mapValues { $0.fromOptions(options) })
     }
 
     func restore(_ options: [SavedOption]) {
-        clear()
-        save(options)
-        addNewOptionsIfNeeded()
+        var restored = Self.defaults
+        for option in options {
+            restored[option.descriptor.argumentName] = option.argumentValue
+        }
+        save(restored)
     }
 
     func resetOptionsToDefaults() {
         inferOptions = true
-        let options = Descriptors.all.map {
-            (id: $0.argumentName, arg: $0.defaultArgument)
-        }
-        clear()
-        save(options)
-    }
-}
-
-// MARK: - Business Rules
-
-extension OptionsStore {
-    private func addNewOptionsIfNeeded() {
-        let allDescriptors = Descriptors.all
-        var options = load()
-        var idsToRemove = Set(options.keys)
-
-        for descriptor in allDescriptors {
-            if idsToRemove.remove(descriptor.argumentName) == nil {
-                // New option
-                options[descriptor.argumentName] = descriptor.defaultArgument
-            }
-        }
-
-        for id in idsToRemove {
-            // Obsolete option to remove
-            options[id] = nil
-        }
-
-        save(options)
-    }
-}
-
-// MARK: - Store Interactions
-
-extension OptionsStore {
-    private func clear() {
-        store.set(nil, forKey: UserDefaults.optionsKey)
+        save(Self.defaults)
     }
 
     private func load() -> OptionStoreRepresentation {
-        guard let options = store
-            .value(forKey: UserDefaults.optionsKey) as? OptionStoreRepresentation
-        else {
-            return OptionStoreRepresentation()
+        // Keep defaults in memory until the user saves, so migration can retry on the next launch.
+        var options = Self.defaults
+        let saved = store.dictionary(forKey: UserDefaults.optionsKey) as? OptionStoreRepresentation ?? [:]
+        // SavedOption can't decode obsolete options that no longer have a descriptor.
+        for (name, value) in saved where options[name] != nil {
+            options[name] = value
         }
         return options
     }

@@ -60,9 +60,6 @@ public final class Formatter: NSObject {
     /// The options that the formatter was initialized with
     public private(set) var options: FormatOptions
 
-    /// The rules selected for this file, independent of inline formatting options.
-    let enabledRulesForFile: Set<String>
-
     /// Project-wide information supplied by the command-line formatting session.
     private let context: FormattingContext
 
@@ -80,11 +77,7 @@ public final class Formatter: NSObject {
     func projectIndex(requiring features: Set<ProjectContextFeature>) -> ProjectIndex? {
         projectIndexRequestStateChanged?(true)
         defer { projectIndexRequestStateChanged?(false) }
-        return projectIndexAccess.index(requiring: features)
-    }
-
-    var projectIndexAccess: ProjectIndexAccess {
-        context.projectIndexAccess
+        return context.projectIndexAccess.index(requiring: features)
     }
 
     /// The token array managed by the formatter (read-only)
@@ -144,7 +137,6 @@ public final class Formatter: NSObject {
     {
         self.tokens = tokens
         self.options = options
-        enabledRulesForFile = options.enabledRules
         self.trackChanges = trackChanges
         self.range = range
         self.logger = logger

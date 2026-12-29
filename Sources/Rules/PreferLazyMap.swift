@@ -15,7 +15,9 @@ public extension FormatRule {
     ) { formatter in
         guard formatter.tokens.contains(.identifier("map")) else { return }
         let bindings = formatter.explicitBindingTypes()
-        lazy var closureAliases: Set<String> = formatter.projectIndexOrCurrentFile().closureTypealiasNames
+        let localTypealiases = formatter.indexedTypealiases()
+        lazy var closureTypealiasNames: Set<String> = formatter.projectIndexOrCurrentFile()
+            .closureTypealiasNames(including: localTypealiases)
         formatter.forEach(.identifier("map")) { mapIndex, _ in
             // Require a member call with a trailing closure: something `.map { ... }`.
             // `.map(transform)` is left alone — detecting where to insert `.lazy` safely across
@@ -53,7 +55,8 @@ public extension FormatRule {
             guard formatter.closureBodyOnlyReferencesItsArguments(atStartOfScope: openBraceIndex)
                 || (formatter.implicitSelfCaptureIsPermittedInEscapingClosure(at: openBraceIndex)
                     && !formatter.closureCapturesNonEscapingValue(
-                        atStartOfScope: openBraceIndex, afterReceiverEndingAt: dotBeforeMap, closureAliases: closureAliases
+                        atStartOfScope: openBraceIndex, afterReceiverEndingAt: dotBeforeMap,
+                        closureTypealiasNames: closureTypealiasNames
                     ))
             else { return }
 
@@ -408,7 +411,7 @@ extension Formatter {
     /// A bare name may be a member of `self`, so any bare name in a `mutating` function or `init`
     /// counts. Callers only need this once the body refers to more than its own arguments.
     func closureCapturesNonEscapingValue(
-        atStartOfScope startOfScopeIndex: Int, afterReceiverEndingAt dot: Int, closureAliases: Set<String>
+        atStartOfScope startOfScopeIndex: Int, afterReceiverEndingAt dot: Int, closureTypealiasNames: Set<String>
     ) -> Bool {
         assert(tokens[startOfScopeIndex] == .startOfScope("{"))
         guard let endOfScopeIndex = endOfScope(at: startOfScopeIndex) else { return true }
@@ -422,7 +425,7 @@ extension Formatter {
             }
             // Optional closure parameters are already escaping.
             guard !type.isOptionalType, index(of: .keyword("@escaping"), in: type.tokens.indices) == nil else { return }
-            if type.isClosure || type.unqualifiedTypeName.map(closureAliases.contains) == true {
+            if type.isClosure || type.unqualifiedTypeName.map(closureTypealiasNames.contains) == true {
                 nonEscapingNames.insert(name)
             } else {
                 possibleClosureParameters.insert(name)

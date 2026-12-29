@@ -17,7 +17,6 @@ extension Formatter {
         upTo maximumVisibility: VisibilityThreshold,
         using transform: (String) -> String
     ) {
-        var changes = ProjectIndex.IdentifierRenames(fileOnly: maximumVisibility == .file)
         var declaredNames = Set<String>()
         var protectedNames = Set<String>()
         var eligibleNames = Set<String>()
@@ -41,7 +40,6 @@ extension Formatter {
             if declaration.keyword.isFunctionDeclarationKeyword,
                let function = parseFunctionDeclaration(keywordIndex: declaration.keywordIndex)
             {
-                changes.record(function, in: declaration.parentType?.fullyQualifiedName)
                 functionArgumentNames = function.arguments.flatMap { argument in
                     [argument.externalLabel, argument.internalLabel].compactMap { $0 }
                 }
@@ -68,7 +66,6 @@ extension Formatter {
             declaredNames.formUnion(names)
             eligibleNames.formUnion(names)
             if token.isFunctionDeclarationKeyword, let function = parseFunctionDeclaration(keywordIndex: index) {
-                changes.record(function)
                 let argumentNames = function.arguments.flatMap { argument in
                     [argument.externalLabel, argument.internalLabel].compactMap { $0 }
                 }
@@ -92,12 +89,7 @@ extension Formatter {
             renames[names[0]] = transformedName
         }
 
-        forEachToken(onlyWhereEnabled: false) { index, token in
-            // A disabled call site can still have an argument label in the formatted range.
-            if currentFileURL != nil, token.isIdentifier {
-                changes.identifiers.insert(token.unescaped())
-            }
-            guard isEnabled else { return }
+        forEachToken { index, token in
             switch token {
             case let .identifier(name):
                 let transformedName: String
@@ -114,9 +106,7 @@ extension Formatter {
                 guard transformedName != name else { return }
                 let escapedName = !transformedName.hasPrefix("`") && backticksRequired(forName: transformedName, at: index)
                     ? "`\(transformedName)`" : transformedName
-                let replacement = Token.identifier(escapedName)
-                changes.record(token, as: replacement)
-                replaceToken(at: index, with: replacement)
+                replaceToken(at: index, with: .identifier(escapedName))
             case let .commentBody(comment):
                 let transformedComment = transform(comment)
                 guard transformedComment != comment else { return }
@@ -125,7 +115,6 @@ extension Formatter {
                 break
             }
         }
-        updateProjectIndex(afterRenaming: changes)
     }
 
     /// Whether renaming this declaration cannot affect a public or serialized API contract.

@@ -68,17 +68,14 @@ final class ProjectIndexProvider {
 final class ProjectIndexAccess {
     private let provider: ProjectIndexProvider?
     private(set) var dependency: ProjectIndexDependency?
-    fileprivate(set) var lastIndex: ProjectIndex?
+    private(set) var lastIndex: ProjectIndex?
 
     init(provider: ProjectIndexProvider?) {
         self.provider = provider
     }
 
     func index(requiring features: Set<ProjectContextFeature>) -> ProjectIndex? {
-        var index = provider?.index(requiring: features)
-        if let lastIndex {
-            index?.reuseDeclarations(from: lastIndex)
-        }
+        let index = provider?.index(requiring: features)
         lastIndex = index
         let requestedFeatures = dependency?.features.union(features) ?? features
         dependency = ProjectIndexDependency(
@@ -425,7 +422,6 @@ struct ProjectIndex {
     let files: [String: File]
     /// The modules containing the current file. Set by `projectIndexOrCurrentFile()`.
     var currentModuleIdentifiers = [String]()
-    fileprivate var currentFilePath: String?
     let fingerprints: Fingerprints
     var fingerprint: String {
         fingerprints.all
@@ -444,12 +440,11 @@ struct ProjectIndex {
         var dynamicMemberLookupTypesByModule: [String: Set<String>]
         var noncopyableTypesByModule: [String: Set<String>]
         var typealiasesByModule: [String: [SourceFileIndex.TypealiasDeclaration]]
-        var privateTypealiasesByFile: [String: [SourceFileIndex.TypealiasDeclaration]]
         var protocolNames: Set<String>
         var conformancesByFile: [String: [SourceFileIndex.TypeConformance]]
     }
 
-    private var types: ProjectIndexTable<TypesTable>
+    private let types: ProjectIndexTable<TypesTable>
     /// These narrow queries do not need inheritance, protocol or conformance data.
     private let typeVisibilitiesByModule: [String: ProjectIndexTable<[String: Set<String>]>]
 
@@ -500,8 +495,7 @@ struct ProjectIndex {
         var unqualifiedAccessWarningsByFile: [String: [SourceFileIndex.UnqualifiedAccessWarning]]
     }
 
-    private var renamedAutoclosures = Set<String>()
-    private var functions: ProjectIndexTable<FunctionsTable>
+    private let functions: ProjectIndexTable<FunctionsTable>
     private var functionDeclarationsByModule: [String: [String: [SourceFileIndex.FunctionDeclaration]]] {
         functions.value.functionDeclarationsByModule
     }
@@ -543,25 +537,6 @@ struct ProjectIndex {
     }
 
     private let symbols: ProjectIndexTable<SymbolsTable>
-
-    /// Lookup keys for the original source files. A rename can update these without
-    /// requesting or scanning the lazy reference tables before a rule needs them.
-    private struct ReferenceKeys {
-        var identifiers: Set<String>
-        var symbols: Set<String>
-
-        init(_ name: String) {
-            identifiers = [name, "`\(name)`"]
-            symbols = identifiers.union(["_\(name)", "$\(name)"])
-        }
-
-        mutating func formUnion(_ other: Self) {
-            identifiers.formUnion(other.identifiers)
-            symbols.formUnion(other.symbols)
-        }
-    }
-
-    private var referenceKeys = [String: ReferenceKeys]()
     private var symbolDeclarationsByModule: [String: [SourceFileIndex.SymbolDeclaration]] {
         symbols.value.symbolDeclarationsByModule
     }
@@ -728,7 +703,6 @@ struct ProjectIndex {
             dynamicMemberLookupTypesByModule: dynamicMemberLookupTypesByModule,
             noncopyableTypesByModule: noncopyableTypesByModule,
             typealiasesByModule: typealiasesByModule,
-            privateTypealiasesByFile: files.mapValues { $0.typealiases.filter(\.isFileScoped) }.filter { !$0.value.isEmpty },
             protocolNames: Set(files.values.flatMap { $0.protocolDeclarations.map(\.name.unqualifiedTypeName) }),
             conformancesByFile: files.mapValues(\.typeConformances)
         ))
@@ -880,7 +854,6 @@ struct ProjectIndex {
                 result.dynamicMemberLookupTypesByModule.merge(table.dynamicMemberLookupTypesByModule) { $0.union($1) }
                 result.noncopyableTypesByModule.merge(table.noncopyableTypesByModule) { $0.union($1) }
                 result.typealiasesByModule.merge(table.typealiasesByModule, uniquingKeysWith: +)
-                result.privateTypealiasesByFile.merge(table.privateTypealiasesByFile, uniquingKeysWith: +)
                 result.protocolNames.formUnion(table.protocolNames)
                 result.conformancesByFile.merge(table.conformancesByFile, uniquingKeysWith: +)
             }
@@ -1026,38 +999,13 @@ struct ProjectIndex {
         if visibility == .internal, moduleIdentifiers.isEmpty {
             return nil
         }
-        let variants = referenceKeys[name]?.symbols ?? ReferenceKeys(name).symbols
+        let variants = Set([name, "_\(name)", "$\(name)", "`\(name)`"])
         return files.contains { candidatePath, candidate in
             guard candidatePath != path,
                   candidate.includesSymbolReferences,
                   visibility != .internal || !moduleIdentifiers.isDisjoint(with: candidate.moduleIdentifiers)
             else { return false }
             return !variants.isDisjoint(with: symbolReferences.value.referencesByFile[candidatePath] ?? [])
-        }
-    }
-
-    private func referenceNames(for name: String) -> Set<String> {
-        guard !referenceKeys.isEmpty else { return [name] }
-        return referenceKeys[Token.identifier(name).unescaped()]?.identifiers ?? [name]
-    }
-
-    private func referenceLabels(_ labels: [String?], match declaration: [String?]) -> Bool {
-        guard labels.count == declaration.count else { return false }
-        return zip(labels, declaration).allSatisfy { label, current in
-            guard let label, let current else { return label == current }
-            return label == current || referenceNames(for: current).contains(label)
-        }
-    }
-
-    private func referenceReceiver(_ receiver: String, matches type: String) -> Bool {
-        if receiver == type {
-            return true
-        }
-        guard !referenceKeys.isEmpty else { return false }
-        let components = receiver.split(separator: ".")
-        let current = type.split(separator: ".")
-        return components.count == current.count && zip(components, current).allSatisfy { name, component in
-            name == component || referenceNames(for: String(component)).contains(String(name))
         }
     }
 
@@ -1071,18 +1019,17 @@ struct ProjectIndex {
         visibleFrom fileURL: URL
     ) -> Bool {
         let path = fileURL.standardizedFileURL.path
-        let names = referenceNames(for: name)
         let references: [SourceFileIndex.FunctionReference]
         if visibility <= .fileprivate {
-            references = (functionReferences.value.referencesByFile[path] ?? []).filter { names.contains($0.name) }
+            references = (functionReferences.value.referencesByFile[path] ?? []).filter { $0.name == name }
         } else {
             guard let moduleIdentifiers = files[path]?.moduleIdentifiers else { return false }
-            references = moduleIdentifiers.flatMap { module in
-                names.flatMap { functionReferencesByModule[module]?[$0] ?? [] }
+            references = moduleIdentifiers.flatMap {
+                functionReferencesByModule[$0]?[name] ?? []
             }
         }
         return references.contains { reference in
-            if let labels = reference.argumentLabels, !referenceLabels(labels, match: argumentLabels) {
+            guard reference.argumentLabels == nil || reference.argumentLabels == argumentLabels else {
                 return false
             }
             guard let declaringType else { return true }
@@ -1092,8 +1039,8 @@ struct ProjectIndex {
             guard let receiverType = reference.receiverType else {
                 return true
             }
-            if referenceReceiver(receiverType, matches: declaringType) ||
-                referenceReceiver(receiverType, matches: declaringType.unqualifiedTypeName)
+            if receiverType == declaringType ||
+                declaringType.split(separator: ".").last.map(String.init) == receiverType
             {
                 return true
             }
@@ -1196,13 +1143,9 @@ struct ProjectIndex {
               !moduleIdentifiers.isEmpty
         else { return .unknown }
         // Methods in an extension of a project protocol may be default implementations of its requirements.
-        let typeNames = referenceNames(for: typeName.unqualifiedTypeName)
-        guard types.value.protocolNames.isDisjoint(with: typeNames) else { return .unknown }
-        let names = referenceNames(for: functionName)
+        guard !types.value.protocolNames.contains(typeName.unqualifiedTypeName) else { return .unknown }
         var visitedNames = Set<String>()
-        var pendingNames = typeNames.reduce(into: Set<String>()) { inherited, name in
-            inherited.formUnion(inheritedNamesByTypeName[name] ?? [])
-        }
+        var pendingNames = inheritedNamesByTypeName[typeName.unqualifiedTypeName] ?? []
         var status = ConformanceRequirementStatus.notRequired
         while let name = pendingNames.popFirst() {
             guard visitedNames.insert(name).inserted else { continue }
@@ -1213,12 +1156,10 @@ struct ProjectIndex {
                 continue
             }
             let isRequired = moduleIdentifiers.contains { moduleIdentifier in
-                names.contains { method in
-                    functionDeclarationsByModule[moduleIdentifier]?[method]?.contains {
-                        $0.kind == .function && $0.isStatic == isStatic && referenceLabels($0.argumentLabels, match: argumentLabels) &&
-                            $0.declaringType?.unqualifiedTypeName == name
-                    } == true
-                }
+                functionDeclarationsByModule[moduleIdentifier]?[functionName]?.contains {
+                    $0.kind == .function && $0.isStatic == isStatic && $0.argumentLabels == argumentLabels &&
+                        $0.declaringType?.unqualifiedTypeName == name
+                } == true
             }
             if isRequired {
                 return .required
@@ -1609,12 +1550,9 @@ struct ProjectIndex {
             else { continue }
             let arguments = formatter.parseFunctionCallArguments(startOfScope: startOfScope)
             guard let argumentIndex = arguments.firstIndex(where: { argument in
-                argument.valueRange.contains(expressionIndex)
-            }) else { continue }
-            if renamedAutoclosures.contains(formatter.tokens[identifierIndex].unescaped()) {
-                return true
-            }
-            guard let receiver = functionCallReceiver(
+                      argument.valueRange.contains(expressionIndex)
+                  }),
+                  let receiver = functionCallReceiver(
                       at: identifierIndex,
                       in: formatter,
                       visibleFrom: fileURL
@@ -1637,149 +1575,12 @@ struct ProjectIndex {
         return false
     }
 
-    /// A single rename pass may produce different spellings for a plain identifier
-    /// and one in backticks. The project index stores both without backticks.
-    struct IdentifierRenames {
-        let fileOnly: Bool
-        var identifiers = Set<String>()
-        var replacements = [String: Set<String>]()
-
-        /// A qualified type name keeps its original backticks in the index.
-        private var spellings = [String: String]()
-
-        init(fileOnly: Bool) {
-            self.fileOnly = fileOnly
-        }
-
-        mutating func record(_ token: Token, as replacement: Token) {
-            spellings[token.string] = replacement.string
-            replacements[token.unescaped(), default: []].insert(replacement.unescaped())
-        }
-
-        func renameTypes(_ names: inout Set<String>) {
-            for name in names {
-                if let replacement = spellings[name] {
-                    names.insert(replacement)
-                } else if name.contains(".") {
-                    let parts = name.components(separatedBy: ".")
-                    names.insert(parts.map { spellings[$0] ?? $0 }.joined(separator: "."))
-                }
-            }
-        }
-
-        /// The module index omits private and local functions.
-        private var localAutoclosures = [(name: String, receiver: String?, labels: [String?])]()
-
-        mutating func record(_ function: Formatter.FunctionDeclaration, in type: String? = nil) {
-            if let name = function.name,
-               function.arguments.contains(where: { $0.type.tokens.contains(.keyword("@autoclosure")) })
-            {
-                localAutoclosures.append((Token.identifier(name).unescaped(), type, function.arguments.map(\.externalLabel)))
-            }
-        }
-
-        func rename(_ names: inout Set<String>) {
-            // Renames are simultaneous, never chained by dictionary iteration order.
-            let original = names
-            for (name, newNames) in replacements where original.contains(name) {
-                names.formUnion(newNames)
-            }
-        }
-
-        func rename<Declaration>(_ declarations: inout [Declaration], named keyPath: WritableKeyPath<Declaration, String>) {
-            for declaration in declarations {
-                guard let names = replacements[declaration[keyPath: keyPath]] else { continue }
-                for name in names {
-                    var copy = declaration
-                    copy[keyPath: keyPath] = name
-                    declarations.append(copy)
-                }
-            }
-        }
-
-        func affects(_ name: String?) -> Bool {
-            guard let name else { return false }
-            return name.split(separator: ".").contains { part in
-                replacements[Token.identifier(String(part)).unescaped()] != nil
-            }
-        }
-
-        /// A renamed receiver or argument label can also prevent an exact signature match.
-        func updateAutoclosures(
-            in names: inout Set<String>, from functions: [String: [SourceFileIndex.FunctionDeclaration]]
-        ) {
-            func protect(_ identifier: String, receiver: String?, labels: [String?]) {
-                if let newNames = replacements[identifier] {
-                    names.formUnion(newNames)
-                }
-                if affects(receiver) || labels.contains(where: affects) {
-                    names.insert(identifier)
-                }
-            }
-
-            rename(&names)
-            for function in localAutoclosures {
-                protect(function.name, receiver: function.receiver, labels: function.labels)
-            }
-            for identifier in identifiers {
-                let matches = (functions[identifier] ?? []) + (functions["`\(identifier)`"] ?? [])
-                for function in matches where !function.autoclosureArgumentIndices.isEmpty {
-                    protect(identifier, receiver: function.declaringType, labels: function.argumentLabels)
-                }
-            }
-        }
-    }
-
-    /// Keep both spellings because only part of the file may be formatted. The new
-    /// tables belong to this copy of the index, leaving the shared originals intact.
-    fileprivate mutating func renameIdentifiers(_ renames: IdentifierRenames, inFileAt path: String) {
-        guard let modules = files[path]?.moduleIdentifiers, !modules.isEmpty else { return }
-        var types = types.value
-        var functions = functions.value
-        // New names may prevent an unsafe rewrite. They don't prove that a type is
-        // concrete or a function has just one overload, so keep resolution tables unchanged.
-        let originalKeys = referenceKeys
-        for (name, replacements) in renames.replacements {
-            let previous = originalKeys[name] ?? ReferenceKeys(name)
-            for replacement in replacements {
-                referenceKeys[replacement, default: ReferenceKeys(replacement)].formUnion(previous)
-            }
-        }
-        renames.renameTypes(&types.inheritedClassNames)
-        for module in modules {
-            renames.renameTypes(&types.inheritedClassNamesByModule[module, default: []])
-            renames.renameTypes(&types.noncopyableTypesByModule[module, default: []])
-            renames.renameTypes(&types.dynamicMemberLookupTypesByModule[module, default: []])
-            renames.rename(&types.typealiasesByModule[module, default: []], named: \.name)
-            renames.updateAutoclosures(
-                in: &renamedAutoclosures, from: functions.functionDeclarationsByModule[module] ?? [:]
-            )
-        }
-        renames.rename(&types.privateTypealiasesByFile[path, default: []], named: \.name)
-        for file in functions.unqualifiedAccessWarningsByFile.keys where !renames.fileOnly || file == path {
-            renames.rename(&functions.unqualifiedAccessWarningsByFile[file, default: []], named: \.functionName)
-        }
-        self.types = ProjectIndexTable(value: types)
-        self.functions = ProjectIndexTable(value: functions)
-    }
-
-    /// Keep this file's updated declarations if the provider adds reference tables.
-    fileprivate mutating func reuseDeclarations(from previous: ProjectIndex) {
-        guard fingerprints.declarations == previous.fingerprints.declarations else { return }
-        types = previous.types
-        renamedAutoclosures = previous.renamedAutoclosures
-        functions = previous.functions
-        referenceKeys = previous.referenceKeys
-    }
-
-    /// Closure typealiases visible in any module containing the current file, including its local typealiases.
-    var closureTypealiasNames: Set<String> {
-        guard let path = currentFilePath else { return [] }
-        let table = types.value
-        let local = table.privateTypealiasesByFile[path] ?? []
-        // A chain can cross index partitions but not unrelated modules.
-        return (files[path]?.moduleIdentifiers ?? []).reduce(into: Set<String>()) { names, module in
-            names.formUnion(Self.closureTypealiasNames(in: (table.typealiasesByModule[module] ?? []) + local))
+    /// Resolve each module independently so a chain cannot cross unrelated modules.
+    /// Include local typealiases from the current source, even inside functions.
+    func closureTypealiasNames(including local: [SourceFileIndex.TypealiasDeclaration]) -> Set<String> {
+        let typealiases = types.value.typealiasesByModule
+        return currentModuleIdentifiers.reduce(into: Set<String>()) { names, module in
+            names.formUnion(Self.closureTypealiasNames(in: (typealiases[module] ?? []) + local))
         }
     }
 
@@ -1807,7 +1608,7 @@ struct ProjectIndex {
     /// in any module containing the current file.
     func autoclosureFunctionNames(visibleFrom fileURL: URL) -> Set<String> {
         let moduleIdentifiers = files[fileURL.standardizedFileURL.path]?.moduleIdentifiers ?? []
-        return renamedAutoclosures.union(moduleIdentifiers.flatMap { moduleIdentifier in
+        return Set(moduleIdentifiers.flatMap { moduleIdentifier in
             (functionDeclarationsByModule[moduleIdentifier] ?? [:]).compactMap { name, declarations in
                 declarations.contains {
                     $0.kind == .function && !$0.autoclosureArgumentIndices.isEmpty
@@ -1955,34 +1756,7 @@ extension Formatter {
             $0.files[path]?.moduleIdentifiers.isEmpty == false ? $0 : nil
         } ?? currentFileProjectIndex(path: path)
         project.currentModuleIdentifiers = project.files[path]?.moduleIdentifiers ?? []
-        project.currentFilePath = path
         return project
-    }
-
-    /// A forwarding overload needs another function or an enum case in this file.
-    private var mayDeclareOverloads: Bool {
-        let count = tokens.lazy.filter { $0 == .keyword("func") }.prefix(2).count
-        guard count == 1 else { return count > 1 }
-        return tokens.contains(.keyword("enum")) && tokens.enumerated().contains { index, token in
-            token == .keyword("case") && isEnumCase(at: index)
-        }
-    }
-
-    func updateProjectIndex(afterRenaming renames: ProjectIndex.IdentifierRenames) {
-        guard !renames.replacements.isEmpty, let file = currentFileURL else { return }
-        // A file-scoped rename on its own should not build the project index.
-        if projectIndexAccess.lastIndex == nil,
-           enabledRulesForFile.contains(FormatRule.preferLazyMap.name) ||
-           enabledRulesForFile.contains(FormatRule.opaqueGenericParameters.name) ||
-           enabledRulesForFile.contains(FormatRule.redundantSelf.name) ||
-           enabledRulesForFile.contains(FormatRule.redundantStaticSelf.name) ||
-           (enabledRulesForFile.contains(FormatRule.redundantOverload.name) && options.overloadVisibility != .file &&
-               mayDeclareOverloads)
-        {
-            _ = projectIndex(requiring: [.declarations])
-        }
-        let path = file.standardizedFileURL.path
-        projectIndexAccess.lastIndex?.renameIdentifiers(renames, inFileAt: path)
     }
 
     /// Cached because building it re-tokenizes the whole file.
@@ -1992,10 +1766,9 @@ extension Formatter {
         {
             return cached.value
         }
-        let module = "SwiftFormat.CurrentFile"
         let project = ProjectIndex(files: [
             path: makeSourceFileIndex(
-                from: sourceCode(for: tokens), moduleIdentifiers: [module],
+                from: sourceCode(for: tokens), moduleIdentifiers: ["SwiftFormat.CurrentFile"],
                 includeFunctionReferences: false, includeSymbolReferences: false
             ),
         ])
@@ -2052,7 +1825,6 @@ func makeSourceFileIndex(
         let declarationVisibilities = [declaration.visibility()] + declaration.parentDeclarations.compactMap {
             $0.asTypeDeclaration?.visibility()
         }
-        let isPrivate = declarationVisibilities.contains { $0 == .private || $0 == .fileprivate }
         if declaration.keyword == "typealias" {
             // A conditional compilation block doesn't limit the visibility of its contents.
             let parents = declaration.parentDeclarations.filter { $0.asTypeDeclaration != nil && $0.keyword != "extension" }
@@ -2068,7 +1840,7 @@ func makeSourceFileIndex(
             }
             if typeDeclaration.keyword == "protocol" {
                 // Requirements of a private protocol and `where Self:` inheritance aren't indexed, so they can't be relied on
-                if !isPrivate,
+                if !declarationVisibilities.contains(where: { $0 == .private || $0 == .fileprivate }),
                    formatter.index(of: .keyword("where"), in: declaration.keywordIndex ..< typeDeclaration.openBraceIndex) == nil
                 {
                     var requirements = [SourceFileIndex.AttributedRequirement]()
@@ -2160,7 +1932,7 @@ func makeSourceFileIndex(
         {
             unqualifiedAccessWarnings.append(.init(
                 functionName: name,
-                isPrivate: isPrivate
+                isPrivate: declarationVisibilities.contains { $0 == .private || $0 == .fileprivate }
             ))
         }
 
@@ -2168,7 +1940,9 @@ func makeSourceFileIndex(
               !declaration.parentDeclarations.contains(where: {
                   ["func", "init", "subscript"].contains($0.keyword)
               }),
-              !isPrivate,
+              !declarationVisibilities.contains(where: {
+                  $0 == .private || $0 == .fileprivate
+              }),
               let function = formatter.parseFunctionDeclaration(keywordIndex: declaration.keywordIndex)
         else { return }
         let kind: SourceFileIndex.FunctionDeclaration.Kind
@@ -2319,12 +2093,14 @@ extension Formatter {
         return nil
     }
 
-    /// The declaration tree omits local typealiases, which still matter inside their own file.
-    func indexedTypealiases(accessLevels: [Int: String]) -> [SourceFileIndex.TypealiasDeclaration] {
+    /// The declaration tree omits local typealiases. Read their targets from the
+    /// tokens and treat them as file-scoped unless the index supplies a visibility.
+    func indexedTypealiases(accessLevels: [Int: String] = [:]) -> [SourceFileIndex.TypealiasDeclaration] {
         guard tokens.contains(.keyword("typealias")) else { return [] }
         var aliases = [SourceFileIndex.TypealiasDeclaration]()
-        forEach(.keyword("typealias")) { alias, _ in
-            guard last(.nonSpaceOrCommentOrLinebreak, before: alias) != .keyword("import"),
+        forEachToken(onlyWhereEnabled: false) { alias, token in
+            guard token == .keyword("typealias"),
+                  last(.nonSpaceOrCommentOrLinebreak, before: alias) != .keyword("import"),
                   let name = index(of: .nonSpaceOrCommentOrLinebreak, after: alias),
                   tokens[name].isIdentifier,
                   let equals = index(of: .operator("=", .infix), after: name),

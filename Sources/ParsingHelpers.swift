@@ -2119,7 +2119,7 @@ extension Formatter {
         return false
     }
 
-    /// Whether the token at this index is between a switch `case` and its `:`, at any depth.
+    /// Whether the token at this index is between a switch `case` and its `:`, at any depth but not inside a closure.
     func isInSwitchCasePattern(at index: Int) -> Bool {
         guard let scopeIndex = self.index(before: index, where: {
             $0 == .endOfScope("case") || $0.isStartOfScope
@@ -2127,7 +2127,7 @@ extension Formatter {
         switch tokens[scopeIndex] {
         case .endOfScope("case"):
             return true
-        case .startOfScope(":"):
+        case .startOfScope(":"), .startOfScope("{"):
             return false
         default:
             return isInSwitchCasePattern(at: scopeIndex)

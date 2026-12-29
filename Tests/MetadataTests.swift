@@ -32,6 +32,51 @@ private let changelogTitles: [Substring] = {
 }()
 
 final class MetadataTests: XCTestCase {
+    func testXcodeAppAndExtensionShareTheirPreferencesGroup() throws {
+        for target in ["Application", "Extension"] {
+            let directory = projectDirectory.appendingPathComponent("EditorExtension").appendingPathComponent(target)
+            func readPlist(_ name: String) throws -> [String: Any] {
+                let data = try Data(contentsOf: directory.appendingPathComponent(name))
+                return try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+            }
+
+            let info = try readPlist("Info.plist")
+            let entitlements = try readPlist("SwiftFormatter.entitlements")
+            let groups = try XCTUnwrap(entitlements["com.apple.security.application-groups"] as? [String])
+            XCTAssertEqual(groups, ["$(SWIFTFORMAT_APP_GROUP)"])
+            XCTAssertEqual(info["SwiftFormatAppGroup"] as? String, groups.first)
+        }
+    }
+
+    #if !SWIFT_PACKAGE
+        func testImportOnlyMissingXcodePreferences() throws {
+            let source = UUID().uuidString
+            let destination = UUID().uuidString
+            let store = try XCTUnwrap(UserDefaults(suiteName: destination))
+            defer {
+                store.removePersistentDomain(forName: source)
+                store.removePersistentDomain(forName: destination)
+            }
+
+            store.setPersistentDomain([
+                "rules": ["indent": false],
+                "format-options": ["maxwidth": "80"],
+                "infer-options": false,
+                "other": true,
+            ], forName: source)
+            store.set(["maxwidth": "100"], forKey: "format-options")
+            store.importSettingsIfNeeded(from: source, to: destination)
+            XCTAssertEqual(store.dictionary(forKey: "rules") as? [String: Bool], ["indent": false])
+            XCTAssertNil(store.object(forKey: "other"))
+            XCTAssertEqual(store.object(forKey: "infer-options") as? Bool, false)
+            XCTAssertEqual(store.dictionary(forKey: "format-options") as? [String: String], ["maxwidth": "100"])
+
+            store.set(true, forKey: "infer-options")
+            store.importSettingsIfNeeded(from: source, to: destination)
+            XCTAssertTrue(store.bool(forKey: "infer-options"))
+        }
+    #endif
+
     // MARK: rule order cycle check
 
     func testRuleOrderingHasNoCycles() {

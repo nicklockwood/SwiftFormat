@@ -32,16 +32,6 @@
 import Foundation
 import NaturalLanguage
 
-extension UserDefaults {
-    static let groupDomain = "com.charcoaldesign.SwiftFormat"
-
-    func clearAll(in domainName: String) {
-        persistentDomain(forName: domainName)?.forEach {
-            removeObject(forKey: $0.key)
-        }
-    }
-}
-
 struct Rule {
     let name: String
     var isEnabled: Bool
@@ -87,17 +77,9 @@ struct RulesStore {
     private typealias RuleName = String
     private typealias RuleIsEnabled = Bool
     private typealias RulesRepresentation = [RuleName: RuleIsEnabled]
-    private let rulesKey = "rules"
     private let store: UserDefaults
 
-    private static var defaultStore: UserDefaults = {
-        guard let defaults = UserDefaults(suiteName: UserDefaults.groupDomain) else {
-            fatalError("The UserDefaults Store is invalid")
-        }
-        return defaults
-    }()
-
-    init(_ store: UserDefaults = RulesStore.defaultStore) {
+    init(_ store: UserDefaults = .sharedStore) {
         self.store = store
         setupDefaultValuesIfNeeded()
     }
@@ -147,7 +129,7 @@ struct RulesStore {
 extension RulesStore {
     private func setupDefaultValuesIfNeeded() {
         //  check if first time
-        if store.value(forKey: rulesKey) == nil {
+        if store.value(forKey: UserDefaults.rulesKey) == nil {
             resetRulesToDefaults()
         } else {
             addNewRulesIfNeeded()
@@ -177,11 +159,11 @@ extension RulesStore {
 
 extension RulesStore {
     private func clear() {
-        store.set(nil, forKey: rulesKey)
+        store.set(nil, forKey: UserDefaults.rulesKey)
     }
 
     private func load() -> RulesRepresentation {
-        guard let rules = store.value(forKey: rulesKey) as? RulesRepresentation else {
+        guard let rules = store.value(forKey: UserDefaults.rulesKey) as? RulesRepresentation else {
             return RulesRepresentation()
         }
         return rules
@@ -198,7 +180,7 @@ extension RulesStore {
 
     /// Will replace the rules with the param
     private func save(_ rules: RulesRepresentation) {
-        store.set(rules, forKey: rulesKey)
+        store.set(rules, forKey: UserDefaults.rulesKey)
     }
 }
 

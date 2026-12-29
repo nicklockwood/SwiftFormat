@@ -73,20 +73,15 @@ struct OptionsStore {
     fileprivate typealias OptionRepresentation = (id: ArgumentName, arg: ArgumentValue)
     fileprivate typealias OptionStoreRepresentation = [ArgumentName: ArgumentValue]
 
-    private let optionsKey = "format-options"
-    private let inferOptionsKey = "infer-options"
     private let store: UserDefaults
 
-    private static var defaultStore: UserDefaults = {
-        guard let defaults = UserDefaults(suiteName: UserDefaults.groupDomain) else {
-            fatalError("The UserDefaults Store is invalid")
-        }
-        return defaults
-    }()
-
-    init(_ store: UserDefaults = OptionsStore.defaultStore) {
+    init(_ store: UserDefaults = .sharedStore) {
         self.store = store
-        setUpDefaultValuesIfNeeded()
+        // A previous installation may have saved the inference setting on its own.
+        if store.object(forKey: UserDefaults.inferOptionsKey) == nil {
+            inferOptions = true
+        }
+        addNewOptionsIfNeeded()
     }
 
     var formatOptions: FormatOptions {
@@ -94,9 +89,9 @@ struct OptionsStore {
     }
 
     var inferOptions: Bool {
-        get { (store.object(forKey: inferOptionsKey) as? NSNumber)?.boolValue ?? true }
+        get { (store.object(forKey: UserDefaults.inferOptionsKey) as? NSNumber)?.boolValue ?? true }
         nonmutating set {
-            store.set(NSNumber(booleanLiteral: newValue), forKey: inferOptionsKey)
+            store.set(NSNumber(booleanLiteral: newValue), forKey: UserDefaults.inferOptionsKey)
         }
     }
 
@@ -144,14 +139,6 @@ struct OptionsStore {
 // MARK: - Business Rules
 
 extension OptionsStore {
-    private func setUpDefaultValuesIfNeeded() {
-        if store.value(forKey: optionsKey) == nil {
-            resetOptionsToDefaults()
-        } else {
-            addNewOptionsIfNeeded()
-        }
-    }
-
     private func addNewOptionsIfNeeded() {
         let allDescriptors = Descriptors.all
         var options = load()
@@ -177,12 +164,12 @@ extension OptionsStore {
 
 extension OptionsStore {
     private func clear() {
-        store.set(nil, forKey: optionsKey)
+        store.set(nil, forKey: UserDefaults.optionsKey)
     }
 
     private func load() -> OptionStoreRepresentation {
         guard let options = store
-            .value(forKey: optionsKey) as? OptionStoreRepresentation
+            .value(forKey: UserDefaults.optionsKey) as? OptionStoreRepresentation
         else {
             return OptionStoreRepresentation()
         }
@@ -203,6 +190,6 @@ extension OptionsStore {
 
     /// Will replace the options with the param
     private func save(_ options: OptionStoreRepresentation) {
-        store.set(options, forKey: optionsKey)
+        store.set(options, forKey: UserDefaults.optionsKey)
     }
 }

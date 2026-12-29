@@ -76,7 +76,11 @@ final class MetadataTests: XCTestCase {
             }
         }
 
-        func testImportOnlyMissingXcodePreferences() throws {
+        private func isEnabled(_ name: String, in store: RulesStore) -> Bool? {
+            store.rules.first { $0.name == name }?.isEnabled
+        }
+
+        func testXcodeEditsOverrideTheFirstImportedSnapshot() throws {
             let migration = try PreferenceMigration([
                 "rules": ["indent": false],
                 "format-options": ["max-width": "80"],
@@ -86,14 +90,29 @@ final class MetadataTests: XCTestCase {
             let store = migration.store
             store.set(["max-width": "100"], forKey: "format-options")
             migration.migrate()
-            XCTAssertEqual(store.dictionary(forKey: "rules") as? [String: Bool], ["indent": false])
-            XCTAssertNil(store.object(forKey: "other"))
-            XCTAssertEqual(store.object(forKey: "infer-options") as? Bool, false)
-            XCTAssertEqual(store.dictionary(forKey: "format-options") as? [String: String], ["max-width": "100"])
+            let rules = RulesStore(store)
+            let options = OptionsStore(store)
+            XCTAssertEqual(isEnabled("indent", in: rules), false)
+            XCTAssertNil(store.importedSettings["other"])
+            XCTAssertFalse(options.inferOptions)
+            XCTAssertEqual(options.formatOptions.maxWidth, 100)
 
-            store.set(true, forKey: "infer-options")
+            store.setPersistentDomain(["rules": ["indent": true]], forName: migration.source)
+            options.inferOptions = true
             migration.migrate()
-            XCTAssertTrue(store.bool(forKey: "infer-options"))
+            XCTAssertTrue(options.inferOptions)
+            XCTAssertEqual(isEnabled("indent", in: rules), false)
+        }
+
+        func testXcodeMigrationCanRetryAfterReadingOnlyUnrelatedKeys() throws {
+            let migration = try PreferenceMigration(["other": true])
+            migration.migrate()
+            let options = OptionsStore(migration.store)
+            XCTAssertTrue(options.inferOptions)
+
+            migration.store.setPersistentDomain(["infer-options": false], forName: migration.source)
+            migration.migrate()
+            XCTAssertFalse(options.inferOptions)
         }
 
         func testXcodeMigrationCanRetryAfterLockFailure() throws {
@@ -105,13 +124,13 @@ final class MetadataTests: XCTestCase {
             let rules = RulesStore(migration.store)
             XCTAssertTrue(options.inferOptions)
             XCTAssertEqual(options.formatOptions.maxWidth, FormatOptions.default.maxWidth)
-            XCTAssertEqual(rules.rules.first { $0.name == "trailingSpace" }?.isEnabled, true)
+            XCTAssertEqual(isEnabled("trailingSpace", in: rules), true)
 
             try FileManager.default.removeItem(at: migration.lockURL)
             migration.migrate()
             XCTAssertFalse(options.inferOptions)
             XCTAssertEqual(options.formatOptions.maxWidth, 87)
-            XCTAssertEqual(rules.rules.first { $0.name == "trailingSpace" }?.isEnabled, false)
+            XCTAssertEqual(isEnabled("trailingSpace", in: rules), false)
         }
 
         func testXcodeMigrationPreservesRulesSavedWhileWaitingForAnotherImporter() throws {
@@ -131,8 +150,89 @@ final class MetadataTests: XCTestCase {
             close(lock)
 
             XCTAssertEqual(importer.wait(timeout: .now() + 2), .success)
-            XCTAssertEqual(migration.store.dictionary(forKey: "rules") as? [String: Bool], ["indent": false])
-            XCTAssertEqual(migration.store.object(forKey: "infer-options") as? Bool, false)
+            XCTAssertEqual(isEnabled("indent", in: RulesStore(migration.store)), false)
+            XCTAssertFalse(OptionsStore(migration.store).inferOptions)
+        }
+
+        func testXcodeMigrationFillsUntouchedSettingsAfterEarlyEdits() throws {
+            let migration = try PreferenceMigration()
+            let rules = RulesStore(migration.store)
+            let options = OptionsStore(migration.store)
+            rules.save(Rule(name: "indent", isEnabled: false))
+            options.save(SavedOption(argumentValue: "2", descriptor: Descriptors.indent))
+            options.saveSwiftVersion("5.9")
+
+            migration.migrate()
+            XCTAssertEqual(isEnabled("indent", in: rules), false)
+            XCTAssertEqual(isEnabled("trailingSpace", in: rules), false)
+            XCTAssertEqual(options.formatOptions.indent, "  ")
+            XCTAssertEqual(options.formatOptions.swiftVersion, "5.9")
+            XCTAssertEqual(options.formatOptions.maxWidth, 87)
+            XCTAssertFalse(options.inferOptions)
+        }
+
+        func testXcodeMigrationPreservesEditsBetweenReadAndWrite() throws {
+            final class Importer: UserDefaults {
+                var beforeWrite: (() -> Void)?
+
+                override func set(_ value: Any?, forKey key: String) {
+                    beforeWrite?()
+                    super.set(value, forKey: key)
+                }
+            }
+
+            let migration = try PreferenceMigration([
+                "rules": ["trailingSpace": false, "indent": false],
+                "format-options": ["max-width": "87"],
+                "infer-options": false,
+            ])
+            let rules = RulesStore(migration.store)
+            let options = OptionsStore(migration.store)
+            let importer = try XCTUnwrap(Importer(suiteName: migration.destination))
+            importer.beforeWrite = {
+                rules.save(Rule(name: "trailingSpace", isEnabled: true))
+                options.save(SavedOption(argumentValue: "100", descriptor: Descriptors.maxWidth))
+                options.inferOptions = true
+            }
+            importer.importSettingsIfNeeded(from: migration.source, to: migration.destination, lockURL: migration.lockURL)
+            XCTAssertEqual(isEnabled("trailingSpace", in: rules), true)
+            XCTAssertEqual(isEnabled("indent", in: rules), false)
+            XCTAssertEqual(options.formatOptions.maxWidth, 100)
+            XCTAssertTrue(options.inferOptions)
+        }
+
+        func testInvalidXcodeOptionDoesNotPreventLoadingValidOptions() throws {
+            let migration = try PreferenceMigration([
+                "format-options": ["max-width": "invalid", "indent": "2", "tab-width": 4],
+            ])
+            migration.migrate()
+            let options = OptionsStore(migration.store)
+            XCTAssertEqual(options.formatOptions.maxWidth, FormatOptions.default.maxWidth)
+            XCTAssertEqual(options.formatOptions.indent, "  ")
+            let width = options.options.first { $0.descriptor.argumentName == "max-width" }
+            XCTAssertEqual(width?.argumentValue, Descriptors.maxWidth.defaultArgument)
+        }
+
+        func testXcodeMigrationIgnoresOversizedIndentation() throws {
+            let migration = try PreferenceMigration([
+                "format-options": ["indent": String(Int.max), "max-width": "87"],
+            ])
+            migration.migrate()
+            let options = OptionsStore(migration.store)
+            XCTAssertEqual(options.formatOptions.indent, FormatOptions.default.indent)
+            XCTAssertEqual(options.formatOptions.maxWidth, 87)
+            options.save(SavedOption(argumentValue: "tab", descriptor: Descriptors.indent))
+            XCTAssertEqual(options.formatOptions.indent, "\t")
+        }
+
+        func testXcodeOptionEditsTakePrecedenceAcrossRenames() throws {
+            let migration = try PreferenceMigration(["format-options": ["void-type": "tuple"]])
+            let options = OptionsStore(migration.store)
+            options.save(SavedOption(argumentValue: "void", descriptor: Descriptors.empty))
+            migration.migrate()
+            XCTAssertTrue(options.formatOptions.useVoid)
+            options.save(SavedOption(argumentValue: "tuple", descriptor: Descriptors.useVoid))
+            XCTAssertFalse(options.formatOptions.useVoid)
         }
 
         func testXcodeMigrationRespectsAnExplicitReset() throws {
@@ -144,7 +244,7 @@ final class MetadataTests: XCTestCase {
             options.resetOptionsToDefaults()
 
             migration.migrate()
-            XCTAssertEqual(rules.rules.first { $0.name == "trailingSpace" }?.isEnabled, true)
+            XCTAssertEqual(isEnabled("trailingSpace", in: rules), true)
             XCTAssertTrue(options.inferOptions)
             XCTAssertEqual(options.formatOptions.maxWidth, FormatOptions.default.maxWidth)
         }
@@ -155,12 +255,12 @@ final class MetadataTests: XCTestCase {
             let rules = RulesStore(migration.store)
             let disabled = Rule(name: "indent", isEnabled: false)
             rules.save([disabled, Rule(name: "indent", isEnabled: true)])
-            XCTAssertEqual(rules.rules.first { $0.name == "indent" }?.isEnabled, false)
-            XCTAssertEqual(rules.rules.first { $0.name == "trailingSpace" }?.isEnabled, false)
+            XCTAssertEqual(isEnabled("indent", in: rules), false)
+            XCTAssertEqual(isEnabled("trailingSpace", in: rules), false)
 
             rules.restore([disabled])
-            XCTAssertEqual(rules.rules.first { $0.name == "indent" }?.isEnabled, false)
-            XCTAssertEqual(rules.rules.first { $0.name == "trailingSpace" }?.isEnabled, true)
+            XCTAssertEqual(isEnabled("indent", in: rules), false)
+            XCTAssertEqual(isEnabled("trailingSpace", in: rules), true)
         }
 
         func testEditingAndRestoringMigratedOptions() throws {

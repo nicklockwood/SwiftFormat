@@ -276,7 +276,7 @@ You can configure the formatting [rules](#rules) and [options](#options) using t
 
 The format of the configuration file is described in the [Config section](#config-file) below.
 
-Before upgrading, choose **File > Save** to back up your settings. To include your saved formatting options, turn off **Infer Options Automatically** before saving. You can turn it back on after saving.
+Before upgrading, choose **File > Save** to back up your settings. To include your saved formatting options, turn off **Infer Options Automatically** before saving. You can turn it back on after saving. If you switch back to an older version, repeat this backup first. Older versions cannot see changes saved in the new app group.
 
 If macOS prevents the updated app from reading the old shared preferences, choose **File > Open** in SwiftFormat for Xcode and select the saved `.swiftformat` file. Turn **Infer Options Automatically** back on if you used it before.
 

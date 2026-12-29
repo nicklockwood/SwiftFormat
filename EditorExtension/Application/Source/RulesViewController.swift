@@ -82,10 +82,8 @@ final class RulesViewController: NSViewController {
     }
 
     @IBAction func selectVersion(_ sender: NSPopUpButton) {
-        var formatOptions = optionStore.formatOptions
         let version = Version(rawValue: sender.selectedItem?.title ?? "0") ?? .undefined
-        formatOptions.swiftVersion = version
-        optionStore.save(formatOptions)
+        optionStore.saveSwiftVersion(version)
     }
 
     private func updateSelectedVersion() {

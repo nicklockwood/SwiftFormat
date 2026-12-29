@@ -70,12 +70,6 @@ extension Rule: Comparable {
     }
 }
 
-private extension Rule {
-    init(_ ruleRep: (String, Bool)) {
-        self.init(name: ruleRep.0, isEnabled: ruleRep.1)
-    }
-}
-
 struct RulesStore {
     private typealias RuleName = String
     private typealias RuleIsEnabled = Bool
@@ -88,9 +82,11 @@ struct RulesStore {
     }
 
     var rules: [Rule] {
-        load()
-            .map { Rule($0) }
-            .filter { !$0.isDeprecated }
+        let saved = savedRules
+        let imported = store.importedSettings[UserDefaults.rulesKey] as? [String: Any] ?? [:]
+        return Self.defaults.map { name, enabled in
+            Rule(name: name, isEnabled: saved[name] ?? imported[name] as? Bool ?? enabled)
+        }.filter { !$0.isDeprecated }
     }
 
     func save(_ rule: Rule) {
@@ -98,7 +94,7 @@ struct RulesStore {
     }
 
     func save(_ rules: [Rule]) {
-        save(rules, over: load())
+        save(rules, over: savedRules)
     }
 
     func restore(_ rules: [Rule]) {
@@ -109,10 +105,8 @@ struct RulesStore {
         save(Self.defaults)
     }
 
-    private func load() -> RulesRepresentation {
-        // Writing defaults on launch would prevent a later import if the old suite was unavailable.
-        let saved = store.dictionary(forKey: UserDefaults.rulesKey) as? RulesRepresentation ?? [:]
-        return Self.defaults.merging(saved) { _, saved in saved }
+    private var savedRules: RulesRepresentation {
+        store.dictionary(forKey: UserDefaults.rulesKey)?.compactMapValues { $0 as? Bool } ?? [:]
     }
 
     private func save(_ rules: [Rule], over base: RulesRepresentation) {

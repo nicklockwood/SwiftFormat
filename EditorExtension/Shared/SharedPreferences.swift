@@ -42,6 +42,11 @@ extension UserDefaults {
     static let rulesKey = "rules"
     static let optionsKey = "format-options"
     static let inferOptionsKey = "infer-options"
+    private static let importedSettingsKey = "imported-settings"
+
+    var importedSettings: [String: Any] {
+        dictionary(forKey: Self.importedSettingsKey) ?? [:]
+    }
 
     static let sharedStore: UserDefaults = {
         guard let store = UserDefaults(suiteName: groupDomain) else {
@@ -58,20 +63,21 @@ extension UserDefaults {
     }()
 
     func importSettingsIfNeeded(from oldDomain: String, to newDomain: String, lockURL: URL) {
-        // The app and extension can start together. Check for missing keys only
-        // after the other importer has finished, so a stale read can't undo an edit.
+        // The app and extension can try to take the first snapshot at the same time.
         let lock = open(lockURL.path, O_CREAT | O_RDWR | O_EXLOCK | O_CLOEXEC | O_NOFOLLOW, 0o600)
         guard lock >= 0 else { return }
         defer { close(lock) }
 
-        let current = persistentDomain(forName: newDomain) ?? [:]
+        guard persistentDomain(forName: newDomain)?[Self.importedSettingsKey] == nil,
+              let previous = persistentDomain(forName: oldDomain) else { return }
+
+        // Never write the keys used by ordinary saves. A process that couldn't
+        // open the lock can still save an edit while this import is in progress.
         let keys = [Self.rulesKey, Self.optionsKey, Self.inferOptionsKey]
-        let missing = keys.filter { current[$0] == nil }
-        guard !missing.isEmpty, let previous = persistentDomain(forName: oldDomain) else {
-            return
-        }
-        for key in missing where previous[key] != nil {
-            set(previous[key], forKey: key)
+        let settings = previous.filter { keys.contains($0.key) }
+        // Leave the snapshot absent so a later launch can retry an empty read.
+        if !settings.isEmpty {
+            set(settings, forKey: Self.importedSettingsKey)
         }
     }
 }

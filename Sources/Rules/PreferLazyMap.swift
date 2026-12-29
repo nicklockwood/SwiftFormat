@@ -416,7 +416,7 @@ extension Formatter {
             for argument in function.arguments {
                 let type = argument.type.withoutParens()
                 let isInout = type.tokens.contains(.keyword("inout"))
-                let isClosureAlias = type.referencedAliasName.map(closureAliases.contains) == true
+                let isClosureAlias = type.unqualifiedTypeName.map(closureAliases.contains) == true
                 let isNonEscapingClosure = (type.isClosure || isClosureAlias)
                     && !argument.attributes.contains("@escaping")
                     && index(of: .keyword("@escaping"), in: type.tokens.indices) == nil

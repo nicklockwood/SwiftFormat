@@ -1367,7 +1367,10 @@ final class CommandLineTests: XCTestCase {
     func testProjectIndexIsNotBuiltForFileScopedCommonTypos() throws {
         try withTmpDirectory([
             "Package.swift": "// Package marker",
-            "Sources/App/Input.swift": "private let retrievedValue = 1\n",
+            "Sources/App/Input.swift": """
+            private let retreivedValue = 1
+
+            """,
         ]) { directory in
             let cacheURL = directory.appendingPathComponent("swiftformat.cache")
             CLI.print = { _, _ in }
@@ -1388,7 +1391,10 @@ final class CommandLineTests: XCTestCase {
     func testProjectIndexIsNotBuiltForFileScopedAcronyms() throws {
         try withTmpDirectory([
             "Package.swift": "// Package marker",
-            "Sources/App/Input.swift": "private let userID = 1\n",
+            "Sources/App/Input.swift": """
+            private let userId = 1
+
+            """,
         ]) { directory in
             let cacheURL = directory.appendingPathComponent("swiftformat.cache")
             CLI.print = { _, _ in }

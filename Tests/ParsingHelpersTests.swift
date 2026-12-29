@@ -2593,15 +2593,15 @@ final class ParsingHelpersTests: XCTestCase {
         XCTAssertEqual(formatter.parseType(at: 5)?.string, "Foo<Bar, Baaz>")
     }
 
-    func testReferencedAliasName() {
+    func testUnqualifiedTypeName() {
         let qualified = Formatter(tokenize("""
         Operations.`default`<Int>
         """))
         let optional = Formatter(tokenize("""
         Operations.Op<Int>?
         """))
-        XCTAssertEqual(qualified.parseType(at: 0)?.referencedAliasName, "default")
-        XCTAssertNil(optional.parseType(at: 0)?.referencedAliasName)
+        XCTAssertEqual(qualified.parseType(at: 0)?.unqualifiedTypeName, "default")
+        XCTAssertNil(optional.parseType(at: 0)?.unqualifiedTypeName)
     }
 
     func testParseOptionalGenericType() {

@@ -89,8 +89,8 @@ extension Formatter {
             renames[names[0]] = transformedName
         }
 
-        // An escaped identifier and its bare spelling can have different replacements.
-        var appliedRenames = [Token: Token]()
+        lazy var aliases: Set<String>? = closureTypealiasesForRenaming
+        var renamedAliases = Set<String>()
         forEachToken { index, token in
             switch token {
             case let .identifier(name):
@@ -109,7 +109,9 @@ extension Formatter {
                 let escapedName = !transformedName.hasPrefix("`") && backticksRequired(forName: transformedName, at: index)
                     ? "`\(transformedName)`" : transformedName
                 let replacement = Token.identifier(escapedName)
-                appliedRenames[token] = replacement
+                if aliases?.contains(token.unescaped()) == true {
+                    renamedAliases.insert(replacement.unescaped())
+                }
                 replaceToken(at: index, with: replacement)
             case let .commentBody(comment):
                 let transformedComment = transform(comment)
@@ -119,8 +121,9 @@ extension Formatter {
                 break
             }
         }
-        if !appliedRenames.isEmpty {
-            identifierRenames.append(appliedRenames)
+        // Keep both spellings for references outside the formatted range.
+        if !renamedAliases.isEmpty {
+            projectIndexAccess.closureTypealiasNames?.formUnion(renamedAliases)
         }
     }
 

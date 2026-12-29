@@ -77,11 +77,12 @@ public final class Formatter: NSObject {
     func projectIndex(requiring features: Set<ProjectContextFeature>) -> ProjectIndex? {
         projectIndexRequestStateChanged?(true)
         defer { projectIndexRequestStateChanged?(false) }
-        return context.projectIndexAccess.index(requiring: features)
+        return projectIndexAccess.index(requiring: features)
     }
 
-    /// Identifier changes by rule application, in order since the project was indexed.
-    var identifierRenames = [[Token: Token]]()
+    var projectIndexAccess: ProjectIndexAccess {
+        context.projectIndexAccess
+    }
 
     /// The token array managed by the formatter (read-only)
     public private(set) var tokens: [Token]
@@ -290,6 +291,8 @@ public final class Formatter: NSObject {
                         }
                         var options = Options(formatOptions: cumulativeOptions)
                         try options.addArguments(args, in: "", logger: logger)
+                        // Inline options don't change which rules run on this file.
+                        options.formatOptions?.enabledRules = cumulativeOptions.enabledRules
                         if toggle {
                             cumulativeOptions = options.formatOptions ?? cumulativeOptions
                             type = .options(cumulativeOptions)

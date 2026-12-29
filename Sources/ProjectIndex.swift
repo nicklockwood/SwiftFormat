@@ -69,6 +69,8 @@ final class ProjectIndexAccess {
     private let provider: ProjectIndexProvider?
     private(set) var dependency: ProjectIndexDependency?
     private(set) var lastIndex: ProjectIndex?
+    /// Closure aliases for this file, including names changed by earlier formatting passes.
+    var closureTypealiasNames: Set<String>?
 
     init(provider: ProjectIndexProvider?) {
         self.provider = provider
@@ -418,7 +420,7 @@ struct ProjectIndex {
     /// The modules containing the current file. Set by `projectIndexOrCurrentFile()`.
     var currentModuleIdentifiers = [String]()
     fileprivate var currentFilePath: String?
-    fileprivate var identifierRenames = [[Token: Token]]()
+    fileprivate var currentFileAccess: ProjectIndexAccess?
     let fingerprints: Fingerprints
     var fingerprint: String {
         fingerprints.all
@@ -1577,20 +1579,16 @@ struct ProjectIndex {
 
     /// Closure aliases visible in any module containing the current file, including its local aliases.
     var closureTypealiasNames: Set<String> {
+        if let names = currentFileAccess?.closureTypealiasNames {
+            return names
+        }
         let table = types.value
         let local = currentFilePath.flatMap { table.privateTypealiasesByFile[$0] } ?? []
         // A chain can cross index partitions but not unrelated modules.
-        var names = currentModuleIdentifiers.reduce(into: Set<String>()) { names, module in
+        let names = currentModuleIdentifiers.reduce(into: Set<String>()) { names, module in
             names.formUnion(Self.closureTypealiasNames(in: (table.typealiasesByModule[module] ?? []) + local))
         }
-        // Later rules can rename an alias again or reuse its old spelling. Apply each
-        // rule's renames to the names it saw, independently of dictionary order.
-        for renames in identifierRenames {
-            let previousNames = names
-            for (old, new) in renames where previousNames.contains(old.unescaped()) {
-                names.insert(new.unescaped())
-            }
-        }
+        currentFileAccess?.closureTypealiasNames = names
         return names
     }
 
@@ -1762,17 +1760,30 @@ extension Formatter {
     /// The project index, or an index of the current file if there is none.
     func projectIndexOrCurrentFile() -> ProjectIndex {
         let path = (currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")).standardizedFileURL.path
-        var project: ProjectIndex
-        if let index = projectIndex(requiring: [.declarations]), index.files[path]?.moduleIdentifiers.isEmpty == false {
-            project = index
-            project.identifierRenames = identifierRenames
-        } else {
-            // A standalone index is built from the current tokens, including any renames.
-            project = currentFileProjectIndex(path: path)
-        }
-        project.currentModuleIdentifiers = project.files[path]?.moduleIdentifiers ?? []
+        return projectIndex(forFileAt: path) ?? currentFileProjectIndex(path: path)
+    }
+
+    private func projectIndex(forFileAt path: String) -> ProjectIndex? {
+        guard var project = projectIndex(requiring: [.declarations]),
+              let modules = project.files[path]?.moduleIdentifiers, !modules.isEmpty
+        else { return nil }
+        project.currentModuleIdentifiers = modules
         project.currentFilePath = path
+        project.currentFileAccess = projectIndexAccess
         return project
+    }
+
+    /// A file-scoped rename on its own should not build the project index.
+    var closureTypealiasesForRenaming: Set<String>? {
+        if let names = projectIndexAccess.closureTypealiasNames {
+            return names
+        }
+        guard let file = currentFileURL,
+              options.enabledRules.contains(FormatRule.preferLazyMap.name) ||
+              options.enabledRules.contains(FormatRule.opaqueGenericParameters.name)
+        else { return nil }
+        // Standalone indexes are rebuilt from the renamed tokens when needed.
+        return projectIndex(forFileAt: file.standardizedFileURL.path)?.closureTypealiasNames
     }
 
     /// Cached because building it re-tokenizes the whole file.
@@ -1782,12 +1793,15 @@ extension Formatter {
         {
             return cached.value
         }
-        let project = ProjectIndex(files: [
+        let module = "SwiftFormat.CurrentFile"
+        var project = ProjectIndex(files: [
             path: makeSourceFileIndex(
-                from: sourceCode(for: tokens), moduleIdentifiers: ["SwiftFormat.CurrentFile"],
+                from: sourceCode(for: tokens), moduleIdentifiers: [module],
                 includeFunctionReferences: false, includeSymbolReferences: false
             ),
         ])
+        project.currentModuleIdentifiers = [module]
+        project.currentFilePath = path
         derivedCaches.currentFileProjectIndex = (mutationCount, path, project)
         return project
     }
@@ -2112,7 +2126,7 @@ extension Formatter {
                   let type = parseType(at: start)?.withoutParens()
             else { return }
             let isClosure = type.isClosure
-            let target = isClosure ? nil : type.referencedAliasName
+            let target = isClosure ? nil : type.unqualifiedTypeName
             guard isClosure || target != nil else { return }
             aliases.append(.init(name: tokens[name].unescaped(), target: target, isPrivate: !visibleOutsideFile.contains(alias)))
         }

@@ -144,8 +144,8 @@ extension TypeName {
         return newType.withoutParens()
     }
 
-    /// The final name in a non-optional alias reference like Namespace.Handler<Int>.
-    var referencedAliasName: String? {
+    /// The unqualified name of a non-optional type, e.g. Handler in Namespace.Handler<Int>.
+    var unqualifiedTypeName: String? {
         guard !isOptionalType else { return nil }
         return formatter.last(.identifier, in: tokens.indices)?.unescaped()
     }

@@ -95,6 +95,62 @@ final class ProjectIndexTests: XCTestCase {
         XCTAssertEqual(formatter.projectIndexOrCurrentFile().closureTypealiasNames, ["Transform", "Intermediate", "Local"])
     }
 
+    func testRenamedClosureAliasesStayLocalToTheFormattingContext() {
+        let input = """
+        private typealias UrlOp = () -> Void
+        """
+        let fileURL = URL(fileURLWithPath: "/Project/Alias.swift")
+        let index = ProjectIndex(files: [
+            fileURL.path: makeSourceFileIndex(from: input, moduleIdentifiers: ["App"]),
+        ])
+        let provider = ProjectIndexProvider { _ in index }
+        let context = FormattingContext(currentFileURL: fileURL, projectIndexProvider: provider)
+        let formatter = Formatter(tokenize(input), context: context)
+        XCTAssertEqual(formatter.projectIndexOrCurrentFile().closureTypealiasNames, ["UrlOp"])
+        formatter.renameIdentifiersAndComments(upTo: .file) { $0 == "UrlOp" ? "URLOp" : $0 }
+
+        let nextPass = Formatter(formatter.tokens, context: context)
+        XCTAssertTrue(nextPass.projectIndexOrCurrentFile().closureTypealiasNames.contains("URLOp"))
+
+        let otherContext = FormattingContext(currentFileURL: fileURL, projectIndexProvider: provider)
+        let independent = Formatter(tokenize(input), context: otherContext)
+        XCTAssertEqual(independent.projectIndexOrCurrentFile().closureTypealiasNames, ["UrlOp"])
+    }
+
+    func testRulesRecognizeRenamedClosureAliasesAfterOptionsDirective() throws {
+        let input = """
+        // swiftformat:options --indent 2
+        private func rank(_ values: [Int], op: UrlOp<Int>) -> Int? {
+            values.map { op($0) }.max()
+        }
+        func run<T: Sendable>(_: UrlOp<T>) {}
+        """
+        let output = """
+        // swiftformat:options --indent 2
+        private func rank(_ values: [Int], op: URLOp<Int>) -> Int? {
+            values.map { op($0) }.max()
+        }
+        func run<T: Sendable>(_: URLOp<T>) {}
+        """
+        try checkRenamedAliases(input, output, aliasName: "UrlOp")
+    }
+
+    func testStandaloneRenamesDoNotBuildAnIndexBeforeUpdatingTokens() {
+        let input = """
+        private typealias UrlOp = () -> Void
+        """
+        _ = FormatRules.all
+        var options = FormatOptions()
+        options.enabledRules = [FormatRule.preferLazyMap.name, FormatRule.acronyms.name]
+        let context = FormattingContext(currentFileURL: URL(fileURLWithPath: "/Project/App.swift"))
+        let formatter = Formatter(tokenize(input), options: options, context: context)
+        XCTAssertNil(formatter.closureTypealiasesForRenaming)
+        XCTAssertNil(formatter.derivedCaches.currentFileProjectIndex)
+
+        formatter.renameIdentifiersAndComments(upTo: .file) { $0 == "UrlOp" ? "URLOp" : $0 }
+        XCTAssertEqual(formatter.projectIndexOrCurrentFile().closureTypealiasNames, ["URLOp"])
+    }
+
     func testRulesRecognizeRenamedIndirectClosureAliasesAcrossFiles() throws {
         let input = """
         private typealias RetreiveUrl<T> = UrlOp<T>

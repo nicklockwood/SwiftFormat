@@ -282,11 +282,25 @@ struct SourceFileIndex: Codable, Equatable {
         var isPrivate: Bool
     }
 
-    static let cacheVersion = 15
+    struct TypealiasDeclaration: Codable, Equatable {
+        var name: String
+        var target: String
+        var accessControlLevel: String
+        var isClosure: Bool
+        /// A non-optional reference to another type, e.g. Handler in Operations.Handler<Int>.
+        var referencedTypeName: String?
+
+        var isFileScoped: Bool {
+            accessControlLevel == Visibility.private.rawValue || accessControlLevel == Visibility.fileprivate.rawValue
+        }
+    }
+
+    static let cacheVersion = 17
 
     var contentHash: String
     var moduleIdentifiers: [String]
     var typeDeclarations: [TypeDeclaration]
+    var typealiases: [TypealiasDeclaration]
     var classInheritances: [ClassInheritance]
     var typeConformances: [TypeConformance]
     var protocolDeclarations: [ProtocolDeclaration]
@@ -304,6 +318,7 @@ struct SourceFileIndex: Codable, Equatable {
         contentHash: String,
         moduleIdentifiers: Set<String>,
         typeDeclarations: [TypeDeclaration],
+        typealiases: [TypealiasDeclaration] = [],
         classInheritances: [ClassInheritance] = [],
         typeConformances: [TypeConformance] = [],
         protocolDeclarations: [ProtocolDeclaration] = [],
@@ -320,6 +335,7 @@ struct SourceFileIndex: Codable, Equatable {
         self.contentHash = contentHash
         self.moduleIdentifiers = moduleIdentifiers.sorted()
         self.typeDeclarations = typeDeclarations
+        self.typealiases = typealiases
         self.classInheritances = classInheritances
         self.typeConformances = typeConformances
         self.protocolDeclarations = protocolDeclarations
@@ -423,6 +439,7 @@ struct ProjectIndex {
         var typeAndProtocolCountsByModule: [TypeKey: Int]
         var dynamicMemberLookupTypesByModule: [String: Set<String>]
         var noncopyableTypesByModule: [String: Set<String>]
+        var typealiasesByModule: [String: [SourceFileIndex.TypealiasDeclaration]]
         var protocolNames: Set<String>
         var conformancesByFile: [String: [SourceFileIndex.TypeConformance]]
     }
@@ -550,6 +567,7 @@ struct ProjectIndex {
         var memberNamesByModule = [String: MemberNamesByType]()
         var dynamicMemberLookupTypesByModule = [String: Set<String>]()
         var noncopyableTypesByModule = [String: Set<String>]()
+        var typealiasesByModule = [String: [SourceFileIndex.TypealiasDeclaration]]()
         var symbolDeclarationsByModule = [String: [SourceFileIndex.SymbolDeclaration]]()
         // Resolve extension targets across files before trusting their return types.
         // A generic parameter can shadow a nominal type with the same name.
@@ -560,6 +578,9 @@ struct ProjectIndex {
         var staticPropertiesByModule = [TypeKey: [SourceFileIndex.PropertyDeclaration]]()
         for file in files.values {
             for module in file.moduleIdentifiers {
+                for typealiasDeclaration in file.typealiases where !typealiasDeclaration.isFileScoped {
+                    typealiasesByModule[module, default: []].append(typealiasDeclaration)
+                }
                 for declaration in file.protocolDeclarations {
                     let key = TypeKey(moduleIdentifier: module, name: declaration.name)
                     protocolsByModule.insert(key)
@@ -681,6 +702,7 @@ struct ProjectIndex {
             typeAndProtocolCountsByModule: typeAndProtocolCountsByModule,
             dynamicMemberLookupTypesByModule: dynamicMemberLookupTypesByModule,
             noncopyableTypesByModule: noncopyableTypesByModule,
+            typealiasesByModule: typealiasesByModule,
             protocolNames: Set(files.values.flatMap { $0.protocolDeclarations.map(\.name.unqualifiedTypeName) }),
             conformancesByFile: files.mapValues(\.typeConformances)
         ))
@@ -714,6 +736,10 @@ struct ProjectIndex {
                 .map {
                     "\($0.name):\($0.visibility):\($0.isProtocol):\($0.isGeneric):\($0.isResultBuilder):\($0.isDynamicMemberLookup):\($0.isNoncopyable):\($0.isUsableFromInline)"
                 }
+                .sorted()
+                .joined(separator: ",")
+            let typealiases = file.typealiases
+                .map { "\($0.name):\($0.target):\($0.accessControlLevel)" }
                 .sorted()
                 .joined(separator: ",")
             let classInheritances = file.classInheritances
@@ -774,7 +800,7 @@ struct ProjectIndex {
                 .joined(separator: ",")
             let declarations = "\(file.moduleIdentifiers.joined(separator: ",")):\(types):\(classInheritances):" +
                 "\(typeConformances):\(protocolDeclarations):\(functions):\(unqualifiedAccessWarnings):" +
-                "\(members):\(properties):\(symbolDeclarations)"
+                "\(members):\(properties):\(symbolDeclarations):\(typealiases)"
             let symbolReferences = file.symbolReferences.sorted().joined(separator: ",")
             return (declarations, functionReferences, symbolReferences)
         }
@@ -827,6 +853,7 @@ struct ProjectIndex {
                 result.typeAndProtocolCountsByModule.merge(table.typeAndProtocolCountsByModule, uniquingKeysWith: +)
                 result.dynamicMemberLookupTypesByModule.merge(table.dynamicMemberLookupTypesByModule) { $0.union($1) }
                 result.noncopyableTypesByModule.merge(table.noncopyableTypesByModule) { $0.union($1) }
+                result.typealiasesByModule.merge(table.typealiasesByModule, uniquingKeysWith: +)
                 result.protocolNames.formUnion(table.protocolNames)
                 result.conformancesByFile.merge(table.conformancesByFile, uniquingKeysWith: +)
             }
@@ -1546,6 +1573,35 @@ struct ProjectIndex {
         return false
     }
 
+    /// Resolve each module independently so a chain cannot cross unrelated modules.
+    /// Include local typealiases from the current source, even inside functions.
+    func closureTypealiasNames(including local: [SourceFileIndex.TypealiasDeclaration]) -> Set<String> {
+        let typealiases = types.value.typealiasesByModule
+        return currentModuleIdentifiers.reduce(into: Set<String>()) { names, module in
+            names.formUnion(Self.closureTypealiasNames(in: (typealiases[module] ?? []) + local))
+        }
+    }
+
+    private static func closureTypealiasNames(in aliases: [SourceFileIndex.TypealiasDeclaration]) -> Set<String> {
+        var references = [String: [String]]()
+        var result = Set<String>()
+        for declaration in aliases {
+            if declaration.isClosure {
+                result.insert(declaration.name)
+            } else if let target = declaration.referencedTypeName {
+                references[target, default: []].append(declaration.name)
+            }
+        }
+        // Follow references outwards from known closure types, visiting each name once.
+        var pending = Array(result)
+        while let name = pending.popLast() {
+            for alias in references[name] ?? [] where result.insert(alias).inserted {
+                pending.append(alias)
+            }
+        }
+        return result
+    }
+
     /// Names of project-defined functions with an `@autoclosure` argument
     /// in any module containing the current file.
     func autoclosureFunctionNames(visibleFrom fileURL: URL) -> Set<String> {
@@ -1729,6 +1785,7 @@ func makeSourceFileIndex(
 ) -> SourceFileIndex {
     let formatter = Formatter(tokenize(source))
     var typeDeclarations = [SourceFileIndex.TypeDeclaration]()
+    var typealiasAccessLevels = [Int: String]()
     var classInheritances = [SourceFileIndex.ClassInheritance]()
     var typeConformances = [SourceFileIndex.TypeConformance]()
     var protocolDeclarations = [SourceFileIndex.ProtocolDeclaration]()
@@ -1766,6 +1823,12 @@ func makeSourceFileIndex(
         let declarationVisibilities = [declaration.visibility()] + declaration.parentDeclarations.compactMap {
             $0.asTypeDeclaration?.visibility()
         }
+        if declaration.keyword == "typealias" {
+            // A conditional compilation block doesn't limit the visibility of its contents.
+            let parents = declaration.parentDeclarations.filter { $0.asTypeDeclaration != nil && $0.keyword != "extension" }
+            let level = parents.reduce(declaration.indexedTypeVisibility) { min($0, $1.indexedTypeVisibility) }
+            typealiasAccessLevels[declaration.keywordIndex] = level.rawValue
+        }
         if let typeDeclaration = declaration.asTypeDeclaration,
            let name = declaration.fullyQualifiedName
         {
@@ -1801,14 +1864,9 @@ func makeSourceFileIndex(
                 typeConformances.append(.init(typeName: name, conformances: inheritedTypes))
             }
             if typeDeclaration.keyword != "extension" {
-                // Types with no access control modifier inherit the visibility of the extension they're declared in.
-                // `private` at the extension level is equivalent to `fileprivate`.
-                let extensionVisibility = declaration.parentType.flatMap {
-                    $0.keyword == "extension" ? $0.visibility().map { max($0, .fileprivate) } : nil
-                }
                 typeDeclarations.append(.init(
                     name: name,
-                    visibility: (declaration.visibility() ?? extensionVisibility ?? .internal).rawValue,
+                    visibility: declaration.indexedTypeVisibility.rawValue,
                     isProtocol: typeDeclaration.keyword == "protocol",
                     isGeneric: typeDeclaration.genericParameters != nil ||
                         declaration.parentDeclarations.contains(where: {
@@ -1949,6 +2007,7 @@ func makeSourceFileIndex(
         contentHash: contentHash ?? computeHash(source),
         moduleIdentifiers: moduleIdentifiers,
         typeDeclarations: typeDeclarations,
+        typealiases: formatter.indexedTypealiases(accessLevels: typealiasAccessLevels),
         classInheritances: classInheritances,
         typeConformances: typeConformances,
         protocolDeclarations: protocolDeclarations,
@@ -1976,6 +2035,17 @@ private extension [String] {
     /// so it never matches a project declaration, and the unqualified form recorded alongside it is dropped.
     var inheritedNamesToResolve: [String] {
         filter { name in !contains { $0.hasSuffix(".\(name)") } }
+    }
+}
+
+private extension Declaration {
+    /// Types with no access modifier inherit their extension's visibility.
+    /// A private extension gives its members fileprivate access.
+    var indexedTypeVisibility: Visibility {
+        let extensionVisibility = parentType.flatMap {
+            $0.keyword == "extension" ? $0.visibility().map { max($0, .fileprivate) } : nil
+        }
+        return visibility() ?? extensionVisibility ?? .internal
     }
 }
 
@@ -2019,6 +2089,33 @@ extension Formatter {
             return (identifier, scope)
         }
         return nil
+    }
+
+    /// The declaration tree omits local typealiases. Read their targets from the
+    /// tokens and treat them as file-scoped unless the index supplies a visibility.
+    func indexedTypealiases(accessLevels: [Int: String] = [:]) -> [SourceFileIndex.TypealiasDeclaration] {
+        guard tokens.contains(.keyword("typealias")) else { return [] }
+        var aliases = [SourceFileIndex.TypealiasDeclaration]()
+        forEachToken(onlyWhereEnabled: false) { alias, token in
+            guard token == .keyword("typealias"),
+                  last(.nonSpaceOrCommentOrLinebreak, before: alias) != .keyword("import"),
+                  let name = index(of: .nonSpaceOrCommentOrLinebreak, after: alias),
+                  tokens[name].isIdentifier,
+                  let equals = index(of: .operator("=", .infix), after: name),
+                  let start = index(of: .nonSpaceOrCommentOrLinebreak, after: equals),
+                  let target = parseType(at: start)
+            else { return }
+            let type = target.withoutParens()
+            let isClosure = type.isClosure
+            aliases.append(.init(
+                name: tokens[name].unescaped(),
+                target: target.string,
+                accessControlLevel: accessLevels[alias] ?? Visibility.private.rawValue,
+                isClosure: isClosure,
+                referencedTypeName: isClosure || type.isOptionalType ? nil : type.unqualifiedTypeName
+            ))
+        }
+        return aliases
     }
 
     /// All identifier spellings that may refer to a declaration in another source file.

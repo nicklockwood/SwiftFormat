@@ -27,6 +27,145 @@ private func withProjectIndexTmpDirectory(
 }
 
 final class ProjectIndexTests: XCTestCase {
+    func testClosureTypealiasesInCurrentFile() {
+        let formatter = Formatter(tokenize("""
+        import typealias Library.Item
+        typealias Callback = () -> Void
+        typealias Transform<T> = (T) -> T
+        typealias Pair = (Int) -> (Int, Int)
+        typealias Wrapped = ((Int) -> (Int, Int))
+        typealias Maybe = ((Int) -> Int)?
+        typealias OptionalCallback = Callback?
+        typealias Callbacks = [Callback]
+        typealias Count = Int
+        func run() {
+            typealias Local = Transform<Int>
+        }
+        """))
+        XCTAssertEqual(
+            formatter.projectIndexOrCurrentFile().closureTypealiasNames(including: formatter.indexedTypealiases()),
+            ["Callback", "Transform", "Pair", "Wrapped", "Local"]
+        )
+    }
+
+    func testIndexedTypealiasIncludesCallingConvention() throws {
+        let target = "@convention(swift) (Int) -> Int"
+        let input = """
+        typealias Op = \(target)
+        """
+        let file = makeSourceFileIndex(from: input, moduleIdentifiers: ["App"])
+        let alias = try XCTUnwrap(file.typealiases.first)
+        XCTAssertEqual(alias.target, target)
+        XCTAssertTrue(alias.isClosure)
+    }
+
+    func testIndexedTypealiasTargetsAndAccessControl() {
+        let input = """
+        public typealias Handler<T> = (T) -> Void
+        fileprivate typealias Local = Handler<Int>
+        private enum Operations {
+            typealias Nested = Handler<String>
+        }
+        func run() {
+            typealias Inline = Local
+        }
+        """
+        let typealiases = makeSourceFileIndex(from: input, moduleIdentifiers: ["App"]).typealiases
+        XCTAssertEqual(typealiases.map(\.name), ["Handler", "Local", "Nested", "Inline"])
+        XCTAssertEqual(typealiases.map(\.target), ["(T) -> Void", "Handler<Int>", "Handler<String>", "Local"])
+        XCTAssertEqual(typealiases.map(\.accessControlLevel), ["public", "fileprivate", "private", "private"])
+    }
+
+    func testClosureTypealiasCyclesAcrossConditionalBranches() {
+        let formatter = Formatter(tokenize("""
+        #if DEBUG
+        typealias First = Second
+        typealias Second = () -> Void
+        #else
+        typealias Second = First
+        typealias First = () -> Void
+        #endif
+        """))
+        let project = formatter.projectIndexOrCurrentFile()
+        XCTAssertEqual(project.closureTypealiasNames(including: formatter.indexedTypealiases()), ["First", "Second"])
+    }
+
+    func testClosureTypealiasesRespectFileAndModuleBoundaries() {
+        let input = """
+        private typealias Local = Intermediate
+        """
+        let fileURL = URL(fileURLWithPath: "/Project/Use.swift")
+        let aliases = """
+        #if swift(>=5.0)
+        private struct Marker {}
+        enum Operations {
+            typealias Transform<T> = (T) -> T
+        }
+        #endif
+        private typealias Hidden = () -> Void
+        """
+        let intermediate = """
+        typealias Intermediate = Operations.Transform<Int>
+        """
+        let other = """
+        typealias Other = () -> Void
+        """
+        let project = ProjectIndex(partitions: [
+            "0": ProjectIndex(files: [
+                fileURL.path: makeSourceFileIndex(from: input, moduleIdentifiers: ["App"]),
+                "/Project/Op.swift": makeSourceFileIndex(from: intermediate, moduleIdentifiers: ["App"]),
+            ]),
+            "1": ProjectIndex(files: [
+                "/Project/Aliases.swift": makeSourceFileIndex(from: aliases, moduleIdentifiers: ["App"]),
+                "/Project/Other.swift": makeSourceFileIndex(from: other, moduleIdentifiers: ["Library"]),
+            ]),
+        ])
+        let formatter = Formatter(tokenize(input), context: FormattingContext(currentFileURL: fileURL, projectIndex: project))
+        let names = formatter.projectIndexOrCurrentFile().closureTypealiasNames(including: formatter.indexedTypealiases())
+        XCTAssertEqual(names, ["Transform", "Intermediate", "Local"])
+    }
+
+    func testRulesRecognizeLocalAndCrossFileClosureTypealiases() throws {
+        let input = """
+        private typealias Op<T> = Handler<T>
+        private func apply(_ value: Int, _ op: Op<Int>) -> Int { op(value) }
+        private func rank(_ values: [Int], op: Op<Int>) -> Int? {
+            values.map { apply($0, op) }.max()
+        }
+        private func run<T: Sendable>(_: Op<T>) {}
+        """
+        let alias = """
+        typealias Handler<T> = Transform<T>
+        """
+        let transform = """
+        typealias Transform<T> = (T) -> T
+        """
+        let fileURL = URL(fileURLWithPath: "/Project/Use.swift")
+        let project = ProjectIndex(files: [
+            fileURL.path: makeSourceFileIndex(from: input, moduleIdentifiers: ["App"]),
+            "/Project/Alias.swift": makeSourceFileIndex(from: alias, moduleIdentifiers: ["App"]),
+            "/Project/Transform.swift": makeSourceFileIndex(from: transform, moduleIdentifiers: ["App"]),
+        ])
+        _ = FormatRules.all
+        let result = try applyRules(
+            [.preferLazyMap, .opaqueGenericParameters], to: tokenize(input), with: FormatOptions(swiftVersion: "5.7"),
+            trackChanges: false, range: nil,
+            context: FormattingContext(currentFileURL: fileURL, projectIndex: project)
+        )
+        XCTAssertEqual(sourceCode(for: result.tokens), input)
+    }
+
+    func testTypealiasTargetAffectsDeclarationFingerprint() {
+        func fingerprint(_ name: String) -> String {
+            let input = """
+            typealias Op = \(name)
+            """
+            let file = makeSourceFileIndex(from: input, moduleIdentifiers: ["App"])
+            return ProjectIndex(files: ["/Project/Op.swift": file]).fingerprint(for: [.declarations])
+        }
+        XCTAssertNotEqual(fingerprint("First"), fingerprint("Second"))
+    }
+
     func testIncrementalSnapshotsReuseUnchangedPartitions() throws {
         try withProjectIndexTmpDirectory(["marker": ""]) { directory in
             let cacheURL = directory.appendingPathComponent("cache")
@@ -1344,11 +1483,12 @@ final class ProjectIndexTests: XCTestCase {
             from: """
             struct Item: Named {}
             protocol Named: Base {}
+            typealias Action = () -> Void
             """,
             moduleIdentifiers: ["App"]
         )
 
-        XCTAssertEqual(SourceFileIndex.cacheVersion, 15)
+        XCTAssertEqual(SourceFileIndex.cacheVersion, 17)
         XCTAssertEqual(try JSONDecoder().decode(
             SourceFileIndex.self,
             from: JSONEncoder().encode(index)

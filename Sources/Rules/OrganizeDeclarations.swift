@@ -57,14 +57,14 @@ public extension FormatRule {
         To allow SwiftFormat to reorganize your code effectively, you must explicitly declare an `init`.
         Without this declaration, only functions will be reordered, while properties will remain in their original order. 
 
-        Add `propertyWrapper` to `--type-order` to group instance variables by their first eligible attribute,
+        Add `propertyWrapper` to `--type-order` to group stored instance variables by their first eligible attribute,
         such as `@Fetch`, `@Shared`, or `@Presents`. Groups follow first appearance, match names case-sensitively,
         retain module qualification, and ignore attribute arguments. SwiftFormat treats attributes that start
         with a lowercase letter or an underscore after `@` as built-in attributes and skips them.
 
         Use `--property-wrapper-exclusions` to configure which additional attributes to skip. Supply a comma-delimited
         list of case-sensitive base names with an optional `@` and omit module qualification, such as
-        `@MainActor,ViewBuilder`.
+        `@MainActor,IBOutlet`.
         The list is empty by default.
 
         In `type` mode, the position of `propertyWrapper` in `--type-order` places the wrapper groups relative to
@@ -200,8 +200,8 @@ extension Formatter {
         let wrapperCategories = categoryOrder.filter { $0.type == .propertyWrapper }
         let wrapperGroups = propertyWrapperGroups(for: categorizedDeclarations, categories: wrapperCategories)
 
-        // Keep standalone comments at the end of the type when its last member moves.
-        if !wrapperCategories.isEmpty,
+        // Keep standalone comments at the end of the type when grouping moves its last member.
+        if !wrapperGroups.isEmpty,
            let lastCode = last.tokens.lastIndex(where: { !$0.isSpaceOrCommentOrLinebreak }),
            let linebreak = index(of: .linebreak, after: lastCode),
            linebreak < last.range.upperBound,
@@ -228,7 +228,8 @@ extension Formatter {
         let ordinaryOrder = sortCategorizedDeclarations(
             categorizedDeclarations,
             in: typeDeclaration,
-            wrapperGroupingEnabled: !wrapperCategories.isEmpty
+            wrapperGroupingEnabled: !wrapperCategories.isEmpty,
+            wrapperGroups: wrapperGroups
         )
         let sortedTypeBody = groupPropertyWrappers(
             categorizedDeclarations,
@@ -267,15 +268,21 @@ extension Formatter {
     func sortCategorizedDeclarations(
         _ categorizedDeclarations: [CategorizedDeclaration],
         in typeDeclaration: TypeDeclaration,
-        wrapperGroupingEnabled: Bool
+        wrapperGroupingEnabled: Bool,
+        wrapperGroups: [ObjectIdentifier: Category]
     ) -> [CategorizedDeclaration] {
         let sortAlphabeticallyWithinSubcategories = shouldSortAlphabeticallyWithinSubcategories(in: typeDeclaration)
-        let preservingWrapperMemberwiseOrder = wrapperGroupingEnabled && typeDeclaration.keyword == "struct"
-            && typeDeclaration.body.contains { declaration in
-                guard let range = instanceVariableAttributeRange(for: declaration) else { return false }
-                return tokens[range].contains(where: \.isAttribute)
-                    && (!sortAlphabeticallyWithinSubcategories || containsSynthesizedMemberwiseProperty(declaration))
+        let preservingWrapperMemberwiseOrder = wrapperGroupingEnabled && typeDeclaration.body.contains { declaration in
+            guard declaration.isStoredInstanceProperty,
+                  let range = instanceVariableAttributeRange(for: declaration)
+            else { return false }
+
+            // An explicit `:sort` directive only yields to the memberwise order when grouping moves one of its parameters.
+            if sortAlphabeticallyWithinSubcategories {
+                return wrapperGroups[ObjectIdentifier(declaration)] != nil && containsSynthesizedMemberwiseProperty(declaration)
             }
+            return tokens[range].contains(where: \.isAttribute)
+        }
 
         var sortedDeclarations = sortDeclarations(
             categorizedDeclarations,
@@ -319,7 +326,10 @@ extension Formatter {
         guard let firstCategory = categories.first else { return [:] }
 
         return declarations.reduce(into: [:]) { groups, entry in
+            // Property wrappers can't be applied to computed properties, so any attribute there is something
+            // else, like a result builder.
             guard entry.category.type != .beforeMarks,
+                  entry.declaration.isStoredInstanceProperty,
                   let range = instanceVariableAttributeRange(for: entry.declaration),
                   let name = propertyWrapperGroupName(in: range)
             else { return }
@@ -377,11 +387,6 @@ extension Formatter {
                   let end = endOfAttribute(at: attributeIndex), end < range.upperBound
             else { return nil }
             start = end + 1
-            if let firstCharacter = tokens[attributeIndex].string.dropFirst().first,
-               firstCharacter.isLowercase || firstCharacter == "_"
-            {
-                continue
-            }
 
             var nameEnd = end
             // Ignore arguments to the attribute itself while retaining generic qualifiers.
@@ -393,6 +398,15 @@ extension Formatter {
                     nameEnd = name
                 }
             }
+            // Assume any attribute with a lowercase first letter or a leading underscore is a built-in attribute.
+            // Built-in attributes are never module-qualified, so this doesn't apply to names like `@myModule.Wrapper`.
+            if nameEnd == attributeIndex,
+               let firstCharacter = tokens[attributeIndex].string.dropFirst().first,
+               firstCharacter.isLowercase || firstCharacter == "_"
+            {
+                continue
+            }
+
             let baseName = tokens[nameEnd].string.trimmingCharacters(in: CharacterSet(charactersIn: "@"))
             if !options.propertyWrapperExclusions.contains(baseName),
                !options.propertyWrapperExclusions.contains("@\(baseName)")

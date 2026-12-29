@@ -468,7 +468,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
         )
     }
 
-    func testOrganizeSwiftUIViewWithConfiguredResultBuilderExclusions() {
+    func testOrganizeSwiftUIViewInTypeOrderWithResultBuilders() {
         let input = """
         struct ContentView: View {
 
@@ -583,13 +583,7 @@ final class OrganizeDeclarationsTests: XCTestCase {
         testFormatting(
             for: input, output,
             rule: .organizeDeclarations,
-            options: FormatOptions(
-                categoryMarkComment: "MARK: %c", organizationMode: .type, typeOrder: propertyWrapperTypeOrder,
-                propertyWrapperExclusions: [
-                    "ChartContentBuilder", "CommandsBuilder", "ContentBuilder", "MapContentBuilder",
-                    "SceneBuilder", "ToolbarContentBuilder", "ViewBuilder",
-                ]
-            ),
+            options: FormatOptions(categoryMarkComment: "MARK: %c", organizationMode: .type, typeOrder: propertyWrapperTypeOrder),
             exclude: [.blankLinesAtStartOfScope, .blankLinesAtEndOfScope, .privateSwiftUIDynamicProperties, .contentBuilder]
         )
     }
@@ -5346,39 +5340,53 @@ final class OrganizeDeclarationsTests: XCTestCase {
         )
     }
 
-    func testPropertyWrapperGroupingExcludesOnlyConfiguredBuilders() throws {
+    func testPropertyWrapperGroupingExcludesOnlyConfiguredAttributes() throws {
         let input = """
-        struct Content {
-            @UI.CustomBuilder var preview: Int {
-                3
-            }
+        class Model {
+            @UI.Custom var preview: Int
             @MainActor var value = 1
-
-            @ViewBuilder var content: Int {
-                2
-            }
+            @Fetch var content: Int
         }
         """
         let output = """
-        struct Content {
+        class Model {
+            @Fetch var content: Int
+
+            @UI.Custom var preview: Int
             @MainActor var value = 1
-
-            @ViewBuilder var content: Int {
-                2
-            }
-
-            @UI.CustomBuilder var preview: Int {
-                3
-            }
         }
         """
 
-        for exclusion in ["CustomBuilder", "@CustomBuilder"] {
-            var options = try XCTUnwrap(formatOptionsFor(["property-wrapper-exclusions": exclusion]))
+        for exclusions in ["Custom,MainActor", "@Custom,@MainActor", "@Custom,MainActor"] {
+            var options = try XCTUnwrap(formatOptionsFor(["property-wrapper-exclusions": exclusions]))
             options.visibilityOrder = propertyWrapperVisibilityOrder
             options.markCategories = false
-            testFormatting(for: input, output, rule: .organizeDeclarations, options: options, exclude: [.contentBuilder])
+            testFormatting(for: input, output, rule: .organizeDeclarations, options: options)
         }
+    }
+
+    func testGroupPropertyWrappersRecognizesLowercaseModuleQualifier() {
+        let input = """
+        class Model {
+            var count = 1
+            @myModule.Tracked var first: Int
+            @_Module.Tracked var second: Int
+        }
+        """
+        let output = """
+        class Model {
+            @myModule.Tracked var first: Int
+
+            @_Module.Tracked var second: Int
+
+            var count = 1
+        }
+        """
+
+        testFormatting(
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
+        )
     }
 
     func testPropertyWrapperGroupingIsDisabledByDefault() {
@@ -5608,26 +5616,30 @@ final class OrganizeDeclarationsTests: XCTestCase {
         )
     }
 
-    func testGroupPropertyWrappersPreservesTrailingTypeCommentWithSkippedWrapper() {
+    func testPropertyWrapperOrderingKeepsClosingDirectiveWithUngroupedDeclaration() {
         let input = """
         class Model {
-            private var a = 1
-            @wrapper var b = 2 // Wrapped property.
-            // End of model.
+            func foo() {}
+
+            // swiftformat:disable redundantType
+            var b: Int = 2
+            // swiftformat:enable redundantType
         }
         """
         let output = """
         class Model {
-            @wrapper var b = 2 // Wrapped property.
+            // swiftformat:disable redundantType
+            var b: Int = 2
+            // swiftformat:enable redundantType
+            func foo() {}
 
-            private var a = 1
-            // End of model.
         }
         """
 
         testFormatting(
             for: input, output, rule: .organizeDeclarations,
-            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder, blankLineAfterSubgroups: false),
+            exclude: [.blankLinesAtEndOfScope]
         )
     }
 
@@ -6028,25 +6040,43 @@ final class OrganizeDeclarationsTests: XCTestCase {
         )
     }
 
-    func testPropertyWrapperOrderingHonorsExplicitSortingWithGroupedComputedProperty() {
+    func testPropertyWrapperOrderingHonorsExplicitSortingWithNonMemberwiseWrapper() {
         let input = """
         // swiftformat:sort
         struct Model {
+            @State private var isOn = false
             var zebra: Int
             var apple: Int
-            @MainActor var old: Int {
-                0
-            }
         }
         """
         let output = """
         // swiftformat:sort
         struct Model {
-            @MainActor var old: Int {
-                0
-            }
+            @State private var isOn = false
 
             var apple: Int
+            var zebra: Int
+        }
+        """
+
+        testFormatting(
+            for: input, [output], rules: [.organizeDeclarations, .sortDeclarations],
+            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
+        )
+    }
+
+    func testPropertyWrapperOrderingHonorsExplicitSortingWithSkippedStoredAttribute() {
+        let input = """
+        // swiftformat:sort
+        struct Model {
+            var zebra: Int
+            @available(*, deprecated) var apple: Int
+        }
+        """
+        let output = """
+        // swiftformat:sort
+        struct Model {
+            @available(*, deprecated) var apple: Int
             var zebra: Int
         }
         """
@@ -6223,39 +6253,37 @@ final class OrganizeDeclarationsTests: XCTestCase {
         }
     }
 
-    func testPropertyWrapperOrderingPreservesMemberwiseOrderWithSkippedComputedProperty() {
+    func testPropertyWrapperOrderingIgnoresAttributedComputedProperty() {
         let input = """
         struct Model {
             private var first: Int
             var second: Int
-            @_alwaysEmitIntoClient var third: Int {
+            @available(*, deprecated) var third: Int {
                 1
-            }
-
-            static func make() -> Self {
-                Self(first: 1, second: 2)
             }
         }
         """
         let output = """
         struct Model {
-            @_alwaysEmitIntoClient var third: Int {
+
+            // MARK: Internal
+
+            var second: Int
+
+            @available(*, deprecated) var third: Int {
                 1
             }
 
-            static func make() -> Self {
-                Self(first: 1, second: 2)
-            }
+            // MARK: Private
 
             private var first: Int
-
-            var second: Int
         }
         """
 
         testFormatting(
-            for: input, [output], rules: [.organizeDeclarations, .blankLinesAtEndOfScope],
-            options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
+            for: input, output, rule: .organizeDeclarations,
+            options: FormatOptions(visibilityOrder: propertyWrapperVisibilityOrder),
+            exclude: [.blankLinesAtStartOfScope]
         )
     }
 

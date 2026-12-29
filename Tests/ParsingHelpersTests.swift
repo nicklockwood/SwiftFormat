@@ -2601,7 +2601,7 @@ final class ParsingHelpersTests: XCTestCase {
         Operations.Op<Int>?
         """))
         XCTAssertEqual(qualified.parseType(at: 0)?.unqualifiedTypeName, "default")
-        XCTAssertNil(optional.parseType(at: 0)?.unqualifiedTypeName)
+        XCTAssertEqual(optional.parseType(at: 0)?.unqualifiedTypeName, "Op")
     }
 
     func testParseOptionalGenericType() {
@@ -2650,6 +2650,20 @@ final class ParsingHelpersTests: XCTestCase {
         let foo: (Foo, Bar) throws -> Void
         """))
         XCTAssertEqual(formatter.parseType(at: 5)?.string, "(Foo, Bar) throws -> Void")
+    }
+
+    func testParseCallingConventionAttribute() {
+        let formatter = Formatter(tokenize("""
+        let foo: @convention(swift) (Int) -> Int
+        """))
+        XCTAssertEqual(formatter.parseType(at: 5)?.string, "@convention(swift) (Int) -> Int")
+    }
+
+    func testParseAsyncClosureWithAdjacentAttribute() {
+        let formatter = Formatter(tokenize("""
+        let foo: @Sendable(Int) async -> Int
+        """))
+        XCTAssertEqual(formatter.parseType(at: 5)?.string, "@Sendable(Int) async -> Int")
     }
 
     func testParseTypedThrowingClosureType() {
@@ -3967,6 +3981,16 @@ final class ParsingHelpersTests: XCTestCase {
         XCTAssertTrue(barArgs[2].value.hasPrefix("{"))
     }
 
+    func testParseFunctionWithNoSpaceAfterThrows() throws {
+        let input = """
+        func score() throws->Int { 42 }
+        """
+        let formatter = Formatter(tokenize(input))
+        let function = try XCTUnwrap(formatter.parseFunctionDeclaration(keywordIndex: 0))
+        XCTAssertEqual(function.returnType?.string, "Int")
+        XCTAssertNotNil(function.bodyRange)
+    }
+
     func testParseFunctionDeclarationWithEffects() throws {
         let input = """
         struct FooBar {
@@ -4491,6 +4515,30 @@ final class ParsingHelpersTests: XCTestCase {
         XCTAssertNil(closureArgs.returnTypeRange)
         XCTAssertEqual(closureArgs.argumentIndices.count, 0)
         XCTAssertEqual(formatter.tokens[closureArgs.inKeywordIndex], .keyword("in"))
+    }
+
+    func testClosureParameterNamesIgnoreOnlyUnescapedWildcards() throws {
+        let input = """
+        run { (_, `_`, value) in
+            consume(`_`, value)
+        }
+        """
+        let formatter = Formatter(tokenize(input))
+        let brace = try XCTUnwrap(formatter.index(of: .startOfScope("{"), after: -1))
+        let arguments = try XCTUnwrap(formatter.parseClosureArguments(at: brace))
+        XCTAssertEqual(formatter.closureParameterNames(arguments), ["_", "value"])
+    }
+
+    func testParseClosureArgumentsWithUnderscoreLabels() throws {
+        let input = """
+        run { (_ value: Int, _: String, _ op: Op) in
+            op(value)
+        }
+        """
+        let formatter = Formatter(tokenize(input))
+        let brace = try XCTUnwrap(formatter.index(of: .startOfScope("{"), after: -1))
+        let arguments = try XCTUnwrap(formatter.parseClosureArguments(at: brace))
+        XCTAssertEqual(arguments.argumentIndices.map { formatter.tokens[$0].string }, ["value", "_", "op"])
     }
 
     func testParseClosureArgumentsCaptureListWithBareParams() {

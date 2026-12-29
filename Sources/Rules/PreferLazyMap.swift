@@ -52,7 +52,9 @@ public extension FormatRule {
             // alone, so unless implicit capture is permitted here, bail on any of them.
             guard formatter.closureBodyOnlyReferencesItsArguments(atStartOfScope: openBraceIndex)
                 || (formatter.implicitSelfCaptureIsPermittedInEscapingClosure(at: openBraceIndex)
-                    && !formatter.closureCapturesNonEscapingValue(atStartOfScope: openBraceIndex, closureAliases: closureAliases))
+                    && !formatter.closureCapturesNonEscapingValue(
+                        atStartOfScope: openBraceIndex, afterReceiverEndingAt: dotBeforeMap, closureAliases: closureAliases
+                    ))
             else { return }
 
             // The mapped sequence must be consumed directly by one of the operations that walks it
@@ -195,12 +197,11 @@ extension Formatter {
         return !closureNames.isDisjoint(with: referencedNames(in: callIndex + 1 ..< callEnd))
     }
 
-    /// Whether the closure at `start` captures an `inout` parameter of an enclosing closure: one with an
-    /// explicit `inout` type, or the first parameter of the standard `reduce(into:_:)` closure.
-    func closureCapturesInoutClosureParameter(at start: Int, endingAt end: Int) -> Bool {
+    /// Visit each visible parameter of the closures enclosing this map. The first
+    /// parameter of a reduce(into:) closure is inout even if its type is inferred.
+    func forEachEnclosingClosureParameter(at start: Int, _ visit: (String, TypeName?, Bool) -> Void) {
         let arguments = parseClosureArguments(at: start)
         var shadowedNames = closureLocalNames(arguments)
-        var inoutNames = Set<String>()
         var scope = start
         while let enclosingScope = startOfScope(at: scope) {
             scope = enclosingScope
@@ -215,28 +216,41 @@ extension Formatter {
                 guard tokens[argument].string != "_",
                       !shadowedNames.contains(tokens[argument].unescaped())
                 else { continue }
-                let isInout = closureParameterType(at: argument)?.tokens.contains(.keyword("inout"))
+                let type = closureParameterType(at: argument)
+                let isInout = type?.tokens.contains(.keyword("inout"))
                     ?? (argument == enclosingArguments.argumentIndices.first && isReduceIntoClosure(at: scope))
-                if isInout {
-                    inoutNames.insert(tokens[argument].unescaped())
-                }
+                visit(tokens[argument].unescaped(), type, isInout)
             }
             shadowedNames.formUnion(closureLocalNames(enclosingArguments))
         }
+    }
 
-        guard !inoutNames.isEmpty else { return false }
-        var unusedNames = Array(inoutNames)
-        var associatedData = unusedNames
+    /// Whether the closure at `start` captures an `inout` parameter of an enclosing closure: one with an
+    /// explicit `inout` type, or the first parameter of the standard `reduce(into:_:)` closure.
+    func closureCapturesInoutClosureParameter(at start: Int, endingAt end: Int) -> Bool {
+        let arguments = parseClosureArguments(at: start)
+        var inoutNames = Set<String>()
+        forEachEnclosingClosureParameter(at: start) { name, _, isInout in
+            if isInout {
+                inoutNames.insert(name)
+            }
+        }
         let bodyStart = (arguments?.inKeywordIndex ?? start) + 1
+        return referencesAnyParameter(inoutNames, in: bodyStart ..< end)
+    }
+
+    /// Ignore references to a nested closure's own arguments and capture bindings.
+    func referencesAnyParameter(_ names: Set<String>, in range: Range<Int>) -> Bool {
+        guard !names.isEmpty else { return false }
+        var unusedNames = Array(names)
+        var associatedData = unusedNames
         removeUsed(from: &unusedNames, with: &associatedData,
-                   respectingClosureParameterShadowing: true, in: bodyStart ..< end)
-        return unusedNames.count < inoutNames.count
+                   respectingClosureParameterShadowing: true, in: range)
+        return unusedNames.count < names.count
     }
 
     func closureLocalNames(_ arguments: ClosureArguments?) -> Set<String> {
-        var names = Set((arguments?.argumentIndices ?? []).compactMap {
-            tokens[$0].string == "_" ? nil : tokens[$0].unescaped()
-        })
+        var names = Set(closureParameterNames(arguments))
         if let captures = arguments?.captureListRange {
             names.formUnion(parseClosureCaptures(in: captures).map(\.name))
         }
@@ -393,15 +407,38 @@ extension Formatter {
     ///
     /// A bare name may be a member of `self`, so any bare name in a `mutating` function or `init`
     /// counts. Callers only need this once the body refers to more than its own arguments.
-    func closureCapturesNonEscapingValue(atStartOfScope startOfScopeIndex: Int, closureAliases: Set<String>) -> Bool {
+    func closureCapturesNonEscapingValue(
+        atStartOfScope startOfScopeIndex: Int, afterReceiverEndingAt dot: Int, closureAliases: Set<String>
+    ) -> Bool {
         assert(tokens[startOfScopeIndex] == .startOfScope("{"))
         guard let endOfScopeIndex = endOfScope(at: startOfScopeIndex) else { return true }
 
         var nonEscapingNames = Set<String>()
+        var possibleClosureParameters = Set<String>()
+        func checkParameter(_ name: String, type: TypeName?) {
+            guard let type = type?.withoutParens() else {
+                possibleClosureParameters.insert(name)
+                return
+            }
+            // Optional closure parameters are already escaping.
+            guard !type.isOptionalType, index(of: .keyword("@escaping"), in: type.tokens.indices) == nil else { return }
+            if type.isClosure || type.unqualifiedTypeName.map(closureAliases.contains) == true {
+                nonEscapingNames.insert(name)
+            } else {
+                possibleClosureParameters.insert(name)
+            }
+        }
+
+        forEachEnclosingClosureParameter(at: startOfScopeIndex) { name, type, isInout in
+            if !isInout {
+                checkParameter(name, type: type)
+            }
+        }
+
         var scopeIndex = startOfScopeIndex
         while let startIndex = startOfScope(at: scopeIndex) {
             scopeIndex = startIndex
-            guard let keywordIndex = indexOfLastSignificantKeyword(at: startIndex, excluding: ["where"]),
+            guard let keywordIndex = indexOfLastSignificantKeyword(at: startIndex, excluding: ["where", "throws", "rethrows"]),
                   tokens[keywordIndex].isFunctionDeclarationKeyword,
                   let function = parseFunctionDeclaration(keywordIndex: keywordIndex),
                   function.bodyRange?.lowerBound == startIndex
@@ -414,23 +451,64 @@ extension Formatter {
             }
 
             for argument in function.arguments {
-                let type = argument.type.withoutParens()
-                let isInout = type.tokens.contains(.keyword("inout"))
-                let isClosureAlias = type.unqualifiedTypeName.map(closureAliases.contains) == true
-                let isNonEscapingClosure = (type.isClosure || isClosureAlias)
-                    && !argument.attributes.contains("@escaping")
-                    && index(of: .keyword("@escaping"), in: type.tokens.indices) == nil
-                if isInout || isNonEscapingClosure, let name = argument.internalLabel {
+                guard let name = argument.internalLabel else { continue }
+                if argument.type.tokens.contains(.keyword("inout")) {
                     nonEscapingNames.insert(name)
+                } else if !argument.attributes.contains("@escaping") {
+                    checkParameter(name, type: argument.type)
                 }
             }
         }
 
-        guard !nonEscapingNames.isEmpty else { return false }
-        return tokens[startOfScopeIndex + 1 ..< endOfScopeIndex].indices.contains { index in
-            guard let reference = mapReference(at: index), !reference.isSelfMember else { return false }
-            return nonEscapingNames.contains(reference.name)
+        let body = startOfScopeIndex + 1 ..< endOfScopeIndex
+        // Keeping an earlier map eager can expose another map in the same chain.
+        // Its transform may forward a non-escaping parameter through arbitrary calls
+        // or operators, even when its type is inferred or comes from a dependency.
+        if let receiver = startOfMemberCallReceiver(endingAt: dot),
+           tokens[receiver ..< dot].indices.contains(where: {
+               tokens[$0] == .identifier("map") && last(.nonSpaceOrCommentOrLinebreak, before: $0)?.isOperator(".") == true
+                   && next(.nonSpaceOrCommentOrLinebreak, after: $0) == .startOfScope("{")
+           })
+        {
+            nonEscapingNames.formUnion(possibleClosureParameters)
+        } else if !possibleClosureParameters.isEmpty {
+            // The outer token walk can't be re-entered, and references in nested scopes count too.
+            nonEscapingNames.formUnion(tokens[body].indices.compactMap { index in
+                guard let reference = mapReference(at: index), !reference.isSelfMember,
+                      possibleClosureParameters.contains(reference.name),
+                      isCalledAsClosure(at: index)
+                else { return nil }
+                return reference.name
+            })
         }
+        return referencesAnyParameter(nonEscapingNames, in: body)
+    }
+
+    /// A parameter called directly may be a closure typealias from an unindexed dependency.
+    func isCalledAsClosure(at index: Int) -> Bool {
+        var end = index
+        while let next = self.index(of: .nonSpaceOrCommentOrLinebreak, after: end) {
+            switch tokens[next] {
+            case .endOfScope(")"):
+                // Unwrap (op)(value), but not a call returning a closure such as make(op)(value).
+                guard let open = startOfScope(at: next) else { return false }
+                if isSubscriptOrFunctionCall(at: open) {
+                    // A postfix ? or ! can belong to try, rather than a preceding callee.
+                    guard let prefix = self.index(of: .nonSpaceOrCommentOrLinebreak, before: open),
+                          tokens[prefix].isUnwrapOperator,
+                          last(.nonSpaceOrCommentOrLinebreak, before: prefix) == .keyword("try")
+                    else { return false }
+                }
+                end = next
+            case .startOfScope("("):
+                return true
+            case .startOfScope("{"):
+                return isStartOfClosure(at: next)
+            default:
+                return false
+            }
+        }
+        return false
     }
 
     /// Whether the body of the closure starting at `startOfScopeIndex` refers to nothing but its own

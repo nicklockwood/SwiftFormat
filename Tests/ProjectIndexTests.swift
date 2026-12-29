@@ -48,6 +48,34 @@ final class ProjectIndexTests: XCTestCase {
         )
     }
 
+    func testIndexedTypealiasIncludesCallingConvention() throws {
+        let target = "@convention(swift) (Int) -> Int"
+        let input = """
+        typealias Op = \(target)
+        """
+        let file = makeSourceFileIndex(from: input, moduleIdentifiers: ["App"])
+        let alias = try XCTUnwrap(file.typealiases.first)
+        XCTAssertEqual(alias.target, target)
+        XCTAssertTrue(alias.isClosure)
+    }
+
+    func testIndexedTypealiasTargetsAndAccessControl() {
+        let input = """
+        public typealias Handler<T> = (T) -> Void
+        fileprivate typealias Local = Handler<Int>
+        private enum Operations {
+            typealias Nested = Handler<String>
+        }
+        func run() {
+            typealias Inline = Local
+        }
+        """
+        let typealiases = makeSourceFileIndex(from: input, moduleIdentifiers: ["App"]).typealiases
+        XCTAssertEqual(typealiases.map(\.name), ["Handler", "Local", "Nested", "Inline"])
+        XCTAssertEqual(typealiases.map(\.target), ["(T) -> Void", "Handler<Int>", "Handler<String>", "Local"])
+        XCTAssertEqual(typealiases.map(\.accessControlLevel), ["public", "fileprivate", "private", "private"])
+    }
+
     func testClosureTypealiasCyclesAcrossConditionalBranches() {
         let formatter = Formatter(tokenize("""
         #if DEBUG
@@ -110,7 +138,8 @@ final class ProjectIndexTests: XCTestCase {
         formatter.renameIdentifiersAndComments(upTo: .file) { $0 == "UrlOp" ? "URLOp" : $0 }
 
         let nextPass = Formatter(formatter.tokens, context: context)
-        XCTAssertTrue(nextPass.projectIndexOrCurrentFile().closureTypealiasNames.contains("URLOp"))
+        _ = nextPass.projectIndex(requiring: [.functionReferences])
+        XCTAssertEqual(nextPass.projectIndexOrCurrentFile().closureTypealiasNames, ["UrlOp", "URLOp"])
 
         let otherContext = FormattingContext(currentFileURL: fileURL, projectIndexProvider: provider)
         let independent = Formatter(tokenize(input), context: otherContext)
@@ -120,15 +149,21 @@ final class ProjectIndexTests: XCTestCase {
     func testRulesRecognizeRenamedClosureAliasesAfterOptionsDirective() throws {
         let input = """
         // swiftformat:options --indent 2
+        private func apply(_ value: Int, _ transform: (Int) -> Int) -> Int {
+            transform(value)
+        }
         private func rank(_ values: [Int], op: UrlOp<Int>) -> Int? {
-            values.map { op($0) }.max()
+            values.map { apply($0, op) }.max()
         }
         func run<T: Sendable>(_: UrlOp<T>) {}
         """
         let output = """
         // swiftformat:options --indent 2
+        private func apply(_ value: Int, _ transform: (Int) -> Int) -> Int {
+            transform(value)
+        }
         private func rank(_ values: [Int], op: URLOp<Int>) -> Int? {
-            values.map { op($0) }.max()
+            values.map { apply($0, op) }.max()
         }
         func run<T: Sendable>(_: URLOp<T>) {}
         """
@@ -144,10 +179,9 @@ final class ProjectIndexTests: XCTestCase {
         options.enabledRules = [FormatRule.preferLazyMap.name, FormatRule.acronyms.name]
         let context = FormattingContext(currentFileURL: URL(fileURLWithPath: "/Project/App.swift"))
         let formatter = Formatter(tokenize(input), options: options, context: context)
-        XCTAssertNil(formatter.closureTypealiasesForRenaming)
-        XCTAssertNil(formatter.derivedCaches.currentFileProjectIndex)
 
         formatter.renameIdentifiersAndComments(upTo: .file) { $0 == "UrlOp" ? "URLOp" : $0 }
+        XCTAssertNil(formatter.derivedCaches.currentFileProjectIndex)
         XCTAssertEqual(formatter.projectIndexOrCurrentFile().closureTypealiasNames, ["URLOp"])
     }
 
@@ -191,6 +225,318 @@ final class ProjectIndexTests: XCTestCase {
         enum Operations { private static func `URLId`() {} }
         """
         try checkRenamedAliases(input, output, aliasName: "UrlId")
+    }
+
+    func testRenamedAutoclosuresKeepEffectKeywordsAndExplicitSelf() throws {
+        let declarations = """
+        func checkUrl(_ expression: @autoclosure () async -> Int) async { _ = await expression() }
+        func tryUrl(_ expression: @autoclosure () throws -> Int) { _ = try? expression() }
+        enum UrlVerifier {
+            static func verify(isUrl expression: @autoclosure @escaping () -> Bool) {}
+        }
+        """
+        let input = """
+        func lookup() async -> Int { 42 }
+        func throwing() throws -> Int { 42 }
+        class Loader {
+            var value = true
+            func run() async {
+                await checkUrl(await lookup())
+                tryUrl(try throwing())
+                UrlVerifier.verify(isUrl: self.value)
+            }
+        }
+        """
+        try checkRenamedDeclarations(
+            input, declarations: declarations, rules: [.acronyms, .hoistAwait, .hoistTry, .redundantSelf]
+        )
+    }
+
+    func testRenamedTypesKeepOwnershipAndInheritance() throws {
+        let declarations = """
+        struct UrlHandle: ~Copyable {}
+        class Child: UrlLoader {}
+        """
+        let input = """
+        class UrlLoader {
+            func read(_ handle: borrowing UrlHandle) {}
+        }
+        """
+        try checkRenamedDeclarations(
+            input, declarations: declarations, rules: [.acronyms, .noExplicitOwnership, .preferFinalClasses]
+        )
+    }
+
+    func testFileScopedRenamedMethodPreservesStaticSelf() throws {
+        let input = """
+        enum Loader {
+            @warn_unqualified_access
+            private static func checkUrl() {}
+
+            static func run() { Self.checkUrl() }
+        }
+        """
+        try checkRenamedDeclarations(
+            input, rules: [.acronyms, .redundantStaticSelf],
+            options: FormatOptions(acronymVisibility: .file)
+        )
+    }
+
+    func testRenamedMethodPreservesUnqualifiedAccessWarning() throws {
+        let declarations = """
+        class Loader {
+            @warn_unqualified_access
+            func checkUrl() {}
+        }
+        """
+        let input = """
+        class Sub: Loader {
+            func verify() { self.checkUrl() }
+        }
+        """
+        try checkRenamedDeclarations(input, declarations: declarations, rules: [.acronyms, .redundantSelf])
+    }
+
+    func testRenamedPrivateOverloadDoesNotMakeCompactMapRedundant() throws {
+        let input = """
+        enum Loader {
+            static func parseUrl(_ i: Int) -> Int { i }
+        }
+        private extension Loader {
+            static func parseUrl(_ s: String) -> Int? { Int(s) }
+        }
+        let result = ["1", "x"].compactMap { Loader.parseUrl($0) }
+        """
+        try checkRenamedDeclarations(input, rules: [.acronyms, .redundantCompactMap])
+    }
+
+    func testRenamedOptionalTypealiasShadowingConcreteTypeKeepsCompactMap() throws {
+        let input = """
+        struct UrlValue {}
+        enum Values {
+            typealias UrlValue = Int?
+            static let items = [0, 1].compactMap { n -> UrlValue in n == 0 ? nil : n }
+        }
+        """
+        try checkRenamedDeclarations(input, rules: [.acronyms, .redundantCompactMap])
+    }
+
+    func testRenamedFunctionDoesNotReintroduceOldTypeName() throws {
+        let input = """
+        struct UrlValue {}
+        func consumeUrl(_: UrlValue) {}
+        func run() { consumeUrl(.init()) }
+        """
+        try checkRenamedDeclarations(
+            input, rules: [.acronyms, .implicitMemberExpressions],
+            options: FormatOptions(initTypes: .always)
+        )
+    }
+
+    func testRenamedOverloadsKeepDisambiguatingLabel() throws {
+        let input = """
+        func openUrl(success: () -> Void) {}
+        private func openUrl(failure: () -> Void) {}
+        func run() { openUrl(success: {}) }
+        """
+        try checkRenamedDeclarations(input, rules: [.acronyms, .trailingClosures])
+    }
+
+    func testFileScopedTypealiasRenameInsideConditionalCompilation() throws {
+        let input = """
+        #if DEBUG
+        private struct Marker {}
+        typealias UrlOp<T> = (T) -> Void
+        func run<T: Equatable>(_: UrlOp<T>) {}
+        #endif
+        """
+        try checkRenamedDeclarations(
+            input, rules: [.acronyms, .opaqueGenericParameters],
+            options: FormatOptions(acronymVisibility: .file, swiftVersion: "5.7")
+        )
+    }
+
+    func testRenamedAutoclosureReceiverWithMultipleSpellings() throws {
+        let declarations = """
+        enum UrlId {
+            static func verify(_ value: @autoclosure @escaping () -> Bool) {}
+        }
+        """
+        let input = """
+        class Loader {
+            var value = true
+            func run() { UrlId.verify(self.value) }
+        }
+        enum Other { private static func `UrlId`() {} }
+        """
+        let output = """
+        class Loader {
+            var value = true
+            func run() { URLID.verify(self.value) }
+        }
+        enum Other { private static func `URLId`() {} }
+        """
+        try checkRenamedDeclarations(input, output, declarations: declarations, rules: [.acronyms, .redundantSelf])
+    }
+
+    func testRenamedEscapedAutoclosureKeepsSelf() throws {
+        let input = """
+        func `checkUrlNow`(_ value: @autoclosure @escaping () -> Bool) {}
+        class Loader {
+            var value = true
+            func run() { `checkUrlNow`(self.value) }
+        }
+        """
+        try checkRenamedDeclarations(input, rules: [.acronyms, .redundantSelf])
+    }
+
+    func testRenamedNestedAutoclosureReceiverKeepsSelf() throws {
+        let declarations = """
+        enum UrlOuter {
+            enum Inner {
+                static func verify(_ value: @autoclosure @escaping () -> Bool) {}
+            }
+        }
+        """
+        let input = """
+        class Loader {
+            var value = true
+            func run() { UrlOuter.Inner.verify(self.value) }
+        }
+        """
+        try checkRenamedDeclarations(input, declarations: declarations, rules: [.acronyms, .redundantSelf])
+    }
+
+    func testFileScopedRenamedAutoclosureKeepsSelf() throws {
+        let input = """
+        #if DEBUG
+        private struct Marker {}
+        func checkUrl(_ value: @autoclosure @escaping () -> Bool) {}
+        class Loader {
+            var value = true
+            func run() { checkUrl(self.value) }
+        }
+        #endif
+        """
+        try checkRenamedDeclarations(
+            input, rules: [.acronyms, .redundantSelf],
+            options: FormatOptions(acronymVisibility: .file)
+        )
+    }
+
+    func testRenamesApplyToOriginalNamesOnly() {
+        var renames = ProjectIndex.IdentifierRenames(fileOnly: false)
+        renames.record(.identifier("UrlId"), as: .identifier("URLId"))
+        renames.record(.identifier("URLId"), as: .identifier("URLID"))
+        var inheritedNames: Set = ["UrlId"]
+        renames.renameTypes(&inheritedNames)
+        XCTAssertEqual(inheritedNames, ["UrlId", "URLId"])
+    }
+
+    func testRenamedAutoclosureReceiverKeepsOriginalEscapedMethod() throws {
+        let input = """
+        func checkUrl() {}
+        enum UrlVerifier {
+            static func `checkUrl`(_ x: @autoclosure @escaping () -> Bool) {}
+        }
+        class Loader {
+            var value = true
+            func run() { UrlVerifier.`checkUrl`(self.value) }
+        }
+        """
+        let output = input.replacingOccurrences(of: "UrlVerifier", with: "URLVerifier")
+            .replacingOccurrences(of: "checkUrl()", with: "checkURL()")
+        try checkRenamedDeclarations(input, output, rules: [.acronyms, .redundantSelf])
+    }
+
+    func testRenamedPrivateAutoclosureKeepsSelf() throws {
+        let input = """
+        private func checkUrl(_ value: @autoclosure @escaping () -> Bool) {}
+        class Loader {
+            var value = true
+            func run() { checkUrl(self.value) }
+        }
+        """
+        try checkRenamedDeclarations(
+            input, rules: [.acronyms, .redundantSelf],
+            options: FormatOptions(acronymVisibility: .file)
+        )
+    }
+
+    func testRenamedDynamicMemberWithinNestedTypeKeepsSelf() throws {
+        let declarations = """
+        enum Outer {
+            @dynamicMemberLookup
+            struct UrlBox {
+                subscript(dynamicMember member: String) -> Int { 42 }
+            }
+        }
+        """
+        let input = """
+        extension Outer.UrlBox { func read() -> Int { self.missing } }
+        """
+        try checkRenamedDeclarations(input, declarations: declarations, rules: [.acronyms, .redundantSelf])
+    }
+
+    func testRenamedEscapedSuperclassIsNotFinal() throws {
+        let input = """
+        class `UrlLoader` {}
+        """
+        let declarations = """
+        class Child: `UrlLoader` {}
+        """
+        try checkRenamedDeclarations(input, declarations: declarations, rules: [.acronyms, .preferFinalClasses])
+    }
+
+    func testUnrelatedRenameKeepsAutoclosureArgumentMatching() throws {
+        let input = """
+        func verify(expression: @autoclosure () -> Bool, message: String) {}
+        let siteUrl = ""
+        struct Example {
+            var value: Bool
+            var message: String
+            func run() { verify(expression: self.value, message: self.message) }
+        }
+        """
+        let output = input.replacingOccurrences(of: "siteUrl", with: "siteURL")
+            .replacingOccurrences(of: "self.message", with: "message")
+        try checkRenamedDeclarations(input, output, rules: [.acronyms, .redundantSelf])
+    }
+
+    func testRenamedAutoclosureLabelAcrossDirectiveKeepsSelf() throws {
+        let declarations = """
+        func verify(isUrl x: @autoclosure @escaping () -> Bool) {}
+        """
+        let input = """
+        class Loader {
+            var value = true
+            func run() {
+                // swiftformat:disable:next acronyms
+                verify(
+                    isUrl: self.value
+                )
+            }
+        }
+        """
+        try checkRenamedDeclarations(input, declarations: declarations, rules: [.acronyms, .redundantSelf])
+    }
+
+    private func checkRenamedDeclarations(
+        _ input: String, _ output: String? = nil, declarations: String = "", rules: [FormatRule],
+        options: FormatOptions = FormatOptions(swiftVersion: "5.9"), line: UInt = #line
+    ) throws {
+        let fileURL = URL(fileURLWithPath: "/Project/Use.swift")
+        let project = ProjectIndex(files: [
+            fileURL.path: makeSourceFileIndex(from: input, moduleIdentifiers: ["App"]),
+            "/Project/Other.swift": makeSourceFileIndex(from: declarations, moduleIdentifiers: ["App"]),
+        ])
+        _ = FormatRules.all
+        let result = try applyRules(
+            rules, to: tokenize(input), with: options,
+            trackChanges: false, range: nil,
+            context: FormattingContext(currentFileURL: fileURL, projectIndex: project)
+        )
+        XCTAssertEqual(sourceCode(for: result.tokens), output ?? input.replacingOccurrences(of: "Url", with: "URL"), line: line)
     }
 
     private func checkRenamedAliases(_ input: String, _ output: String, aliasName: String) throws {
@@ -1549,7 +1895,7 @@ final class ProjectIndexTests: XCTestCase {
             moduleIdentifiers: ["App"]
         )
 
-        XCTAssertEqual(SourceFileIndex.cacheVersion, 16)
+        XCTAssertEqual(SourceFileIndex.cacheVersion, 17)
         XCTAssertEqual(try JSONDecoder().decode(
             SourceFileIndex.self,
             from: JSONEncoder().encode(index)

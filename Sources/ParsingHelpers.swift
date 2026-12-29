@@ -2083,6 +2083,16 @@ extension Formatter {
             return TypeName(range: startOfTypeIndex ... endOfScope, formatter: self)
         }
 
+        // A type attribute can have its own arguments, e.g. `@convention(swift) (Int) -> Int`.
+        if startToken.isAttribute, token(at: startOfTypeIndex + 1) == .startOfScope("("),
+           !isParameterList(at: startOfTypeIndex + 1),
+           let end = endOfScope(at: startOfTypeIndex + 1),
+           let next = index(of: .nonSpaceOrCommentOrLinebreak, after: end),
+           let followingType = parseType(at: next)
+        {
+            return TypeName(range: startOfTypeIndex ... followingType.range.upperBound, formatter: self)
+        }
+
         // Parse types with any of the following prefixes, along with any `@attribute`.
         let typePrefixes = Set(["any", "some", "borrowing", "consuming", "sending", "repeat", "each", "~", "inout"])
         if typePrefixes.contains(startToken.string) || startToken.isAttribute,
@@ -3867,6 +3877,13 @@ extension Formatter {
         let inKeywordIndex: Int
     }
 
+    /// A wildcard does not introduce a binding, but an escaped underscore does.
+    func closureParameterNames(_ arguments: ClosureArguments?) -> [String] {
+        (arguments?.argumentIndices ?? []).compactMap {
+            tokens[$0].string == "_" ? nil : tokens[$0].unescaped()
+        }
+    }
+
     /// Parses closure arguments from the `{` start of closure through to the `in` keyword.
     /// Returns nil if the closure has no arguments or if parsing fails.
     func parseClosureArguments(at closureStartIndex: Int) -> ClosureArguments? {
@@ -3924,7 +3941,15 @@ extension Formatter {
                 if let nextNonSpace = index(of: .nonSpaceOrCommentOrLinebreak, in: argIndex ..< paramsEnd),
                    tokens[nextNonSpace].isIdentifierOrKeyword
                 {
-                    argumentIndices.append(nextNonSpace)
+                    // In (_ value: Int), value is the local name. A standalone _: Int is a wildcard.
+                    if tokens[nextNonSpace] == .identifier("_"),
+                       let name = index(of: .nonSpaceOrCommentOrLinebreak, after: nextNonSpace),
+                       tokens[name].isIdentifierOrKeyword
+                    {
+                        argumentIndices.append(name)
+                    } else {
+                        argumentIndices.append(nextNonSpace)
+                    }
 
                     // Skip to next comma or end of scope
                     if let nextComma = index(of: .delimiter(","), in: nextNonSpace ..< paramsEnd) {
@@ -4557,7 +4582,7 @@ extension Formatter {
         if let parsedEffects = parseFunctionDeclarationEffectsClause(at: currentIndex) {
             effects = parsedEffects.effects
             effectsRange = parsedEffects.range
-            currentIndex = parsedEffects.range.upperBound + 1
+            currentIndex = parsedEffects.range.upperBound
         } else {
             effects = []
             effectsRange = nil
@@ -5573,7 +5598,7 @@ extension Formatter {
                                        locals: locals, respectingClosureParameterShadowing: true,
                                        in: capture.referenceRange)
                         }
-                        let localNames = arguments.argumentIndices.map { tokens[$0].unescaped() } + captures.map(\.name)
+                        let localNames = closureParameterNames(arguments) + captures.map(\.name)
                         removeUsed(from: &argNames, with: &associatedData,
                                    locals: locals.union(localNames), respectingClosureParameterShadowing: true,
                                    in: arguments.inKeywordIndex + 1 ..< endIndex)

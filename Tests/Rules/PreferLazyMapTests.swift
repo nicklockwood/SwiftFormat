@@ -1125,6 +1125,332 @@ final class PreferLazyMapTests: XCTestCase {
         testFormatting(for: input, rule: .preferLazyMap)
     }
 
+    func testNoLazyWhenPassingNonEscapingClosureTypealiasToAnotherFunction() {
+        let input = """
+        typealias Op = (Int) -> Int
+
+        func apply(_ value: Int, _ op: Op) -> Int {
+            op(value)
+        }
+
+        func rank(_ values: [Int], op: Op) -> Int? {
+            values.map { apply($0, op) }.max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenCallingParameterWithUnindexedClosureTypealias() {
+        let input = """
+        import Dependency
+
+        func rank(_ values: [Int], op: Dependency.Op) -> Int? {
+            values.map { op($0) }.max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenCallingParenthesizedUnindexedClosureTypealias() {
+        let input = """
+        import Dependency
+
+        func rank(_ values: [Int], op: Dependency.Op) -> Int? {
+            values.map { (op)($0) }.max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap, exclude: [.redundantParens])
+    }
+
+    func testInsertsLazyWhenParameterIsPassedToFunctionReturningClosure() {
+        let input = """
+        func rank(_ values: [Int], scale: Int) -> Int? {
+            values.map { multiplier(scale)($0) }.max()
+        }
+        """
+        let output = """
+        func rank(_ values: [Int], scale: Int) -> Int? {
+            values.lazy.map { multiplier(scale)($0) }.max()
+        }
+        """
+        testFormatting(for: input, output, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenPassingTypealiasWithCallingConvention() {
+        let input = """
+        typealias Op = @convention(swift) (Int) -> Int
+        func apply(_ value: Int, _ op: Op) -> Int {
+            op(value)
+        }
+
+        func rank(_ values: [Int], op: Op) -> Int? {
+            values.map { apply($0, op) }.max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenCapturingClosureAliasInThrowingFunction() {
+        let input = """
+        typealias Op = (Int) -> Int
+        func rank(_ values: [Int], op: Op) throws -> Int? {
+            values.map { op($0) }.max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenForceTryingParenthesizedUnindexedClosure() {
+        let input = """
+        import Dependency
+
+        func rank(_ values: [Int], op: Dependency.Op) -> Int? {
+            values.map { try! (op)($0) }.max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenOptionallyTryingParenthesizedUnindexedClosure() {
+        let input = """
+        import Dependency
+
+        func rank(_ values: [Int], op: Dependency.Op) -> Int? {
+            values.map { (try? (op)($0)) ?? 0 }.max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenLaterMapCapturesClosureAliasOfEnclosingClosure() {
+        let input = """
+        typealias Op = (Int) -> Int
+        struct Scale {
+            func callAsFunction(_ x: Int) -> Int {
+                x * 2
+            }
+        }
+
+        func rank(_ values: [Int], scale: Scale) -> (Op) -> Int? {
+            { (op: Op) in
+                values.map { scale($0) }.reduce([0]) { $0 + [$1] }
+                    .map { op($0) }
+                    .max()
+            }
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenLaterMapForwardsInferredClosureParameter() {
+        let input = """
+        typealias Op = (Int) -> Int
+        struct Scale {
+            func callAsFunction(_ x: Int) -> Int {
+                x * 2
+            }
+        }
+
+        func apply(_ value: Int, _ op: Op) -> Int {
+            op(value)
+        }
+
+        func rank(_ values: [Int], scale: Scale) -> (Op) -> Int? {
+            { op in
+                values.map { scale($0) }.reduce([0]) { $0 + [$1] }
+                    .map { apply($0, op) }
+                    .max()
+            }
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testInsertsLazyWhenMapParameterShadowsClosureAlias() {
+        let input = """
+        typealias Op = (Int) -> Int
+        let rank = { (values: [Int], op: Op) in
+            values.map { op in abs(op) }.max() ?? op(0)
+        }
+        """
+        let output = """
+        typealias Op = (Int) -> Int
+        let rank = { (values: [Int], op: Op) in
+            values.lazy.map { op in abs(op) }.max() ?? op(0)
+        }
+        """
+        testFormatting(for: input, output, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenLaterMapForwardsInferredParameterThroughOperator() {
+        let input = """
+        typealias Op = (Int) -> Int
+        infix operator |>
+        func |> (_ value: Int, _ op: Op) -> Int {
+            op(value)
+        }
+
+        struct Scale {
+            func callAsFunction(_ x: Int) -> Int {
+                x * 2
+            }
+        }
+
+        func rank(_ values: [Int], scale: Scale) -> (Op) -> Int? {
+            { op in
+                values.map { scale($0) }.reduce([0]) { $0 + [$1] }
+                    .map { $0 |> op }
+                    .max()
+            }
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenLaterMapForwardsUnindexedTypealias() {
+        let input = """
+        import Dependency
+
+        func rank(_ values: [Int], key: Int, op: Dependency.Op) -> Int? {
+            values.map { [key: $0].count }
+                .reduce([key]) { $0 + [$1] }
+                .map { apply($0, op) }
+                .max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testInsertsLazyWhenNestedClosureShadowsInferredParameter() {
+        let input = """
+        typealias Op = (Int) -> Int
+        let rank: ([Int], Op) -> Int = { values, op in
+            values.map { x in [x].first { op in abs(op) > 0 } ?? 0 }.max() ?? op(0)
+        }
+        """
+        let output = """
+        typealias Op = (Int) -> Int
+        let rank: ([Int], Op) -> Int = { values, op in
+            values.lazy.map { x in [x].first { op in abs(op) > 0 } ?? 0 }.max() ?? op(0)
+        }
+        """
+        testFormatting(for: input, output, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenClosureArgumentHasExplicitUnderscoreLabel() {
+        let input = """
+        typealias Op = (Int) -> Int
+        let rank = { (_ values: [Int], _ op: Op) in
+            values.map { op($0) }.max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testInsertsLazyWhenReceiverIsNamedMap() {
+        let input = """
+        func rank(_ map: [Int], offset: Int) -> Int? {
+            map.map { $0 + offset }.max()
+        }
+        """
+        let output = """
+        func rank(_ map: [Int], offset: Int) -> Int? {
+            map.lazy.map { $0 + offset }.max()
+        }
+        """
+        testFormatting(for: input, output, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenNestedWildcardDoesNotShadowEscapedParameter() {
+        let input = """
+        typealias Op = (Int) -> Int
+        func rank(_ values: [Int], transform `_`: Op) -> Int? {
+            values.map { x in [x].first { _ in `_`(x) > 0 } ?? 0 }.max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testInsertsLazyWhenNestedEscapedParameterShadowsOuterParameter() {
+        let input = """
+        typealias Op = (Int) -> Int
+        func rank(_ values: [Int], transform `_`: Op) -> Int? {
+            values.map { x in [x].first { `_` in `_` > 0 } ?? 0 }.max() ?? `_`(0)
+        }
+        """
+        let output = """
+        typealias Op = (Int) -> Int
+        func rank(_ values: [Int], transform `_`: Op) -> Int? {
+            values.lazy.map { x in [x].first { `_` in `_` > 0 } ?? 0 }.max() ?? `_`(0)
+        }
+        """
+        testFormatting(for: input, output, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenCallingInferredNonEscapingClosureParameter() {
+        let input = """
+        let rank: ([Int], (Int) -> Int) -> Int? = { values, op in
+            values.map { op($0) }.max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testInsertsLazyWhenEnclosingClosureParameterEscapes() {
+        let input = """
+        typealias Op = (Int) -> Int
+        let rank = { (values: [Int], op: @escaping Op) in
+            values.map { op($0) }.max()
+        }
+        """
+        let output = """
+        typealias Op = (Int) -> Int
+        let rank = { (values: [Int], op: @escaping Op) in
+            values.lazy.map { op($0) }.max()
+        }
+        """
+        testFormatting(for: input, output, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenCapturingClosureAliasInRethrowingFunction() {
+        let input = """
+        typealias Op = (Int) throws -> Int
+        func rank(_ values: [Int], op: Op) rethrows -> Int? {
+            values.map { try! op($0) }.max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenCallingUnindexedClosureTypealiasWithTrailingClosure() {
+        let input = """
+        import Dependency
+
+        func rank(_ values: [Int], op: Dependency.Op) -> Int? {
+            values.map { value in op { value } }.max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testInsertsLazyWhenCallingEscapingParameterWithUnindexedClosureTypealias() {
+        let input = """
+        import Dependency
+
+        func rank(_ values: [Int], op: @escaping Dependency.Op) -> Int? {
+            values.map { op($0) }.max()
+        }
+        """
+        let output = """
+        import Dependency
+
+        func rank(_ values: [Int], op: @escaping Dependency.Op) -> Int? {
+            values.lazy.map { op($0) }.max()
+        }
+        """
+        testFormatting(for: input, output, rule: .preferLazyMap)
+    }
+
     func testPreservesClosureAliasWithNestedEscapingParameter() {
         let input = """
         typealias Base<T> = (T) -> Int

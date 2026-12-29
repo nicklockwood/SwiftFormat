@@ -144,10 +144,9 @@ extension TypeName {
         return newType.withoutParens()
     }
 
-    /// The unqualified name of a non-optional type, e.g. Handler in Namespace.Handler<Int>.
+    /// The unqualified name of a type, e.g. Handler in Namespace.Handler<Int>?.
     var unqualifiedTypeName: String? {
-        guard !isOptionalType else { return nil }
-        return formatter.last(.identifier, in: tokens.indices)?.unescaped()
+        formatter.last(.identifier, in: tokens.indices)?.unescaped()
     }
 
     /// Whether this type has a top-level optional suffix (`?` or `!`) applied to it.

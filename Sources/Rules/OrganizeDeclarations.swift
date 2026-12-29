@@ -59,11 +59,12 @@ public extension FormatRule {
 
         Add `propertyWrapper` to `--type-order` to group instance variables by their first eligible attribute,
         such as `@Fetch`, `@Shared`, or `@Presents`. Groups follow first appearance, match names case-sensitively,
-        retain module qualification, and ignore attribute arguments. SwiftFormat identifies these attributes by
-        syntax and skips common annotations such as `@available`, `@MainActor`, and `@objc`.
+        retain module qualification, and ignore attribute arguments. SwiftFormat treats attributes that start
+        with a lowercase letter or an underscore after `@` as built-in attributes and skips them.
 
         Use `--property-wrapper-exclusions` to configure which additional attributes to skip. Supply a comma-delimited
-        list of case-sensitive base names without `@` or module qualification, such as `ViewBuilder,ContentBuilder`.
+        list of case-sensitive base names with an optional `@` and omit module qualification, such as
+        `@MainActor,ViewBuilder`.
         The list is empty by default.
 
         In `type` mode, the position of `propertyWrapper` in `--type-order` places the wrapper groups relative to
@@ -196,10 +197,11 @@ extension Formatter {
         let categorizedDeclarations = typeDeclaration.body.map { declaration in
             (declaration: declaration, category: category(of: declaration, using: categoryOrder))
         }
-        let wrapperGroups = propertyWrapperGroups(for: categorizedDeclarations, order: categoryOrder)
+        let wrapperCategories = categoryOrder.filter { $0.type == .propertyWrapper }
+        let wrapperGroups = propertyWrapperGroups(for: categorizedDeclarations, categories: wrapperCategories)
 
-        // Keep standalone comments at the end of the type when grouping moves its last member.
-        if !wrapperGroups.isEmpty,
+        // Keep standalone comments at the end of the type when its last member moves.
+        if !wrapperCategories.isEmpty,
            let lastCode = last.tokens.lastIndex(where: { !$0.isSpaceOrCommentOrLinebreak }),
            let linebreak = index(of: .linebreak, after: lastCode),
            linebreak < last.range.upperBound,
@@ -226,7 +228,7 @@ extension Formatter {
         let ordinaryOrder = sortCategorizedDeclarations(
             categorizedDeclarations,
             in: typeDeclaration,
-            preservingWrapperMemberwiseOrder: !wrapperGroups.isEmpty
+            wrapperGroupingEnabled: !wrapperCategories.isEmpty
         )
         let sortedTypeBody = groupPropertyWrappers(
             categorizedDeclarations,
@@ -241,8 +243,8 @@ extension Formatter {
         typeDeclaration.updateBody(to: sortedTypeBody.map(\.declaration))
 
         // Add a mark comment for each top-level category
-        let wrapperCategories = Set(sortedTypeBody.map(\.category).filter { $0.propertyWrapper != nil })
-        let separatorOrder = categoryOrder + Array(wrapperCategories)
+        let wrapperSubgroups = Set(sortedTypeBody.map(\.category).filter { $0.propertyWrapper != nil })
+        let separatorOrder = categoryOrder + Array(wrapperSubgroups)
         addCategorySeparators(to: sortedTypeBody, in: typeDeclaration, order: separatorOrder)
 
         // Preserve the expected spacing for any groups of properties that were
@@ -265,9 +267,15 @@ extension Formatter {
     func sortCategorizedDeclarations(
         _ categorizedDeclarations: [CategorizedDeclaration],
         in typeDeclaration: TypeDeclaration,
-        preservingWrapperMemberwiseOrder: Bool
+        wrapperGroupingEnabled: Bool
     ) -> [CategorizedDeclaration] {
         let sortAlphabeticallyWithinSubcategories = shouldSortAlphabeticallyWithinSubcategories(in: typeDeclaration)
+        let preservingWrapperMemberwiseOrder = wrapperGroupingEnabled && typeDeclaration.keyword == "struct"
+            && typeDeclaration.body.contains { declaration in
+                guard let range = instanceVariableAttributeRange(for: declaration) else { return false }
+                return tokens[range].contains(where: \.isAttribute)
+                    && (!sortAlphabeticallyWithinSubcategories || containsSynthesizedMemberwiseProperty(declaration))
+            }
 
         var sortedDeclarations = sortDeclarations(
             categorizedDeclarations,
@@ -307,26 +315,26 @@ extension Formatter {
     }
 
     /// Named subgroups of the configured property wrapper category.
-    func propertyWrapperGroups(for declarations: [CategorizedDeclaration], order: ParsedOrder) -> [ObjectIdentifier: Category] {
-        let wrapperCategories = order.filter { $0.type == .propertyWrapper }
-        guard let firstCategory = wrapperCategories.first else { return [:] }
+    func propertyWrapperGroups(for declarations: [CategorizedDeclaration], categories: [Category]) -> [ObjectIdentifier: Category] {
+        guard let firstCategory = categories.first else { return [:] }
 
         return declarations.reduce(into: [:]) { groups, entry in
             guard entry.category.type != .beforeMarks,
-                  let name = propertyWrapperGroupName(for: entry.declaration)
+                  let range = instanceVariableAttributeRange(for: entry.declaration),
+                  let name = propertyWrapperGroupName(in: range)
             else { return }
 
             var category = firstCategory
             if options.organizationMode == .visibility, firstCategory.visibility != .explicit(.propertyWrapper) {
                 let visibility = entry.declaration.visibility() ?? .internal
-                category = self.category(from: wrapperCategories, for: .visibility(visibility), with: .propertyWrapper)
+                category = self.category(from: categories, for: .visibility(visibility), with: .propertyWrapper)
             }
             category.propertyWrapper = name
             groups[ObjectIdentifier(entry.declaration)] = category
         }
     }
 
-    func propertyWrapperGroupName(for declaration: Declaration) -> String? {
+    func instanceVariableAttributeRange(for declaration: Declaration) -> Range<Int>? {
         guard declaration.keyword == "var",
               !declaration.hasModifier("static"), !declaration.hasModifier("class")
         else { return nil }
@@ -345,16 +353,10 @@ extension Formatter {
                 break
             }
         }
-        return propertyWrapperGroupName(in: attributesStart ..< declaration.keywordIndex)
+        return attributesStart ..< declaration.keywordIndex
     }
 
     func propertyWrapperGroupName(in range: Range<Int>) -> String? {
-        let commonAnnotations: Set = [
-            "available", "backDeployed", "MainActor", "objc", "nonobjc", "NSManaged",
-            "IBOutlet", "IBInspectable", "GKInspectable", "preconcurrency", "inlinable",
-            "usableFromInline", "inline", "_spi", "_documentation",
-        ]
-
         var start = range.lowerBound
         while let attributeIndex = index(in: start ..< range.upperBound, where: {
             $0.isAttribute || $0 == .startOfScope("#if")
@@ -374,6 +376,13 @@ extension Formatter {
             guard tokens[attributeIndex].isAttribute,
                   let end = endOfAttribute(at: attributeIndex), end < range.upperBound
             else { return nil }
+            start = end + 1
+            if let firstCharacter = tokens[attributeIndex].string.dropFirst().first,
+               firstCharacter.isLowercase || firstCharacter == "_"
+            {
+                continue
+            }
+
             var nameEnd = end
             // Ignore arguments to the attribute itself while retaining generic qualifiers.
             for (closing, opening) in [(")", "("), (">", "<")] {
@@ -385,10 +394,11 @@ extension Formatter {
                 }
             }
             let baseName = tokens[nameEnd].string.trimmingCharacters(in: CharacterSet(charactersIn: "@"))
-            if !commonAnnotations.contains(baseName), !options.propertyWrapperExclusions.contains(baseName) {
+            if !options.propertyWrapperExclusions.contains(baseName),
+               !options.propertyWrapperExclusions.contains("@\(baseName)")
+            {
                 return tokens[attributeIndex ... nameEnd].filter { !$0.isSpaceOrCommentOrLinebreak }.string
             }
-            start = end + 1
         }
         return nil
     }

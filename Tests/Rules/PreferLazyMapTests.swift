@@ -1321,6 +1321,126 @@ final class PreferLazyMapTests: XCTestCase {
         testFormatting(for: input, rule: .preferLazyMap)
     }
 
+    func testNoLazyWhenLaterMapForwardsUnindexedTypealiasThroughOptionalChain() {
+        let input = """
+        import Dependency
+
+        func rank(_ values: [Int]?, transform: Op) -> Int? {
+            values?.map { $0 + 1 }.map { apply($0, transform) }.max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenLaterMapForwardsUnindexedTypealiasAfterForceUnwrap() {
+        let input = """
+        import Dependency
+
+        func rank(_ values: [Int]?, transform: Op) -> Int? {
+            values!
+                .map { $0 + 1 }
+                .map { apply($0, transform) }
+                .max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenNegatedChainForwardsUnindexedTypealias() {
+        let input = """
+        import Dependency
+
+        func lacksMatch(_ values: [Int]?, transform: Op) -> Bool {
+            !values!.map { $0 + 1 }.map { apply($0, transform) }.contains(0)
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenLaterMapFollowsImplicitMemberThroughOptionalChain() {
+        let input = """
+        import Dependency
+
+        extension Int {
+            static var values: [Int]? {
+                [1, 2]
+            }
+        }
+
+        func rank(transform: Op) -> Int? {
+            .values?.map { $0 + 1 }.map { apply($0, transform) }.max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenOptionalChainIsInTernaryBranch() {
+        let input = """
+        import Dependency
+
+        func rank(_ values: [Int]?, transform: Op, enabled: Bool) -> Int? {
+            enabled ? values?.map { $0 + 1 }.map { apply($0, transform) }.max() : nil
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenNegatingResultOfGroupedChain() {
+        let input = """
+        import Dependency
+
+        func rank(_ values: [Int]?, transform: Op) -> Int {
+            -(values?.map { $0 + 1 })!.map { apply($0, transform) }.max()!
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testNoLazyWhenTryingAGroupedReceiver() {
+        let input = """
+        import Dependency
+
+        func rank(_ values: [Int]?, transform: Op) -> Int? {
+            try? (values?.map { try throwing($0) })!.map { apply($0, transform) }.max()
+        }
+        """
+        testFormatting(for: input, rule: .preferLazyMap)
+    }
+
+    func testInsertsLazyWhenPreviousStatementEndsInForceUnwrap() {
+        let input = """
+        func run(_ values: [Int], offset: Int) {
+            _ = values.map { $0 + 1 }.last!
+            values.map { $0 + offset }.max().map { print($0) }
+        }
+        """
+        let output = """
+        func run(_ values: [Int], offset: Int) {
+            _ = values.map { $0 + 1 }.last!
+            values.lazy.map { $0 + offset }.max().map { print($0) }
+        }
+        """
+        testFormatting(for: input, output, rule: .preferLazyMap)
+    }
+
+    func testInsertsLazyWhenLaterMapForwardsEscapingParameterThroughOptionalChain() {
+        let input = """
+        import Dependency
+
+        func rank(_ values: [Int]?, transform: @escaping Op) -> Int? {
+            values?.map { $0 + 1 }.map { apply($0, transform) }.max()
+        }
+        """
+        let output = """
+        import Dependency
+
+        func rank(_ values: [Int]?, transform: @escaping Op) -> Int? {
+            values?.map { $0 + 1 }.lazy.map { apply($0, transform) }.max()
+        }
+        """
+        testFormatting(for: input, output, rule: .preferLazyMap)
+    }
+
     func testInsertsLazyWhenNestedClosureShadowsInferredParameter() {
         let input = """
         typealias Op = (Int) -> Int

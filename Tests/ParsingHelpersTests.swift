@@ -10,6 +10,52 @@ import XCTest
 @testable import SwiftFormat
 
 final class ParsingHelpersTests: XCTestCase {
+    func testMemberCallReceiverOnlyCrossesUnwrapsWhenRequested() throws {
+        let formatter = Formatter(tokenize("""
+        values?.first!.map { $0 }
+        """))
+        let dot = try XCTUnwrap(formatter.tokens.lastIndex(of: .operator(".", .infix)))
+        XCTAssertNil(formatter.startOfMemberCallReceiver(endingAt: dot))
+        XCTAssertEqual(formatter.startOfMemberCallReceiver(endingAt: dot, inspectingChain: true), 0)
+    }
+
+    func testMemberCallReceiverIgnoresUnwrapOnPreviousStatement() throws {
+        let formatter = Formatter(tokenize("""
+        _ = first!
+        second.map { $0 }
+        """))
+        let dot = try XCTUnwrap(formatter.tokens.lastIndex(of: .operator(".", .infix)))
+        let second = try XCTUnwrap(formatter.tokens.firstIndex(of: .identifier("second")))
+        XCTAssertEqual(formatter.startOfMemberCallReceiver(endingAt: dot, inspectingChain: true), second)
+    }
+
+    func testMemberCallReceiverStopsAtNegationWhenInspectingChain() throws {
+        let formatter = Formatter(tokenize("""
+        !values!.contains(1)
+        """))
+        let dot = try XCTUnwrap(formatter.tokens.lastIndex(of: .operator(".", .infix)))
+        XCTAssertNil(formatter.startOfMemberCallReceiver(endingAt: dot))
+        XCTAssertEqual(formatter.startOfMemberCallReceiver(endingAt: dot, inspectingChain: true), 1)
+    }
+
+    func testMemberCallReceiverStillRejectsAnOrdinaryPrefixOperator() throws {
+        let formatter = Formatter(tokenize("""
+        -values.count
+        """))
+        let dot = try XCTUnwrap(formatter.tokens.lastIndex(of: .operator(".", .infix)))
+        XCTAssertNil(formatter.startOfMemberCallReceiver(endingAt: dot))
+        XCTAssertNil(formatter.startOfMemberCallReceiver(endingAt: dot, inspectingChain: true))
+    }
+
+    func testMemberCallReceiverInspectsButCannotPrefixImplicitMember() throws {
+        let formatter = Formatter(tokenize("""
+        .values?.map { $0 }
+        """))
+        let dot = try XCTUnwrap(formatter.tokens.lastIndex(of: .operator(".", .infix)))
+        XCTAssertNil(formatter.startOfMemberCallReceiver(endingAt: dot))
+        XCTAssertEqual(formatter.startOfMemberCallReceiver(endingAt: dot, inspectingChain: true), 0)
+    }
+
     func testParseInlineArrayTypes() {
         for input in [
             """

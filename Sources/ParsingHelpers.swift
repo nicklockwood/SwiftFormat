@@ -661,17 +661,21 @@ extension Formatter {
         return tokens[startIndex ... dotIndex].contains(.identifier("lazy"))
     }
 
-    func startOfMemberCallReceiver(endingAt dotIndex: Int, stoppingAtLeadingNegation: Bool = false) -> Int? {
+    /// When inspecting a chain, look through postfix unwraps without trying to prefix the receiver.
+    func startOfMemberCallReceiver(
+        endingAt dotIndex: Int,
+        stoppingAtLeadingNegation: Bool = false,
+        inspectingChain: Bool = false
+    ) -> Int? {
         var start = dotIndex
+        var crossedUnwrap = false
         while let prev = index(of: .nonSpaceOrCommentOrLinebreak, before: start) {
             switch tokens[prev] {
             case .operator(".", _), .delimiter("."):
-                // Only an identifier or a closing scope can precede an ordinary member-access dot.
-                // Anything else (or nothing) means a leading-dot implicit member (`.foo`), which
-                // has no value token to prefix, so bail.
+                // A leading-dot implicit member (`.foo`) has no value token to prefix.
                 guard let beforeDot = index(of: .nonSpaceOrCommentOrLinebreak, before: prev),
-                      tokens[beforeDot].isIdentifier || tokens[beforeDot].isEndOfScope
-                else { return nil }
+                      tokens[beforeDot].isIdentifier || tokens[beforeDot].isEndOfScope || tokens[beforeDot].isUnwrapOperator
+                else { return crossedUnwrap ? prev : nil }
                 start = prev
 
             case .identifier:
@@ -689,14 +693,17 @@ extension Formatter {
                 // the left. Return the receiver root (the current `start`, just after the `!`).
                 return start
 
-            case .operator("?", _), .operator("!", _):
-                // Optional chaining (or force-unwrap) in the receiver changes the result type.
-                return nil
+            case let token where inspectingChain && token.isUnwrapOperator:
+                // A dot on the next line continues the chain. Otherwise the unwrap
+                // can belong to a previous statement, as in `_ = a!\nb.map { ... }`.
+                guard tokens[start].isOperator(".") || onSameLine(prev, start) else { return start }
+                crossedUnwrap = true
+                start = prev
 
-            case .operator(_, .prefix):
-                // A prefix operator right before the receiver (e.g. `-foo`) would be juxtaposed
-                // with the operator we'd insert. Bail rather than emit invalid syntax.
-                return nil
+            case .operator("?", _), .operator("!", _), .operator(_, .prefix):
+                // A prefix operator or ternary bounds an unwrapped chain. It still
+                // isn't safe to insert another prefix here.
+                return crossedUnwrap ? start : nil
 
             case .endOfScope(")"), .endOfScope("]"), .endOfScope(">"), .endOfScope("}"):
                 // A closing scope directly followed by an identifier (`start`) is a juxtaposition

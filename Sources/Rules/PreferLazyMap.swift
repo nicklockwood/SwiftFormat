@@ -467,7 +467,7 @@ extension Formatter {
         // Keeping an earlier map eager can expose another map in the same chain.
         // Its transform may forward a non-escaping parameter through arbitrary calls
         // or operators, even when its type is inferred or comes from a dependency.
-        if let receiver = startOfMemberCallReceiver(endingAt: dot),
+        if let receiver = startOfMemberCallReceiver(endingAt: dot, inspectingChain: true),
            tokens[receiver ..< dot].indices.contains(where: {
                tokens[$0] == .identifier("map") && last(.nonSpaceOrCommentOrLinebreak, before: $0)?.isOperator(".") == true
                    && next(.nonSpaceOrCommentOrLinebreak, after: $0) == .startOfScope("{")

@@ -273,9 +273,7 @@ extension Formatter {
     ) -> [CategorizedDeclaration] {
         let sortAlphabeticallyWithinSubcategories = shouldSortAlphabeticallyWithinSubcategories(in: typeDeclaration)
         let preservingWrapperMemberwiseOrder = wrapperGroupingEnabled && typeDeclaration.body.contains { declaration in
-            guard declaration.isStoredInstanceProperty,
-                  let range = instanceVariableAttributeRange(for: declaration)
-            else { return false }
+            guard let range = instanceVariableAttributeRange(for: declaration) else { return false }
 
             // An explicit `:sort` directive only yields to the memberwise order when grouping moves one of its parameters.
             if sortAlphabeticallyWithinSubcategories {

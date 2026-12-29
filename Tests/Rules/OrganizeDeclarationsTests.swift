@@ -6253,38 +6253,42 @@ final class OrganizeDeclarationsTests: XCTestCase {
         }
     }
 
-    func testPropertyWrapperOrderingIgnoresAttributedComputedProperty() {
-        let input = """
-        struct Model {
-            private var first: Int
-            var second: Int
-            @available(*, deprecated) var third: Int {
-                1
+    func testPropertyWrapperOrderingPreservesMemberwiseOrderWithSkippedComputedProperty() {
+        for attribute in ["@_alwaysEmitIntoClient", "@CustomBuilder"] {
+            let input = """
+            struct Model {
+                private var first: Int
+                var second: Int
+                \(attribute) var third: Int {
+                    1
+                }
+
+                static func make() -> Self {
+                    Self(first: 1, second: 2)
+                }
             }
-        }
-        """
-        let output = """
-        struct Model {
+            """
+            let output = """
+            struct Model {
+                \(attribute) var third: Int {
+                    1
+                }
 
-            // MARK: Internal
+                static func make() -> Self {
+                    Self(first: 1, second: 2)
+                }
 
-            var second: Int
+                private var first: Int
 
-            @available(*, deprecated) var third: Int {
-                1
+                var second: Int
             }
+            """
 
-            // MARK: Private
-
-            private var first: Int
+            testFormatting(
+                for: input, [output], rules: [.organizeDeclarations, .blankLinesAtEndOfScope],
+                options: FormatOptions(markCategories: false, visibilityOrder: propertyWrapperVisibilityOrder)
+            )
         }
-        """
-
-        testFormatting(
-            for: input, output, rule: .organizeDeclarations,
-            options: FormatOptions(visibilityOrder: propertyWrapperVisibilityOrder),
-            exclude: [.blankLinesAtStartOfScope]
-        )
     }
 
     func testPreservesManualPropertyWrappersMarkWithDefaultOrdering() {

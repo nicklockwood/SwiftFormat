@@ -405,16 +405,18 @@ final class PreferKeyPathTests: XCTestCase {
         testFormatting(for: input, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
     }
 
-    func testReceiverSharingNameWithVariableOfSameType() {
+    func testReceiverSharingNameWithVariableInUnrelatedScope() {
         let input = """
         struct Item {
             let value: Int?
         }
 
-        let items: [Item] = []
-
-        func values(items: [Item]) -> [Int] {
+        func first(items: [Item]) -> [Int] {
             items.compactMap { $0.value }
+        }
+
+        func second(items: [Other]) {
+            print(items)
         }
         """
         let output = """
@@ -422,13 +424,36 @@ final class PreferKeyPathTests: XCTestCase {
             let value: Int?
         }
 
-        let items: [Item] = []
-
-        func values(items: [Item]) -> [Int] {
+        func first(items: [Item]) -> [Int] {
             items.compactMap(\\.value)
+        }
+
+        func second(items: [Other]) {
+            print(items)
         }
         """
         testFormatting(for: input, output, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
+    }
+
+    func testReceiverSharingNameWithVariableOfSameTypeNameKeepsClosure() {
+        let input = """
+        struct Item {
+            let value: Int?
+        }
+
+        let items: [Item] = []
+
+        struct Container {
+            struct Item {
+                let value: Int
+            }
+
+            func values(items: [Item]) -> [Int] {
+                items.compactMap { $0.value }
+            }
+        }
+        """
+        testFormatting(for: input, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
     }
 
     func testClosureArgumentShadowingFunctionArgumentKeepsClosure() {

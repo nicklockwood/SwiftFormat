@@ -143,10 +143,10 @@ extension Formatter {
               tokens[dot].isOperator("."),
               let receiver = tokens[..<dot].lastIndex(where: { !$0.isSpaceOrCommentOrLinebreak && !$0.isUnwrapOperator })
         else { return (nil, false) }
-        // Variables with the same name can shadow each other, so the type is only known if it's the same for all of them
-        let types = Set(bindings[tokens[receiver].string, default: []].filter {
+        // Variables with the same name can shadow each other, so the type is only known if there's a single one
+        let types = bindings[tokens[receiver].string, default: []].filter {
             $0.scope?.range.contains(receiver) != false
-        }.map(\.type))
+        }.map(\.type)
         // The type of `bar.foo` or `foo?` isn't the type of the variable `foo`
         let isKnown = types.count == 1 && types != [""] &&
             last(.nonSpaceOrCommentOrLinebreak, before: receiver)?.isOperator(".") != true &&

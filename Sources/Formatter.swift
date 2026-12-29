@@ -60,6 +60,9 @@ public final class Formatter: NSObject {
     /// The options that the formatter was initialized with
     public private(set) var options: FormatOptions
 
+    /// The rules selected for this file, independent of inline formatting options.
+    let enabledRulesForFile: Set<String>
+
     /// Project-wide information supplied by the command-line formatting session.
     private let context: FormattingContext
 
@@ -141,6 +144,7 @@ public final class Formatter: NSObject {
     {
         self.tokens = tokens
         self.options = options
+        enabledRulesForFile = options.enabledRules
         self.trackChanges = trackChanges
         self.range = range
         self.logger = logger
@@ -291,8 +295,6 @@ public final class Formatter: NSObject {
                         }
                         var options = Options(formatOptions: cumulativeOptions)
                         try options.addArguments(args, in: "", logger: logger)
-                        // Inline options don't change which rules run on this file.
-                        options.formatOptions?.enabledRules = cumulativeOptions.enabledRules
                         if toggle {
                             cumulativeOptions = options.formatOptions ?? cumulativeOptions
                             type = .options(cumulativeOptions)

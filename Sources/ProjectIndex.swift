@@ -1779,8 +1779,8 @@ extension Formatter {
             return names
         }
         guard let file = currentFileURL,
-              options.enabledRules.contains(FormatRule.preferLazyMap.name) ||
-              options.enabledRules.contains(FormatRule.opaqueGenericParameters.name)
+              enabledRulesForFile.contains(FormatRule.preferLazyMap.name) ||
+              enabledRulesForFile.contains(FormatRule.opaqueGenericParameters.name)
         else { return nil }
         // Standalone indexes are rebuilt from the renamed tokens when needed.
         return projectIndex(forFileAt: file.standardizedFileURL.path)?.closureTypealiasNames

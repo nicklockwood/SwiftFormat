@@ -21,7 +21,7 @@ public extension FormatRule {
                 $0 == .identifier("error")
             }), let scopeIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: errorIndex, if: {
                 $0 == .startOfScope("{")
-            }) {
+            }), !formatter.tokens[letIndex ..< scopeIndex].contains(where: \.isComment) {
                 formatter.removeTokens(in: letIndex ..< scopeIndex)
             }
         }

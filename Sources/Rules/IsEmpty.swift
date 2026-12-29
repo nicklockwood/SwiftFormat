@@ -15,7 +15,7 @@ public extension FormatRule {
         disabledByDefault: true
     ) { formatter in
         lazy var project: ProjectIndex = formatter.projectIndexOrCurrentFile()
-        lazy var declarations = formatter.parseDeclarations(_useForEachToken: false)
+        lazy var declarations: [Declaration] = formatter.parseDeclarations(_useForEachToken: false)
         formatter.forEach(.identifier("count")) { i, _ in
             guard let dotIndex = formatter.index(of: .nonSpaceOrLinebreak, before: i, if: {
                 $0.isOperator(".")

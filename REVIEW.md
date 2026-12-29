@@ -2,17 +2,6 @@
 
 Review every change against the guardrails below, in addition to the conventions in [CLAUDE.md](CLAUDE.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Tests
-
-- Every change must include a corresponding unit test. A rule implementation must have tests for all relevant edge cases.
-- Changes to the CLI behavior outside of individual rules must have an integration test in `CommandLineTests`. Use the `withTmpFiles` helper to set up files.
-- Rule tests must use the `testFormatting` helper, and should be formatted consistently with `let input`, `let output`, `let options` (if needed) and then `testFormatting`. Omit `output` if the input is unchanged.
-- Each test case must have a single `testFormatting` call. Split separate scenarios into separate test cases.
-- Rule tests must not disable unrelated rules, unless necessary to avoid a conflict. Instead, make the `input` and `output` match the requirements of other rules when possible.
-- Tests for a rule that skips certain cases should also cover similar code that the rule does change. For example, if `self.` must be kept inside an `if let` body, also test that it is removed after the `if` statement.
-- Changes to shared parsing helpers must have dedicated tests in `ParsingHelpersTests`, not just indirect coverage from rule tests.
-- Test inputs should be valid Swift, and as short as possible while still failing without the code change.
-
 ## Rules
 
 - Prefer small, targeted rules over large rules that combine several behaviors. If an existing rule already performs the same type of transformation, extend it instead of adding a new one.
@@ -29,7 +18,23 @@ Review every change against the guardrails below, in addition to the conventions
 - Rules that remove code should preserve code comments as much as possible.
 - Support every case where a rule's transformation is safe. Don't skip valid cases to work around a parsing bug; fix the bug instead.
 - Rules that depend on newer language features or SDK APIs must check `formatter.options.swiftVersion`.
-- Output must be the same on every machine. Don't depend on the system locale or other details of the environment.
+
+## Backwards Compatibility
+
+- Breaking changes are not allowed for released rules and options. Rules and options can be deprecated, but should continue to be supported.
+- Breaking changes include removing or renaming a rule, option, or option value so that a SwiftFormat command would be rejected. Changing the behavior of a rule is not a breaking change. SwiftFormat makes no specific backwards compatibility guarantees about the behavior of a rule, only the options available over the CLI.
+- A rule or option is unreleased until it is merged to `main`. It is always ok to make breaking changes to unreleased rules and options.
+
+## Tests
+
+- Every change must include a corresponding unit test. A rule implementation must have tests for all relevant edge cases.
+- Changes to the CLI behavior outside of individual rules must have an integration test in `CommandLineTests`. Use the `withTmpFiles` helper to set up files.
+- Rule tests must use the `testFormatting` helper, and should be formatted consistently with `let input`, `let output`, `let options` (if needed) and then `testFormatting`. Omit `output` if the input is unchanged.
+- Each test case must have a single `testFormatting` call. Split separate scenarios into separate test cases.
+- Rule tests must not disable unrelated rules, unless necessary to avoid a conflict. Instead, make the `input` and `output` match the requirements of other rules when possible.
+- Tests for a rule that skips certain cases should also cover similar code that the rule does change. For example, if `self.` must be kept inside an `if let` body, also test that it is removed after the `if` statement.
+- Changes to shared parsing helpers must have dedicated tests in `ParsingHelpersTests`, not just indirect coverage from rule tests.
+- Test inputs should be valid Swift, and as short as possible while still failing without the code change.
 
 ## Implementation
 

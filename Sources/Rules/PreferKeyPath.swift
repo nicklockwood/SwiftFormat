@@ -143,21 +143,15 @@ extension Formatter {
               tokens[dot].isOperator("."),
               let receiver = tokens[..<dot].lastIndex(where: { !$0.isSpaceOrCommentOrLinebreak && !$0.isUnwrapOperator })
         else { return (nil, false) }
-        let visibleBindings = bindings[tokens[receiver].string, default: []].filter {
+        // Variables with the same name can shadow each other, so the type is only known if it's the same for all of them
+        let types = Set(bindings[tokens[receiver].string, default: []].filter {
             $0.scope?.range.contains(receiver) != false
-        }
-        let innermostScope = visibleBindings.compactMap { $0.scope?.range.lowerBound }.max()
-        let innermostBindings = visibleBindings.filter { $0.scope?.range.lowerBound == innermostScope }
-        // The scope of a closure argument or loop variable isn't known, so it might shadow the others
-        if innermostBindings.count == 1, visibleBindings.allSatisfy({ !$0.type.isEmpty }),
-           // The type of `bar.foo` or `foo?` isn't the type of the variable `foo`
-           last(.nonSpaceOrCommentOrLinebreak, before: receiver)?.isOperator(".") != true,
-           index(of: .nonSpaceOrCommentOrLinebreak, after: receiver) == dot
-        {
-            let type = innermostBindings[0].type
-            return (type, containsMetatype(type))
-        }
-        return (nil, visibleBindings.contains { containsMetatype($0.type) })
+        }.map(\.type))
+        // The type of `bar.foo` or `foo?` isn't the type of the variable `foo`
+        let isKnown = types.count == 1 && types != [""] &&
+            last(.nonSpaceOrCommentOrLinebreak, before: receiver)?.isOperator(".") != true &&
+            index(of: .nonSpaceOrCommentOrLinebreak, after: receiver) == dot
+        return (isKnown ? types.first : nil, types.contains(where: containsMetatype))
     }
 
     /// Whether a closure body like `$0.foo` might access a static member of a protocol type, as in

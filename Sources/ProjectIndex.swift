@@ -543,6 +543,25 @@ struct ProjectIndex {
     }
 
     private let symbols: ProjectIndexTable<SymbolsTable>
+
+    /// Lookup keys for the original source files. A rename can update these without
+    /// requesting or scanning the lazy reference tables before a rule needs them.
+    private struct ReferenceKeys {
+        var identifiers: Set<String>
+        var symbols: Set<String>
+
+        init(_ name: String) {
+            identifiers = [name, "`\(name)`"]
+            symbols = identifiers.union(["_\(name)", "$\(name)"])
+        }
+
+        mutating func formUnion(_ other: Self) {
+            identifiers.formUnion(other.identifiers)
+            symbols.formUnion(other.symbols)
+        }
+    }
+
+    private var referenceKeys = [String: ReferenceKeys]()
     private var symbolDeclarationsByModule: [String: [SourceFileIndex.SymbolDeclaration]] {
         symbols.value.symbolDeclarationsByModule
     }
@@ -1007,13 +1026,38 @@ struct ProjectIndex {
         if visibility == .internal, moduleIdentifiers.isEmpty {
             return nil
         }
-        let variants = Set([name, "_\(name)", "$\(name)", "`\(name)`"])
+        let variants = referenceKeys[name]?.symbols ?? ReferenceKeys(name).symbols
         return files.contains { candidatePath, candidate in
             guard candidatePath != path,
                   candidate.includesSymbolReferences,
                   visibility != .internal || !moduleIdentifiers.isDisjoint(with: candidate.moduleIdentifiers)
             else { return false }
             return !variants.isDisjoint(with: symbolReferences.value.referencesByFile[candidatePath] ?? [])
+        }
+    }
+
+    private func referenceNames(for name: String) -> Set<String> {
+        guard !referenceKeys.isEmpty else { return [name] }
+        return referenceKeys[Token.identifier(name).unescaped()]?.identifiers ?? [name]
+    }
+
+    private func referenceLabels(_ labels: [String?], match declaration: [String?]) -> Bool {
+        guard labels.count == declaration.count else { return false }
+        return zip(labels, declaration).allSatisfy { label, current in
+            guard let label, let current else { return label == current }
+            return label == current || referenceNames(for: current).contains(label)
+        }
+    }
+
+    private func referenceReceiver(_ receiver: String, matches type: String) -> Bool {
+        if receiver == type {
+            return true
+        }
+        guard !referenceKeys.isEmpty else { return false }
+        let components = receiver.split(separator: ".")
+        let current = type.split(separator: ".")
+        return components.count == current.count && zip(components, current).allSatisfy { name, component in
+            name == component || referenceNames(for: String(component)).contains(String(name))
         }
     }
 
@@ -1027,17 +1071,18 @@ struct ProjectIndex {
         visibleFrom fileURL: URL
     ) -> Bool {
         let path = fileURL.standardizedFileURL.path
+        let names = referenceNames(for: name)
         let references: [SourceFileIndex.FunctionReference]
         if visibility <= .fileprivate {
-            references = (functionReferences.value.referencesByFile[path] ?? []).filter { $0.name == name }
+            references = (functionReferences.value.referencesByFile[path] ?? []).filter { names.contains($0.name) }
         } else {
             guard let moduleIdentifiers = files[path]?.moduleIdentifiers else { return false }
-            references = moduleIdentifiers.flatMap {
-                functionReferencesByModule[$0]?[name] ?? []
+            references = moduleIdentifiers.flatMap { module in
+                names.flatMap { functionReferencesByModule[module]?[$0] ?? [] }
             }
         }
         return references.contains { reference in
-            guard reference.argumentLabels == nil || reference.argumentLabels == argumentLabels else {
+            if let labels = reference.argumentLabels, !referenceLabels(labels, match: argumentLabels) {
                 return false
             }
             guard let declaringType else { return true }
@@ -1047,8 +1092,8 @@ struct ProjectIndex {
             guard let receiverType = reference.receiverType else {
                 return true
             }
-            if receiverType == declaringType ||
-                declaringType.split(separator: ".").last.map(String.init) == receiverType
+            if referenceReceiver(receiverType, matches: declaringType) ||
+                referenceReceiver(receiverType, matches: declaringType.unqualifiedTypeName)
             {
                 return true
             }
@@ -1151,9 +1196,13 @@ struct ProjectIndex {
               !moduleIdentifiers.isEmpty
         else { return .unknown }
         // Methods in an extension of a project protocol may be default implementations of its requirements.
-        guard !types.value.protocolNames.contains(typeName.unqualifiedTypeName) else { return .unknown }
+        let typeNames = referenceNames(for: typeName.unqualifiedTypeName)
+        guard types.value.protocolNames.isDisjoint(with: typeNames) else { return .unknown }
+        let names = referenceNames(for: functionName)
         var visitedNames = Set<String>()
-        var pendingNames = inheritedNamesByTypeName[typeName.unqualifiedTypeName] ?? []
+        var pendingNames = typeNames.reduce(into: Set<String>()) { inherited, name in
+            inherited.formUnion(inheritedNamesByTypeName[name] ?? [])
+        }
         var status = ConformanceRequirementStatus.notRequired
         while let name = pendingNames.popFirst() {
             guard visitedNames.insert(name).inserted else { continue }
@@ -1164,10 +1213,12 @@ struct ProjectIndex {
                 continue
             }
             let isRequired = moduleIdentifiers.contains { moduleIdentifier in
-                functionDeclarationsByModule[moduleIdentifier]?[functionName]?.contains {
-                    $0.kind == .function && $0.isStatic == isStatic && $0.argumentLabels == argumentLabels &&
-                        $0.declaringType?.unqualifiedTypeName == name
-                } == true
+                names.contains { method in
+                    functionDeclarationsByModule[moduleIdentifier]?[method]?.contains {
+                        $0.kind == .function && $0.isStatic == isStatic && referenceLabels($0.argumentLabels, match: argumentLabels) &&
+                            $0.declaringType?.unqualifiedTypeName == name
+                    } == true
+                }
             }
             if isRequired {
                 return .required
@@ -1683,6 +1734,13 @@ struct ProjectIndex {
         var functions = functions.value
         // New names may prevent an unsafe rewrite. They don't prove that a type is
         // concrete or a function has just one overload, so keep resolution tables unchanged.
+        let originalKeys = referenceKeys
+        for (name, replacements) in renames.replacements {
+            let previous = originalKeys[name] ?? ReferenceKeys(name)
+            for replacement in replacements {
+                referenceKeys[replacement, default: ReferenceKeys(replacement)].formUnion(previous)
+            }
+        }
         renames.renameTypes(&types.inheritedClassNames)
         for module in modules {
             renames.renameTypes(&types.inheritedClassNamesByModule[module, default: []])
@@ -1707,6 +1765,7 @@ struct ProjectIndex {
         types = previous.types
         renamedAutoclosures = previous.renamedAutoclosures
         functions = previous.functions
+        referenceKeys = previous.referenceKeys
     }
 
     /// Closure typealiases visible in any module containing the current file, including its local typealiases.
@@ -1896,6 +1955,15 @@ extension Formatter {
         return project
     }
 
+    /// A forwarding overload needs another function or an enum case in this file.
+    private var mayDeclareOverloads: Bool {
+        let count = tokens.lazy.filter { $0 == .keyword("func") }.prefix(2).count
+        guard count == 1 else { return count > 1 }
+        return tokens.contains(.keyword("enum")) && tokens.enumerated().contains { index, token in
+            token == .keyword("case") && isEnumCase(at: index)
+        }
+    }
+
     func updateProjectIndex(afterRenaming renames: ProjectIndex.IdentifierRenames) {
         guard !renames.replacements.isEmpty, let file = currentFileURL else { return }
         // A file-scoped rename on its own should not build the project index.
@@ -1903,7 +1971,9 @@ extension Formatter {
            enabledRulesForFile.contains(FormatRule.preferLazyMap.name) ||
            enabledRulesForFile.contains(FormatRule.opaqueGenericParameters.name) ||
            enabledRulesForFile.contains(FormatRule.redundantSelf.name) ||
-           enabledRulesForFile.contains(FormatRule.redundantStaticSelf.name)
+           enabledRulesForFile.contains(FormatRule.redundantStaticSelf.name) ||
+           (enabledRulesForFile.contains(FormatRule.redundantOverload.name) && options.overloadVisibility != .file &&
+               mayDeclareOverloads)
         {
             _ = projectIndex(requiring: [.declarations])
         }

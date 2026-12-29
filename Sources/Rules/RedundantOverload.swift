@@ -28,10 +28,12 @@ public extension FormatRule {
         if let indexedProject {
             projectIndex = indexedProject
         } else {
+            // An earlier rule may have renamed a function used as a value in this file.
+            let source = sourceCode(for: formatter.tokens)
             let sourceFileIndex = formatter.sourceFileIndex.flatMap { index in
-                index.includesFunctionReferences ? index : nil
+                index.includesFunctionReferences && index.contentHash == computeHash(source) ? index : nil
             } ?? makeSourceFileIndex(
-                from: sourceCode(for: formatter.tokens),
+                from: source,
                 moduleIdentifiers: ["SwiftFormat.CurrentFile"],
                 includeSymbolReferences: false
             )

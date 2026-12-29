@@ -521,6 +521,226 @@ final class ProjectIndexTests: XCTestCase {
         try checkRenamedDeclarations(input, declarations: declarations, rules: [.acronyms, .redundantSelf])
     }
 
+    func testOverloadWithRenamedProtocolRequirement() throws {
+        let input = """
+        struct Worker: WorkerProtocol {
+            func checkUrl(value: Int, count: Int) {}
+
+            func checkUrl(value: Int) {
+                checkUrl(value: value, count: 1)
+            }
+        }
+        """
+        let declarations = """
+        protocol WorkerProtocol { func checkUrl(value: Int) }
+        """
+        try checkRenamedDeclarations(
+            input, declarations: declarations, rules: [.acronyms, .redundantOverload],
+            options: FormatOptions(overloadVisibility: .internal)
+        )
+    }
+
+    func testOverloadConformingToProtocolOnRenamedType() throws {
+        let input = """
+        struct UrlWorker: WorkerProtocol {
+            func check(value: Int, count: Int) {}
+
+            func check(value: Int) {
+                check(value: value, count: 1)
+            }
+        }
+        """
+        let declarations = """
+        protocol WorkerProtocol { func check(value: Int) }
+        """
+        try checkRenamedDeclarations(
+            input, declarations: declarations, rules: [.acronyms, .redundantOverload],
+            options: FormatOptions(overloadVisibility: .internal)
+        )
+    }
+
+    func testOverloadWithEscapedFunctionValue() throws {
+        let input = """
+        struct Worker {
+            func `checkUrlNow`(value: Int, count: Int) {}
+
+            func `checkUrlNow`(value: Int) {
+                `checkUrlNow`(value: value, count: 1)
+            }
+        }
+        """
+        let declarations = """
+        let callback = Worker().`checkUrlNow`(value:)
+        """
+        try checkRenamedDeclarations(
+            input, declarations: declarations, rules: [.acronyms, .redundantOverload],
+            options: FormatOptions(overloadVisibility: .internal)
+        )
+    }
+
+    func testOverloadWithPrivateFunctionValue() throws {
+        let input = """
+        struct Worker {
+            private func checkUrl(value: Int, count: Int) {}
+
+            private func checkUrl(value: Int) {
+                checkUrl(value: value, count: 1)
+            }
+
+            func run() {
+                let callback = checkUrl(value:)
+                callback(1)
+            }
+        }
+        """
+        try checkRenamedDeclarations(
+            input, rules: [.acronyms, .redundantOverload],
+            options: FormatOptions(overloadVisibility: .internal)
+        )
+    }
+
+    func testRenamedPrivateTypeKeepsProtocolWitness() throws {
+        let input = """
+        private struct UrlWorker: WorkerProtocol {
+            func check(value: Int, count: Int) {}
+
+            func check(value: Int) {
+                check(value: value, count: 1)
+            }
+        }
+        """
+        let declarations = """
+        protocol WorkerProtocol { func check(value: Int) }
+        """
+        try checkRenamedDeclarations(input, declarations: declarations, rules: [.acronyms, .redundantOverload])
+    }
+
+    func testRenamedEscapedTypeKeepsProtocolWitness() throws {
+        let input = """
+        struct `UrlWorker`: WorkerProtocol {
+            func check(value: Int, count: Int) {}
+
+            func check(value: Int) {
+                check(value: value, count: 1)
+            }
+        }
+        """
+        let declarations = """
+        protocol WorkerProtocol { func check(value: Int) }
+        """
+        try checkRenamedDeclarations(input, declarations: declarations, rules: [.acronyms, .redundantOverload])
+    }
+
+    func testRenamedTypeKeepsOverloadAcrossDirective() throws {
+        let input = """
+        struct UrlWorker: WorkerProtocol {
+            // swiftformat:disable:next acronyms
+            func check(value: Int, count: Int) {}
+
+            func check(value: Int) {
+                check(value: value, count: 1)
+            }
+        }
+        """
+        let declarations = """
+        protocol WorkerProtocol { func check(value: Int) }
+        """
+        try checkRenamedDeclarations(input, declarations: declarations, rules: [.acronyms, .redundantOverload])
+    }
+
+    func testRenamedTypeKeepsCallbackInsideDisabledAcronyms() throws {
+        let input = """
+        struct UrlWorker {
+            // swiftformat:disable acronyms
+            func check(value: Int, count: Int) {}
+
+            func check(value: Int) {
+                check(value: value, count: 1)
+            }
+
+            func run() {
+                let callback = check(value:)
+                callback(1)
+            }
+        }
+        """
+        try checkRenamedDeclarations(input, rules: [.acronyms, .redundantOverload])
+    }
+
+    func testRenamedPrivateOverloadIgnoresOtherFiles() throws {
+        let input = """
+        private struct Example {
+            func checkUrl(bar _: Int, baz _: Int) -> Int {
+                5
+            }
+
+            func checkUrl(bar: Int) -> Int {
+                checkUrl(bar: bar, baz: 0)
+            }
+        }
+        """
+        let output = """
+        private struct Example {
+            func checkURL(bar _: Int, baz _: Int = 0) -> Int {
+                5
+            }
+        }
+        """
+        let declarations = """
+        private struct Example {
+            func checkUrl(bar: Int) -> Int { bar }
+        }
+
+        let callback = Example().checkUrl(bar:)
+        """
+        try checkRenamedDeclarations(input, output, declarations: declarations, rules: [.acronyms, .redundantOverload])
+    }
+
+    func testFileScopedRenameOfSingleFunctionDoesNotLoadProject() throws {
+        let file = URL(fileURLWithPath: "/Project/App.swift")
+        let provider = ProjectIndexProvider { _ in
+            XCTFail("No overloads to check")
+            return nil
+        }
+        _ = FormatRules.all
+        let input = """
+        enum Namespace {
+            private static func checkUrl(_ x: Int?) {
+                if case let .some(value) = x { print(value) }
+            }
+        }
+        """
+        let formatted = try applyRules(
+            [.acronyms, .redundantOverload], to: tokenize(input),
+            with: FormatOptions(acronymVisibility: .file), trackChanges: false, range: nil,
+            context: FormattingContext(currentFileURL: file, projectIndexProvider: provider)
+        )
+        XCTAssertEqual(sourceCode(for: formatted.tokens), input.replacingOccurrences(of: "checkUrl", with: "checkURL"))
+    }
+
+    func testRenamedTypeAloneDoesNotLoadReferences() throws {
+        let input = """
+        struct UrlWorker {}
+        """
+        let file = URL(fileURLWithPath: "/Project/App.swift")
+        let provider = ProjectIndexProvider { features in
+            XCTAssertFalse(features.contains(.symbolReferences))
+            XCTAssertFalse(features.contains(.functionReferences))
+            return ProjectIndex(files: [
+                file.path: makeSourceFileIndex(
+                    from: input, moduleIdentifiers: ["App"], includeFunctionReferences: false, includeSymbolReferences: false
+                ),
+            ])
+        }
+        _ = FormatRules.all
+        let formatted = try applyRules(
+            [.acronyms, .unusedDeclarations, .redundantOverload], to: tokenize(input),
+            with: FormatOptions(unusedVisibility: .internal), trackChanges: false, range: nil,
+            context: FormattingContext(currentFileURL: file, projectIndexProvider: provider)
+        )
+        XCTAssertEqual(sourceCode(for: formatted.tokens), "struct URLWorker {}")
+    }
+
     private func checkRenamedDeclarations(
         _ input: String, _ output: String? = nil, declarations: String = "", rules: [FormatRule],
         options: FormatOptions = FormatOptions(swiftVersion: "5.9"), line: UInt = #line

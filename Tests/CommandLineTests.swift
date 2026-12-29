@@ -1469,6 +1469,39 @@ final class CommandLineTests: XCTestCase {
         }
     }
 
+    func testFileScopedRenamedOverloadPreservesLocalCallback() throws {
+        let input = """
+        private struct Worker {
+            func checkUrl(value: Int, count: Int) {}
+
+            func checkUrl(value: Int) {
+                checkUrl(value: value, count: 1)
+            }
+
+            func run() {
+                let callback = checkUrl(value:)
+                callback(1)
+            }
+        }
+        """
+        try withTmpDirectory([
+            "Package.swift": "// Package marker",
+            "Sources/App/Input.swift": input,
+            "Sources/App/Other.swift": "struct Other {}\n",
+        ]) { directory in
+            let file = directory.appendingPathComponent("Sources/App/Input.swift")
+            let cache = directory.appendingPathComponent("swiftformat.cache")
+            let arguments = "Sources/App/Input.swift --rules acronyms,redundantOverload --acronym-visibility file --overload-visibility file --cache \(cache.path) --quiet"
+            CLI.print = { _, _ in }
+
+            for _ in 0 ..< 2 {
+                XCTAssertEqual(CLI.run(in: directory.path, with: arguments), .ok)
+                XCTAssertEqual(try String(contentsOf: file), input.replacingOccurrences(of: "Url", with: "URL"))
+                XCTAssertEqual(try readSourceIndexes(at: cache).count, 1)
+            }
+        }
+    }
+
     func testFileScopedRedundantOverloadCachesOnlyCurrentFileIndex() throws {
         let input = """
         private struct Example {
@@ -1809,6 +1842,62 @@ final class CommandLineTests: XCTestCase {
                 with: "Sources/App/Call.swift --rules trailingClosures --cache ignore --quiet"
             ), .ok)
             XCTAssertEqual(try String(contentsOf: callURL), "perform(value: 1) {}\n")
+        }
+    }
+
+    func testProjectIndexKeepsRenamedFunctionsUsedInAnotherFile() throws {
+        let input = """
+        func loadUrl() -> Int { 42 }
+        func unusedUrl() -> Int { 0 }
+
+        """
+        try withTmpDirectory([
+            "Package.swift": "// Package marker",
+            "Sources/App/Declaration.swift": input,
+            "Sources/App/Use.swift": "public func run() -> Int { loadUrl() }\n",
+        ]) { directory in
+            let declaration = directory.appendingPathComponent("Sources/App/Declaration.swift")
+            let use = directory.appendingPathComponent("Sources/App/Use.swift")
+            let cache = directory.appendingPathComponent("swiftformat.cache")
+            let arguments = "Sources/App --rules acronyms,unusedDeclarations --unused-visibility internal --cache \(cache.path) --quiet"
+            CLI.print = { _, _ in }
+
+            for _ in 0 ..< 2 {
+                XCTAssertEqual(CLI.run(in: directory.path, with: arguments), .ok)
+                XCTAssertEqual(try String(contentsOf: declaration), "func loadURL() -> Int { 42 }\n")
+                XCTAssertEqual(try String(contentsOf: use), "public func run() -> Int { loadURL() }\n")
+            }
+        }
+    }
+
+    func testProjectIndexPreservesRenamedOverloadUsedAsCallback() throws {
+        let input = """
+        struct Worker {
+            func checkUrl(urlId: Int, count: Int) {}
+
+            func checkUrl(urlId: Int) {
+                checkUrl(urlId: urlId, count: 1)
+            }
+        }
+
+        """
+        let output = input.replacingOccurrences(of: "checkUrl", with: "checkURL").replacingOccurrences(of: "urlId", with: "urlID")
+        try withTmpDirectory([
+            "Package.swift": "// Package marker",
+            "Sources/App/Worker.swift": input,
+            "Sources/App/Use.swift": "let callback = Worker().checkUrl(urlId:)\n",
+        ]) { directory in
+            let worker = directory.appendingPathComponent("Sources/App/Worker.swift")
+            let use = directory.appendingPathComponent("Sources/App/Use.swift")
+            let cache = directory.appendingPathComponent("swiftformat.cache")
+            let arguments = "Sources/App --rules acronyms,redundantOverload --cache \(cache.path) --quiet"
+            CLI.print = { _, _ in }
+
+            for _ in 0 ..< 2 {
+                XCTAssertEqual(CLI.run(in: directory.path, with: arguments), .ok)
+                XCTAssertEqual(try String(contentsOf: worker), output)
+                XCTAssertEqual(try String(contentsOf: use), "let callback = Worker().checkURL(urlID:)\n")
+            }
         }
     }
 

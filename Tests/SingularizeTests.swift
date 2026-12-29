@@ -172,6 +172,16 @@ final class SingularizeTests: XCTestCase {
         XCTAssertEqual("AllTargets".singularized(), "Target")
     }
 
+    func testDontStripAllFromStartOfWord() {
+        XCTAssertEqual("allocations".singularized(), "allocation")
+        XCTAssertEqual("Alliances".singularized(), "Alliance")
+    }
+
+    func testDontSingularizeToEmptyString() {
+        XCTAssertNil("s".singularized())
+        XCTAssertNil("S".singularized())
+    }
+
     func testDontUseDatumOrMedium() {
         XCTAssertEqual("data".singularized(), "data")
         XCTAssertEqual("media".singularized(), "media")

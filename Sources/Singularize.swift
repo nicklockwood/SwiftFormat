@@ -84,18 +84,20 @@ extension String {
         }) else {
             return nil
         }
-        return replacingOccurrences(of: rule, with: replacement, options: [.regularExpression, .caseInsensitive])
-            .removingPrefix("all")
+        let singular = replacingOccurrences(of: rule, with: replacement, options: [.regularExpression, .caseInsensitive])
+        // The name "s" has no singular form
+        return singular.isEmpty ? nil : singular.removingPrefix("all")
     }
 
-    func removingPrefix(_ prefix: String) -> String? {
+    /// Removes a camel case prefix, e.g. `all` from `allItems` but not from `allocations`.
+    func removingPrefix(_ prefix: String) -> String {
+        let string = dropFirst(prefix.count)
+        guard let first = string.first, first.isUppercase else { return self }
         if hasPrefix(prefix.lowercased()) {
-            let string = dropFirst(prefix.count)
-            return string.first.map { "\($0.lowercased())\(string.dropFirst())" }
+            return "\(first.lowercased())\(string.dropFirst())"
         }
         if hasPrefix(prefix.capitalized) {
-            let string = dropFirst(prefix.count)
-            return string.first.map { "\($0.uppercased())\(string.dropFirst())" }
+            return String(string)
         }
         return self
     }

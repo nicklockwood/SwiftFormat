@@ -4501,6 +4501,11 @@ extension Formatter {
             [nil, "Void", "Swift.Void", "()"].contains(returnType?.string)
         }
 
+        /// Whether the function is `throws`, `throws(...)` or `rethrows`
+        var canThrow: Bool {
+            effects.contains { $0.contains("throws") }
+        }
+
         /// The full range of this declaration
         var range: ClosedRange<Int> {
             let endIndex = bodyRange?.upperBound

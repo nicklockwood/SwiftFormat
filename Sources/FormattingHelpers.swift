@@ -1890,13 +1890,17 @@ extension Formatter {
     func hoistEffectKeyword(_ keyword: String, isEffectCapturingAt: (Int) -> Bool) {
         // Functions with `@autoclosure` arguments declared in other files are only known to the
         // project index. It's only requested when needed, as it makes the result depend on other files.
+        // A call to a throwing function needs a `try` in front of it, so `try` is always hoisted.
         var projectAutoclosureFunctionNames: Set<String>?
         func isEffectCapturingOrAutoclosure(at i: Int) -> Bool {
             if isEffectCapturingAt(i) {
                 return true
             }
             let names = projectAutoclosureFunctionNames ?? currentFileURL.flatMap { fileURL in
-                projectIndex(requiring: [.declarations])?.autoclosureFunctionNames(visibleFrom: fileURL)
+                projectIndex(requiring: [.declarations])?.autoclosureFunctionNames(
+                    visibleFrom: fileURL,
+                    includingThrowing: keyword != "try"
+                )
             } ?? []
             projectAutoclosureFunctionNames = names
             return isSymbol(at: i, in: names)

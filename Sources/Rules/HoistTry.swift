@@ -17,6 +17,7 @@ public extension FormatRule {
         formatter.forEach(.keyword("func")) { i, _ in
             guard let function = formatter.parseFunctionDeclaration(keywordIndex: i),
                   let name = function.name,
+                  !function.canThrow,
                   function.arguments.contains(where: { argument in
                       let typeTokens = argument.type.tokens
                       return typeTokens.contains(where: { $0.string == "@autoclosure" }) &&

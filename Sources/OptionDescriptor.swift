@@ -1235,6 +1235,12 @@ struct _Descriptors {
             }
         }
     )
+    let propertyWrapperExclusions = OptionDescriptor(
+        argumentName: "property-wrapper-exclusions",
+        displayName: "Property Wrapper Grouping Exclusions",
+        help: "Comma-delimited attribute base names to skip when grouping property wrappers (optional @ prefix)",
+        keyPath: \.propertyWrapperExclusions
+    )
     let customVisibilityMarks = OptionDescriptor(
         argumentName: "visibility-marks",
         displayName: "Custom Visibility Marks",

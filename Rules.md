@@ -2455,6 +2455,7 @@ Option | Description
 `--type-marks` | Marks for declaration type groups (classMethod:Baaz,..)
 `--group-blank-lines` | Require a blank line after each subgroup. Default: true
 `--sort-swiftui-properties` | SwiftUI property sorting: "none" (default), "alphabetize" or "first-appearance-sort"
+`--property-wrapper-exclusions` | Comma-delimited attribute base names to skip when grouping property wrappers (optional @ prefix)
 
 <details>
 <summary>Examples</summary>
@@ -2482,10 +2483,15 @@ Default value for `--type-order` when using `--organization-mode type`:
 To allow SwiftFormat to reorganize your code effectively, you must explicitly declare an `init`.
 Without this declaration, only functions will be reordered, while properties will remain in their original order. 
 
-Add `propertyWrapper` to `--type-order` to group instance variables by their first eligible attribute,
+Add `propertyWrapper` to `--type-order` to group stored instance variables by their first eligible attribute,
 such as `@Fetch`, `@Shared`, or `@Presents`. Groups follow first appearance, match names case-sensitively,
-retain module qualification, and ignore attribute arguments. SwiftFormat identifies these attributes by
-syntax and skips common annotations such as `@available`, `@MainActor`, and `@objc`.
+retain module qualification, and ignore attribute arguments. SwiftFormat treats unqualified attributes
+that start with a lowercase letter or an underscore after `@` as built-in attributes and skips them.
+
+Use `--property-wrapper-exclusions` to configure which additional attributes to skip. Supply a comma-delimited
+list of case-sensitive base names with an optional `@` and omit module qualification, such as
+`@MainActor,IBOutlet`.
+The list is empty by default.
 
 In `type` mode, the position of `propertyWrapper` in `--type-order` places the wrapper groups relative to
 other declaration types. In `visibility` mode, `--type-order` places the groups within each access level.

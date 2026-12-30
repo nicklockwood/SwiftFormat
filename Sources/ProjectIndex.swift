@@ -1193,7 +1193,10 @@ struct ProjectIndex {
                         guard property.isStatic == isStatic else { return false }
                         switch Visibility(rawValue: property.visibility) {
                         case .private:
-                            return path == currentPath && currentTypeNames.contains(property.declaringType)
+                            // Can also be used by the types nested in the declaring type
+                            return path == currentPath && currentTypeNames.contains {
+                                $0 == property.declaringType || $0.hasPrefix(property.declaringType + ".")
+                            }
                         case .fileprivate:
                             return path == currentPath
                         default:
@@ -1216,9 +1219,12 @@ struct ProjectIndex {
                 }
                 hasCount = hasCount || typesWithCount.contains(key.name)
                 // The conformances of a type from another module can't be looked up by its qualified name
-                let inheritedNames = typesByModule[key] == nil
-                    ? inheritedNamesByTypeName[key.name.unqualifiedTypeName]
-                    : conformancesByModule[key]
+                let isDeclaredInModule = [key.name, key.name.withoutGenericArguments].contains {
+                    typesByModule[TypeKey(moduleIdentifier: module, name: $0)] != nil
+                }
+                let inheritedNames = isDeclaredInModule
+                    ? conformancesByModule[key]
+                    : inheritedNamesByTypeName[key.name.unqualifiedTypeName]
                 pending += Array(inheritedNames ?? []).inheritedNamesToResolve.map {
                     declarationTypeKey(named: $0, relativeTo: key.name, in: module)
                 }

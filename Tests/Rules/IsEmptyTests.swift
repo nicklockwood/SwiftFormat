@@ -556,6 +556,44 @@ final class IsEmptyTests: XCTestCase {
         testFormatting(for: input, rule: .isEmpty, options: options)
     }
 
+    func testSelfCountPreservedInNestedTypeInheritingPrivateCount() {
+        let input = """
+        class Root {
+            private var count = 0
+
+            class Counter: Root {
+                var hasStarted: Bool {
+                    self.count > 0
+                }
+            }
+        }
+        """
+        let options = FormatOptions(explicitSelf: .insert)
+        testFormatting(for: input, rule: .isEmpty, options: options)
+    }
+
+    func testSelfCountPreservedInGenericExtensionWhenOtherTypeWithSameNameHasIsEmpty() {
+        let input = """
+        enum Clicks {
+            struct Counter<Value> {
+                var count = 0
+            }
+        }
+
+        enum Words {
+            struct Counter: Collection {}
+        }
+
+        extension Clicks.Counter<Int> {
+            var hasStarted: Bool {
+                self.count > 0
+            }
+        }
+        """
+        let options = FormatOptions(explicitSelf: .insert)
+        testFormatting(for: input, rule: .isEmpty, options: options)
+    }
+
     func testSelfCountReplacedInTypeWithPrivateIsEmpty() {
         let input = """
         class Root {

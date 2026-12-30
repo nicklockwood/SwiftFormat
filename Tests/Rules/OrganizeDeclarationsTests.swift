@@ -6158,6 +6158,78 @@ final class OrganizeDeclarationsTests: XCTestCase {
         )
     }
 
+    func testGroupPropertyWrappersRemovesMarksForExcludedWrappers() {
+        let input = """
+        class Model {
+
+            // MARK: @Fetch
+
+            @Fetch var first: Int
+
+            // MARK: @UI.Custom
+
+            @UI.Custom var second: Int
+
+            // MARK: @MainActor
+
+            @MainActor var third = 1
+
+            // MARK: Custom
+
+            var fourth = 1
+
+            // MARK: @Unrelated
+
+            var fifth = 1
+        }
+        """
+        let output = """
+        class Model {
+
+            // MARK: @Fetch
+
+            @Fetch var first: Int
+
+            // MARK: Internal
+
+            @UI.Custom var second: Int
+
+            @MainActor var third = 1
+
+            // MARK: Custom
+
+            var fourth = 1
+
+            // MARK: @Unrelated
+
+            var fifth = 1
+        }
+        """
+
+        for exclusions: Set<String> in [["Custom", "MainActor"], ["@Custom", "@MainActor"]] {
+            testFormatting(
+                for: input, output, rule: .organizeDeclarations,
+                options: FormatOptions(visibilityOrder: propertyWrapperVisibilityOrder, propertyWrapperExclusions: exclusions),
+                exclude: [.blankLinesAtStartOfScope]
+            )
+        }
+    }
+
+    func testPreservesExcludedWrapperMarksWithoutWrapperGrouping() {
+        let input = """
+        class Model {
+            // MARK: @MainActor
+
+            @MainActor var value = 1
+        }
+        """
+
+        testFormatting(
+            for: input, rule: .organizeDeclarations,
+            options: FormatOptions(propertyWrapperExclusions: ["MainActor"])
+        )
+    }
+
     func testGroupPropertyWrappersHonorsBeforeMarks() {
         let input = """
         class Model {

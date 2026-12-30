@@ -914,6 +914,12 @@ extension Formatter {
             let wrapperMarks = Set(order.compactMap(\.propertyWrapper).flatMap { name in
                 templates.map { $0.replacingOccurrences(of: "%c", with: name) }
             })
+            // Marks for excluded wrappers may remain from before the exclusions changed.
+            let excludedWrapperMarks = order.contains(where: { $0.type == .propertyWrapper })
+                ? Set(options.propertyWrapperExclusions.flatMap { name in
+                    templates.map { $0.replacingOccurrences(of: "%c", with: name.hasPrefix("@") ? name : "@\(name)") }
+                })
+                : []
             // Current amount of variants to pair visibility-type is over 300,
             // so we take only categories that could provide typemark that we want to erase
             let potentialCategorySeparatorCommentBodies = (
@@ -926,7 +932,9 @@ extension Formatter {
             }
 
             return singleLineComments(in: range, matching: { commentBody in
-                if wrapperMarks.contains(commentBody) {
+                // Exclusions are base names, so ignore any qualification in the existing mark.
+                let unqualifiedMark = commentBody.replacingOccurrences(of: "@[^ ]*\\.", with: "@", options: .regularExpression)
+                if wrapperMarks.contains(commentBody) || excludedWrapperMarks.contains(unqualifiedMark) {
                     return true
                 }
                 // Check if this comment matches an expected category separator comment

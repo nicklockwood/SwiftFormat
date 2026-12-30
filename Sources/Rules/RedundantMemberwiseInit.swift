@@ -312,18 +312,9 @@ public extension FormatRule {
                     var actualStartIndex = startRemovalIndex
                     var actualEndIndex = endRemovalIndex
 
-                    // Include preceding spaces and blank line
-                    while actualStartIndex > 0 {
-                        if let prevToken = formatter.token(at: actualStartIndex - 1), prevToken.isSpace {
-                            actualStartIndex -= 1
-                        } else {
-                            break
-                        }
-                    }
-                    if actualStartIndex > 0 {
-                        if let prevToken = formatter.token(at: actualStartIndex - 1), prevToken.isLinebreak {
-                            actualStartIndex -= 1
-                        }
+                    // Include preceding spaces
+                    while actualStartIndex > 0, formatter.tokens[actualStartIndex - 1].isSpace {
+                        actualStartIndex -= 1
                     }
 
                     // Include trailing spaces and one newline to clean up properly
@@ -337,6 +328,16 @@ public extension FormatRule {
                             break
                         } else {
                             break
+                        }
+                    }
+
+                    // Also include the preceding linebreak, but only if a linebreak remains before or after
+                    // the removed range. Otherwise the surrounding lines would be joined.
+                    if actualStartIndex > 0, formatter.tokens[actualStartIndex - 1].isLinebreak {
+                        let previous = formatter.index(of: .nonSpace, before: actualStartIndex - 1)
+                        let next = formatter.index(of: .nonSpace, after: actualEndIndex)
+                        if [previous, next].contains(where: { $0.map { formatter.tokens[$0].isLinebreak } == true }) {
+                            actualStartIndex -= 1
                         }
                     }
 

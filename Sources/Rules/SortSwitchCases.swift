@@ -96,7 +96,7 @@ extension Formatter {
                   let endIndex = index(after: lastDelimiterIndex, where: { $0.isLinebreak }) else { return }
 
             var idx = i
-            while idx < endIndex,
+            while idx < lastDelimiterIndex,
                   let startOfCaseIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: idx),
                   let delimiterIndex = index(after: idx, where: {
                       $0 == .delimiter(",") || $0 == .startOfScope(":")

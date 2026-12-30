@@ -59,8 +59,8 @@ public extension FormatRule {
 
         Add `propertyWrapper` to `--type-order` to group stored instance variables by their first eligible attribute,
         such as `@Fetch`, `@Shared`, or `@Presents`. Groups follow first appearance, match names case-sensitively,
-        retain module qualification, and ignore attribute arguments. SwiftFormat treats attributes that start
-        with a lowercase letter or an underscore after `@` as built-in attributes and skips them.
+        retain module qualification, and ignore attribute arguments. SwiftFormat treats unqualified attributes
+        that start with a lowercase letter or an underscore after `@` as built-in attributes and skips them.
 
         Use `--property-wrapper-exclusions` to configure which additional attributes to skip. Supply a comma-delimited
         list of case-sensitive base names with an optional `@` and omit module qualification, such as

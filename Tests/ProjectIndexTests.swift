@@ -982,6 +982,32 @@ final class ProjectIndexTests: XCTestCase {
         )
     }
 
+    func testIndexesPropertyVisibility() {
+        func index(_ input: String) -> SourceFileIndex {
+            makeSourceFileIndex(from: input, moduleIdentifiers: ["App"])
+        }
+        let input = """
+        struct Example {
+            var a = 0
+            public private(set) var b = 0
+            fileprivate var c = 0
+            private var d = 0
+        }
+
+        private extension Example {
+            var e: Int { 0 }
+        }
+        """
+        XCTAssertEqual(
+            index(input).propertyDeclarations.map(\.visibility),
+            ["internal", "public", "fileprivate", "private", "fileprivate"]
+        )
+        XCTAssertNotEqual(
+            ProjectIndex(files: ["/Project/Input.swift": index("class A { var a = 0 }")]).fingerprint(for: [.declarations]),
+            ProjectIndex(files: ["/Project/Input.swift": index("class A { private var a = 0 }")]).fingerprint(for: [.declarations])
+        )
+    }
+
     func testIndexesStaticPropertiesAndFailableInitializers() {
         let input = """
         struct Example {
@@ -1488,7 +1514,7 @@ final class ProjectIndexTests: XCTestCase {
             moduleIdentifiers: ["App"]
         )
 
-        XCTAssertEqual(SourceFileIndex.cacheVersion, 17)
+        XCTAssertEqual(SourceFileIndex.cacheVersion, 18)
         XCTAssertEqual(try JSONDecoder().decode(
             SourceFileIndex.self,
             from: JSONEncoder().encode(index)

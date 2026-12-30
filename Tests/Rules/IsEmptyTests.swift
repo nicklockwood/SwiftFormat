@@ -520,6 +520,99 @@ final class IsEmptyTests: XCTestCase {
         testFormatting(for: input, rule: .isEmpty, options: options)
     }
 
+    func testSelfCountPreservedInExtensionOfGenericTypeWithClosureArgument() {
+        let input = """
+        struct Counter<Value> {
+            var count = 0
+        }
+
+        extension Counter<() -> Void> {
+            var hasStarted: Bool {
+                self.count > 0
+            }
+        }
+        """
+        let options = FormatOptions(explicitSelf: .insert)
+        testFormatting(for: input, rule: .isEmpty, options: options)
+    }
+
+    func testSelfCountPreservedWhenSuperclassHasPrivateIsEmpty() {
+        let input = """
+        class Root {
+            private var isEmpty: Bool {
+                true
+            }
+        }
+
+        class Counter: Root {
+            let count = 0
+
+            var hasStarted: Bool {
+                self.count > 0
+            }
+        }
+        """
+        let options = FormatOptions(explicitSelf: .insert)
+        testFormatting(for: input, rule: .isEmpty, options: options)
+    }
+
+    func testSelfCountReplacedInTypeWithPrivateIsEmpty() {
+        let input = """
+        class Root {
+            fileprivate var isEmpty: Bool {
+                true
+            }
+        }
+
+        class Counter: Root {
+            let count = 0
+
+            var hasStarted: Bool {
+                self.count > 0
+            }
+        }
+
+        struct Stack {
+            let count = 0
+            private var isEmpty: Bool {
+                true
+            }
+
+            var hasItems: Bool {
+                self.count > 0
+            }
+        }
+        """
+        let output = """
+        class Root {
+            fileprivate var isEmpty: Bool {
+                true
+            }
+        }
+
+        class Counter: Root {
+            let count = 0
+
+            var hasStarted: Bool {
+                !self.isEmpty
+            }
+        }
+
+        struct Stack {
+            let count = 0
+            private var isEmpty: Bool {
+                true
+            }
+
+            var hasItems: Bool {
+                !self.isEmpty
+            }
+        }
+        """
+        let options = FormatOptions(explicitSelf: .insert)
+        testFormatting(for: input, output, rule: .isEmpty, options: options)
+    }
+
     func testSelfCountPreservedInExtensionOfTypeInOtherFileWithoutIsEmpty() throws {
         let input = """
         extension Counter {
@@ -528,21 +621,70 @@ final class IsEmptyTests: XCTestCase {
             }
         }
         """
+        XCTAssertEqual(try applyIsEmpty(to: input, otherFiles: [
+            ("struct Counter { var count = 0 }", modules: ["App"]),
+        ]), input)
+    }
+
+    func testSelfCountPreservedWhenSuperclassInOtherFileHasInaccessibleIsEmpty() throws {
+        let input = """
+        class Counter: Root {
+            let count = 0
+
+            var hasStarted: Bool {
+                self.count > 0
+            }
+        }
+        """
+        for root in [
+            "class Root { private var isEmpty: Bool { true } }",
+            "class Root { fileprivate var isEmpty: Bool { true } }",
+            "class Root {}\nprivate extension Root { var isEmpty: Bool { true } }",
+        ] {
+            XCTAssertEqual(try applyIsEmpty(to: input, otherFiles: [(root, modules: ["App"])]), input)
+        }
+        XCTAssertEqual(
+            try applyIsEmpty(to: input, otherFiles: [("class Root { var isEmpty: Bool { true } }", modules: ["App"])]),
+            input.replacingOccurrences(of: "self.count > 0", with: "!self.isEmpty")
+        )
+    }
+
+    func testSelfCountPreservedInFileOfTwoModulesWhenOneHasNoIsEmpty() throws {
+        let input = """
+        extension Counter {
+            var hasStarted: Bool {
+                self.count > 0
+            }
+        }
+        """
+        XCTAssertEqual(try applyIsEmpty(to: input, modules: ["App", "Widget"], otherFiles: [
+            ("struct Counter { var count = 0 }", modules: ["App"]),
+            ("struct Counter { var count = 0; var isEmpty = true }", modules: ["Widget"]),
+        ]), input)
+    }
+
+    /// Applies the rule to a file in a project with other files
+    private func applyIsEmpty(
+        to input: String,
+        modules: Set<String> = ["App"],
+        otherFiles: [(String, modules: Set<String>)]
+    ) throws -> String {
         _ = FormatRules.all
-        let counterURL = URL(fileURLWithPath: "/Project/Sources/App/Counter.swift")
-        let extensionURL = URL(fileURLWithPath: "/Project/Sources/App/Counter+Started.swift")
-        let projectIndex = ProjectIndex(files: [
-            counterURL.path: makeSourceFileIndex(from: "struct Counter { var count = 0 }", moduleIdentifiers: ["App"]),
-            extensionURL.path: makeSourceFileIndex(from: input, moduleIdentifiers: ["App"]),
-        ])
+        let fileURL = URL(fileURLWithPath: "/Project/Sources/Input.swift")
+        var files = [fileURL.path: makeSourceFileIndex(from: input, moduleIdentifiers: modules)]
+        for (index, file) in otherFiles.enumerated() {
+            files["/Project/Sources/Other\(index).swift"] = makeSourceFileIndex(
+                from: file.0, moduleIdentifiers: file.modules
+            )
+        }
         let result = try applyRules(
             [.isEmpty],
             to: tokenize(input),
             with: .default,
             trackChanges: false,
             range: nil,
-            context: FormattingContext(currentFileURL: extensionURL, projectIndex: projectIndex)
+            context: FormattingContext(currentFileURL: fileURL, projectIndex: ProjectIndex(files: files))
         )
-        XCTAssertEqual(sourceCode(for: result.tokens), input)
+        return sourceCode(for: result.tokens)
     }
 }

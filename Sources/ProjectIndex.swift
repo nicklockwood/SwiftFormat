@@ -273,6 +273,8 @@ struct SourceFileIndex: Codable, Equatable {
         var declaringType: String
         var type: String?
         var isStatic: Bool = false
+        /// `private` if only the declaring type can use the property, `fileprivate` if the rest of the file can as well.
+        var visibility: String = Visibility.internal.rawValue
     }
 
     /// A function declared with `@warn_unqualified_access`.
@@ -295,7 +297,7 @@ struct SourceFileIndex: Codable, Equatable {
         }
     }
 
-    static let cacheVersion = 17
+    static let cacheVersion = 18
 
     var contentHash: String
     var moduleIdentifiers: [String]
@@ -776,7 +778,7 @@ struct ProjectIndex {
                 .sorted()
                 .joined(separator: ",")
             let properties = file.propertyDeclarations
-                .map { "\($0.declaringType).\($0.name):\($0.isStatic):\($0.type ?? "")" }
+                .map { "\($0.declaringType).\($0.name):\($0.isStatic):\($0.type ?? ""):\($0.visibility)" }
                 .sorted().joined(separator: ",")
             let members = file.typeMembers
                 .map { members in
@@ -1176,19 +1178,34 @@ struct ProjectIndex {
     ]
 
     /// Whether the type is known to have a `count` property, but no known `isEmpty` property.
-    /// Includes properties of the type's superclasses and protocols.
+    /// Includes properties of the type's superclasses and protocols, if they can be used in the file.
     func hasCountWithoutIsEmpty(typeNamed typeName: String, isStatic: Bool, visibleFrom fileURL: URL) -> Bool {
-        let properties = propertyDeclarations(visibleFrom: fileURL).filter { $0.isStatic == isStatic }
-        let typesWithCount = Set(properties.filter { $0.name == "count" }.map(\.declaringType))
-        let typesWithIsEmpty = Set(properties.filter { $0.name == "isEmpty" }.map(\.declaringType))
-        let moduleIdentifiers = files[fileURL.standardizedFileURL.path]?.moduleIdentifiers ?? []
+        let currentPath = fileURL.standardizedFileURL.path
+        // In `extension Foo<Int>`, properties can come from the extension or from `Foo` itself
+        let currentTypeNames = [typeName, typeName.withoutGenericArguments]
+        let moduleIdentifiers = files[currentPath]?.moduleIdentifiers ?? []
         return moduleIdentifiers.contains { module in
+            // A file can belong to several modules, which can each have a different type with this name
+            let properties = functions.value.propertiesByFile
+                .filter { path, _ in files[path]?.moduleIdentifiers.contains(module) == true }
+                .flatMap { path, properties in
+                    properties.filter { property in
+                        guard property.isStatic == isStatic else { return false }
+                        switch Visibility(rawValue: property.visibility) {
+                        case .private:
+                            return path == currentPath && currentTypeNames.contains(property.declaringType)
+                        case .fileprivate:
+                            return path == currentPath
+                        default:
+                            return true
+                        }
+                    }
+                }
+            let typesWithCount = Set(properties.filter { $0.name == "count" }.map(\.declaringType))
+            let typesWithIsEmpty = Set(properties.filter { $0.name == "isEmpty" }.map(\.declaringType))
             var hasCount = false
             var visitedNames = Set<String>()
-            // In `extension Foo<Int>`, properties can come from the extension or from `Foo` itself
-            var pending = [typeName, typeName.withoutGenericArguments].map {
-                TypeKey(moduleIdentifier: module, name: $0)
-            }
+            var pending = currentTypeNames.map { TypeKey(moduleIdentifier: module, name: $0) }
             while let key = pending.popLast() {
                 guard visitedNames.insert(key.name).inserted else { continue }
                 if typesWithIsEmpty.contains(key.name) {
@@ -1954,6 +1971,10 @@ func makeSourceFileIndex(
            let owner = declaration.parentType,
            let ownerName = owner.fullyQualifiedName
         {
+            // The members of a private type or extension can be used in the rest of the file
+            let propertyVisibility: Visibility = declaration.visibility() == .private ? .private
+                : declarationVisibilities.contains { $0 == .private || $0 == .fileprivate } ? .fileprivate
+                : declaration.visibility() ?? .internal
             propertyDeclarations.append(.init(
                 name: declaration.name ?? "",
                 declaringType: ownerName,
@@ -1961,7 +1982,8 @@ func makeSourceFileIndex(
                     $0.asTypeDeclaration?.genericParameters != nil
                 })
                     ? declaration.parsePropertyDeclaration()?.type?.string : nil,
-                isStatic: declaration.modifiers.contains("static") || declaration.modifiers.contains("class")
+                isStatic: declaration.modifiers.contains("static") || declaration.modifiers.contains("class"),
+                visibility: propertyVisibility.rawValue
             ))
         }
 
@@ -2073,10 +2095,12 @@ extension String {
     /// The type name with the generic arguments of each component removed, e.g. `Foo.Bar` for `Foo<Int>.Bar`.
     var withoutGenericArguments: String {
         var depth = 0
+        var previousCharacter: Character?
         return filter { character in
+            defer { previousCharacter = character }
             if character == "<" {
                 depth += 1
-            } else if character == ">" {
+            } else if character == ">", previousCharacter != "-" {
                 depth -= 1
                 return false
             }

@@ -93,6 +93,21 @@ $ ./Scripts/test_rule.sh wrap
 * Define helpers in extensions on `Formatter` at the bottom of the Rule file. These should be `internal` to improve discoverability. Helpers used by multiple rules should be moved to `ParsingHelpers`.
   * Before writing new parsing helpers, consider checking if any existing rule has parsing helpers that could be reused.
 
+## Project Index
+
+SwiftFormat's [project index](README.md#project-indexing) gives rules information about declarations in the rest of the project, like the members declared on a type or the signature of a function. This is especially useful for detecting cases where a rule should not be applied because it would cause a build error. For example, `preferFinalClasses` uses the index to find classes that are subclassed in another file, since adding `final` to those classes would cause a build error.
+
+However, the project index is fundamentally limited in scope. Handling every case would require reimplementing the Swift compiler, with full knowledge of the Apple SDKs. If the index finds a declaration, then it exists. If the index doesn't find a declaration, it may still exist, for example in an SDK or an external dependency.
+
+This means rules should not use the project index to prove that something _doesn't_ exist, or refuse to make a change until the index proves that something _does_ exist. For example, rules like `isEmpty` and `preferFirstWhere` should not require the index to prove that `isEmpty` or `first(where:)` is available on the type. The index can't prove this in the vast majority of cases, so the rule would rarely apply. Instead, those rules should be disabled by default, and consumers who have enabled them can use `// swiftformat:disable:next` directives for uncommon edge cases.
+
+When using the project index in a rule:
+
+* Use `projectIndexOrCurrentFile()`, which falls back to an index of the current file when the project index isn't available. This lets the rule use a single code path for both cases.
+* If the index doesn't have the information you need, extend the index instead of collecting that information separately within the rule.
+* Store general information from the declaration, and derive specific values from it as needed. For example, store a declaration's access control level instead of an `isPrivate` flag.
+* Consider whether the case is common enough to justify the added complexity. It's ok for the index to miss rare cases. `// swiftformat:disable:next` directives are an acceptable solution for uncommon edge cases, especially for rules that are disabled by default.
+
 ## Prerelease builds
 
 If you contribute a new rule or option, it would be published in the following major version release. To start using the new rule or option right away in your own project, you could use a prerelease build of the `develop` branch. More information is available [here](https://github.com/nicklockwood/SwiftFormat#prerelease-builds).

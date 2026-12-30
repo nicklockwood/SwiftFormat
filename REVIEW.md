@@ -25,6 +25,17 @@ Review every change against the guardrails below, in addition to the conventions
 - Breaking changes include removing or renaming a rule, option, or option value so that a SwiftFormat command would be rejected. Changing the behavior of a rule is not a breaking change. SwiftFormat makes no specific backwards compatibility guarantees about the behavior of a rule, only the options available over the CLI.
 - A rule or option is unreleased until it is merged to `main`. It is always ok to make breaking changes to unreleased rules and options.
 
+## Project Index
+
+- Use the project index to find declarations that make a change unsafe, and skip the change when one is found.
+- Don't attempt to use the project index to prove that something _doesn't_ exist.
+- Don't require the project index to prove that something exists before applying a rule like `isEmpty` or `preferFirstWhere`. Cases that the index can't detect can be handled using the rule config or `// swiftformat:disable:next`. Rules like this should be disabled by default.
+- Use `projectIndexOrCurrentFile()` instead of separate code paths for the project index and the current file.
+- Keep the project index as the single source of truth for declaration information. Extend it instead of collecting the same information separately in a rule or parsing helper, or storing it twice in the index.
+- Store general declaration information in the index (e.g. `accessControlLevel` instead of `isPrivate`) and derive specific values as needed.
+- Don't add lists of SDK types or functions to make up for declarations missing from the index.
+- Flag complex additions to the index that only support a narrow case. Missing a rare case is acceptable.
+
 ## Tests
 
 - Every change must include a corresponding unit test. A rule implementation must have tests for all relevant edge cases.
@@ -38,7 +49,6 @@ Review every change against the guardrails below, in addition to the conventions
 
 ## Implementation
 
-- Use the project index (via `projectIndexOrCurrentFile`) to analyze semantic type information as needed. This automatically considers either the entire project, or the current file (if the project index is disabled).
 - Reuse existing helpers like `parseDeclarations`, `parseType`, `parseExpressionRange`, `parseFunctionCallArguments`, and `parseClosureArguments` instead of writing custom parsing code. Rules with similar logic should share the same underlying helper.
 - Fix bugs at their source. If a shared helper returns the wrong result, fix the helper instead of working around it in an individual rule.
 - Extend an existing helper instead of adding a new, nearly identical one for a niche case.

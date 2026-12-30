@@ -331,6 +331,11 @@ public extension FormatRule {
                         }
                     }
 
+                    // Keep the space before anything else on the init's closing line
+                    if !formatter.tokens[actualEndIndex].isLinebreak {
+                        actualEndIndex = endRemovalIndex
+                    }
+
                     // Also include the preceding linebreak, but only if a linebreak remains before or after
                     // the removed range. Otherwise the surrounding lines would be joined.
                     // A `;` or comment that follows the init stays with the preceding line.

@@ -2446,4 +2446,21 @@ final class RedundantMemberwiseInitTests: XCTestCase {
         """
         testFormatting(for: input, output, rule: .redundantMemberwiseInit)
     }
+
+    func testRemoveRedundantInitFollowedByComment() {
+        let input = """
+        struct Person {
+            let name: String
+            init(name: String) { self.name = name } // synthesized
+            func greet() {}
+        }
+        """
+        let output = """
+        struct Person {
+            let name: String // synthesized
+            func greet() {}
+        }
+        """
+        testFormatting(for: input, output, rule: .redundantMemberwiseInit)
+    }
 }

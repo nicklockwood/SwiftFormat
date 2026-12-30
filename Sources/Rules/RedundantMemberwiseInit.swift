@@ -333,10 +333,13 @@ public extension FormatRule {
 
                     // Also include the preceding linebreak, but only if a linebreak remains before or after
                     // the removed range. Otherwise the surrounding lines would be joined.
+                    // A `;` or comment that follows the init stays with the preceding line.
                     if actualStartIndex > 0, formatter.tokens[actualStartIndex - 1].isLinebreak {
                         let previous = formatter.index(of: .nonSpace, before: actualStartIndex - 1)
                         let next = formatter.index(of: .nonSpace, after: actualEndIndex)
-                        if [previous, next].contains(where: { $0.map { formatter.tokens[$0].isLinebreak } == true }) {
+                        if !formatter.tokens[actualEndIndex].isLinebreak
+                            || [previous, next].contains(where: { $0.map { formatter.tokens[$0].isLinebreak } == true })
+                        {
                             actualStartIndex -= 1
                         }
                     }

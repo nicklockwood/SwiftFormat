@@ -28,11 +28,12 @@ public extension FormatRule {
                 acl = "fileprivate"
             }
             while let aclIndex = formatter.lastIndex(of: .keyword(acl), in: startIndex + 1 ..< endIndex) {
+                endIndex = aclIndex
+                guard formatter.isEnabled(at: aclIndex) else { continue }
                 formatter.removeToken(at: aclIndex)
                 if formatter.token(at: aclIndex)?.isSpace == true {
                     formatter.removeToken(at: aclIndex)
                 }
-                endIndex = aclIndex
             }
         }
     } examples: {

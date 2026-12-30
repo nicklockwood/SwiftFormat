@@ -929,6 +929,209 @@ final class FormatterTests: XCTestCase {
         XCTAssertEqual(try format(input, rules: [.redundantSelf], lineRange: 4 ... 4).output, output)
     }
 
+    func testFormattingRangeSkipsEditThatEndsOutsideRange() {
+        let input = """
+        func foo() -> Int? {
+            guard let bar else { return nil }
+            guard let baaz else { return nil }
+            return bar + baaz
+        }
+        """
+        let output = """
+        func foo() -> Int? {
+            guard let bar, let baaz else { return nil }
+            return bar + baaz
+        }
+        """
+        XCTAssertEqual(try format(input, rules: [.repeatedGuard], lineRange: 2 ... 2).output, input)
+        XCTAssertEqual(try format(input, rules: [.repeatedGuard], lineRange: 2 ... 3).output, output)
+    }
+
+    func testFormattingRangeKeepsEditsInsideRangeAfterSkippedEdit() {
+        let input = """
+        if foo {
+            if bar { baaz() }
+        }
+        if foo {
+            if bar { baaz() }
+        }
+        """
+        let output = """
+        if foo {
+            if bar { baaz() }
+        }
+        if foo, bar { baaz() }
+        """
+        XCTAssertEqual(try format(input, rules: [.nestedIf], lineRange: 2 ... 6).output, output)
+        XCTAssertEqual(try format(input, rules: [.nestedIf], lineRange: 1 ... 2).output, input)
+    }
+
+    func testFormattingRangeAppliesEditThatOnlyChangesWhitespaceOutsideRange() {
+        let input = """
+        switch foo {
+        case .bar:
+            print("bar")
+            break
+        default:
+            print("default")
+        }
+        """
+        let output = """
+        switch foo {
+        case .bar:
+            print("bar")
+        default:
+            print("default")
+        }
+        """
+        XCTAssertEqual(try format(input, rules: [.redundantBreak], lineRange: 4 ... 4).output, output)
+    }
+
+    func testFormattingRangeKeepsTokensAddedToEndOfRange() {
+        let input = "let foo: Int, bar: Int\nlet baaz = 1\n"
+        let output = "let foo: Int\nlet bar: Int\nlet baaz = 1\n"
+        XCTAssertEqual(try format(input, rules: [.singlePropertyPerLine], lineRange: 1 ... 1).output, output)
+    }
+
+    func testFormattingRangeKeepsTokensAddedToEndOfRangeBeforeOtherEdits() {
+        let input = """
+        let foo = !bar
+        let baaz = 1
+        """
+        let output = """
+        let foo = bar == false
+        let baaz = 1
+        """
+        XCTAssertEqual(try format(input, rules: [.preferExplicitFalse], lineRange: 1 ... 1).output, output)
+    }
+
+    func testFormattingRangeKeepsIndependentEditsInsideRangeForRedundantRawValues() {
+        let input = """
+        enum Foo: String {
+            case bar = "bar"
+            case baaz = "baaz"
+        }
+        """
+        let output = """
+        enum Foo: String {
+            case bar
+            case baaz = "baaz"
+        }
+        """
+        XCTAssertEqual(try format(input, rules: [.redundantRawValues], lineRange: 1 ... 2).output, output)
+    }
+
+    func testFormattingRangeKeepsIndependentEditsInsideRangeForAndOperator() {
+        let input = """
+        if foo && bar
+            && baaz {}
+        """
+        let output = """
+        if foo, bar
+            && baaz {}
+        """
+        XCTAssertEqual(try format(input, rules: [.andOperator], lineRange: 1 ... 1).output, output)
+    }
+
+    func testFormattingRangeKeepsIndependentEditsInsideRangeForUnusedFunctionArguments() {
+        let input = """
+        func foo(bar: Int,
+                 baaz: Int) {}
+        """
+        let output = """
+        func foo(bar _: Int,
+                 baaz: Int) {}
+        """
+        XCTAssertEqual(try format(input, rules: [.unusedArguments], lineRange: 1 ... 1).output, output)
+    }
+
+    func testFormattingRangeKeepsIndependentEditsInsideRangeForUnusedClosureArguments() {
+        let input = """
+        foo { bar,
+            baaz in
+            print(1)
+        }
+        """
+        let output = """
+        foo { bar,
+            _ in
+            print(1)
+        }
+        """
+        XCTAssertEqual(try format(input, rules: [.unusedArguments], lineRange: 2 ... 2).output, output)
+    }
+
+    func testFormattingRangeKeepsIndependentEditsInsideRangeForUnusedLoopVariables() {
+        let input = """
+        for (foo,
+             bar) in baaz {
+            print(1)
+        }
+        """
+        let output = """
+        for (_,
+             bar) in baaz {
+            print(1)
+        }
+        """
+        XCTAssertEqual(try format(input, rules: [.unusedArguments], lineRange: 1 ... 1).output, output)
+    }
+
+    func testFormattingRangeKeepsIndependentEditsInsideRangeForRedundantExtensionACL() {
+        let input = """
+        public extension Foo {
+            public var bar: Int { 5 }
+            public func baaz() {}
+        }
+        """
+        let output = """
+        public extension Foo {
+            var bar: Int { 5 }
+            public func baaz() {}
+        }
+        """
+        XCTAssertEqual(try format(input, rules: [.redundantExtensionACL], lineRange: 1 ... 2).output, output)
+    }
+
+    func testFormattingRangeDoesNotAddImportForSkippedURLMacro() {
+        let input = """
+        import Foundation
+
+        let url = URL(
+            string: "https://example.com"
+        )!
+        """
+        let options = FormatOptions(urlMacro: .macro("#URL", module: "URLFoundation"))
+        XCTAssertEqual(try format(input, rules: [.urlMacro], options: options, lineRange: 1 ... 3).output, input)
+    }
+
+    func testFormattingRangeDoesNotAddImportForSkippedTryRequireURLMacro() {
+        let input = """
+        let url = try #require(URL(
+            string: "https://example.com"
+        ))
+        """
+        let options = FormatOptions(urlMacro: .macro("#URL", module: "URLFoundation"))
+        XCTAssertEqual(try format(input, rules: [.urlMacro], options: options, lineRange: 1 ... 1).output, input)
+    }
+
+    func testUndoingPartialEditRestoresFormatterState() {
+        let input = tokenize("foo\nbar\nbaaz\n")
+        let range = tokenRange(forLineRange: 2 ... 2, in: input)
+        let formatter = Formatter(input, trackChanges: true, range: range)
+        let reference = 4.autoUpdating(in: formatter)
+        var visited = [Token]()
+        formatter.forEachToken(where: \.isIdentifier) { i, token in
+            visited.append(token)
+            formatter.removeTokens(in: i ... i + 2)
+        }
+        XCTAssertEqual(visited, [.identifier("bar")])
+        XCTAssertEqual(formatter.tokens, input)
+        XCTAssertEqual(formatter.range, range)
+        XCTAssertEqual(formatter.changes, [])
+        XCTAssertEqual(reference.index, 4)
+    }
+
     // MARK: endOfScope
 
     func testEndOfScopeInSwitch() {

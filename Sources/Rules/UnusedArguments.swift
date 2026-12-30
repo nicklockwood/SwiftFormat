@@ -60,7 +60,9 @@ public extension FormatRule {
                 return formatter.index(of: .comment, in: externalLabelIndex + 1 ..< argument.internalLabelIndex) == nil
             }
 
-            for argument in arguments.sorted(by: { $0.internalLabelIndex > $1.internalLabelIndex }) {
+            for argument in arguments.sorted(by: { $0.internalLabelIndex > $1.internalLabelIndex })
+                where formatter.isEnabled(at: argument.internalLabelIndex)
+            {
                 // In subscripts and operators, external function labels are unnecessary
                 if isOperator {
                     // Convert `_ name:` to just `_:`
@@ -165,7 +167,7 @@ public extension FormatRule {
                 }
 
                 // Replace unused bindings with `_`
-                for nameIndex in nameIndexes.reversed() {
+                for nameIndex in nameIndexes.reversed() where formatter.isEnabled(at: nameIndex) {
                     formatter.replaceToken(at: nameIndex, with: .identifier("_"))
                 }
             }
@@ -236,7 +238,7 @@ public extension FormatRule {
                 return
             }
             formatter.removeUsed(from: &argNames, with: &nameIndexPairs, in: i + 1 ..< bodyEndIndex)
-            for pair in nameIndexPairs {
+            for pair in nameIndexPairs where formatter.isEnabled(at: pair.1) {
                 if case .identifier("_") = formatter.tokens[pair.0], pair.0 != pair.1 {
                     formatter.removeToken(at: pair.1)
                     if formatter.tokens[pair.1 - 1] == .space(" ") {

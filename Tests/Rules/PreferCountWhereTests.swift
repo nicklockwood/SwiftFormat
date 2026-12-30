@@ -58,6 +58,30 @@ final class PreferCountWhereTests: XCTestCase {
         testFormatting(for: input, output, rule: .preferCountWhere, options: options)
     }
 
+    func testPreservesUnqualifiedFilter() {
+        let input = """
+        func evenCount(_ filter: ((Int) -> Bool) -> [Int]) -> Int {
+            filter { $0.isMultiple(of: 2) }.count
+        }
+        """
+
+        let options = FormatOptions(swiftVersion: "6.0")
+        testFormatting(for: input, rule: .preferCountWhere, options: options)
+    }
+
+    func testConvertsOptionalChainedFilter() {
+        let input = """
+        planets?.filter { !$0.moons.isEmpty }.count
+        """
+
+        let output = """
+        planets?.count(where: { !$0.moons.isEmpty })
+        """
+
+        let options = FormatOptions(swiftVersion: "6.0")
+        testFormatting(for: input, output, rule: .preferCountWhere, options: options)
+    }
+
     func testPreservesFilterBeforeSwift6() {
         let input = """
         planets.filter { !$0.moons.isEmpty }.count

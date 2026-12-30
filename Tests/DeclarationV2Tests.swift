@@ -22,6 +22,29 @@ final class DeclarationTests: XCTestCase {
         XCTAssertEqual(declarations.map(\.tokens.string), ["class Foo {}\n", "extension Foo {}; "])
     }
 
+    func testPropertyRangesPreserveCallsAfterTrailingClosures() throws {
+        let input = """
+        let values = [1, 2].map { $0 * 2 }
+
+            .filter { $0 > 2 }
+        struct Foo {
+            static let values = [1, 2].map { $0 * 2 }
+
+                .filter { $0 > 2 }
+            func run() {}
+        }
+        """
+
+        let formatter = Formatter(tokenize(input))
+        let declarations = formatter.parseDeclarations()
+        XCTAssertEqual(declarations.map(\.keyword), ["let", "struct"])
+        XCTAssertTrue(declarations[0].tokens.string.contains(".filter { $0 > 2 }"))
+
+        let foo = try XCTUnwrap(declarations[1] as? TypeDeclaration)
+        XCTAssertEqual(foo.body.map(\.keyword), ["let", "func"])
+        XCTAssertTrue(foo.body[0].tokens.string.contains(".filter { $0 > 2 }"))
+    }
+
     func testModifyingDeclarations() throws {
         let input = """
         import FooLib

@@ -2803,8 +2803,9 @@ extension Formatter {
                     )
                 }
 
-                // The next declaration (or EOF) can be separated from this type by
-                // executable statements. Leave those tokens outside the type's range.
+                // At file scope, scan past whitespace and semicolons after the type's
+                // closing brace. If other tokens precede the next declaration, leave
+                // them outside the type's range.
                 var typeRange = declaration.range
                 if range == tokens.indices, typeRange.contains(endOfScope),
                    let next = index(in: (endOfScope + 1) ..< (typeRange.upperBound + 1), where: {

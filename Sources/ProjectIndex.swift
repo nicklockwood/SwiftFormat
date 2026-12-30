@@ -295,7 +295,7 @@ struct SourceFileIndex: Codable, Equatable {
         }
     }
 
-    static let cacheVersion = 18
+    static let cacheVersion = 19
 
     var contentHash: String
     var moduleIdentifiers: [String]
@@ -311,6 +311,8 @@ struct SourceFileIndex: Codable, Equatable {
     var symbolDeclarations: [SymbolDeclaration]
     /// Names declared inside function bodies and other local scopes.
     var localNames: [String]
+    /// Names used without a qualifier, like `foo` but not `bar.foo`. Only recorded for files with `localNames`.
+    var unqualifiedNames: [String]
     var functionReferences: [FunctionReference]
     var symbolReferences: [String]
     var includesFunctionReferences: Bool
@@ -330,6 +332,7 @@ struct SourceFileIndex: Codable, Equatable {
         typeMembers: [TypeMembers],
         symbolDeclarations: [SymbolDeclaration],
         localNames: [String] = [],
+        unqualifiedNames: [String] = [],
         functionReferences: [FunctionReference] = [],
         symbolReferences: [String] = [],
         includesFunctionReferences: Bool = true,
@@ -348,6 +351,7 @@ struct SourceFileIndex: Codable, Equatable {
         self.typeMembers = typeMembers
         self.symbolDeclarations = symbolDeclarations
         self.localNames = localNames
+        self.unqualifiedNames = unqualifiedNames
         self.functionReferences = functionReferences
         self.symbolReferences = symbolReferences
         self.includesFunctionReferences = includesFunctionReferences
@@ -539,8 +543,8 @@ struct ProjectIndex {
     private struct SymbolsTable: Codable {
         var symbolDeclarationsByModule: [String: [SourceFileIndex.SymbolDeclaration]]
         var filesByLocalName: [String: Set<String>]
-        /// All names declared in each file that has local declarations.
-        var declaredNamesByFile: [String: Set<String>]
+        /// Names that are declared or used unqualified in each file that has local declarations.
+        var unqualifiedNamesByFile: [String: Set<String>]
     }
 
     private let symbols: ProjectIndexTable<SymbolsTable>
@@ -692,12 +696,14 @@ struct ProjectIndex {
             }
         }
         var filesByLocalName = [String: Set<String>]()
-        var declaredNamesByFile = [String: Set<String>]()
+        var unqualifiedNamesByFile = [String: Set<String>]()
         for (path, file) in files where !file.localNames.isEmpty {
             for name in file.localNames {
                 filesByLocalName[name, default: []].insert(path)
             }
-            declaredNamesByFile[path] = Set(file.localNames).union(file.symbolDeclarations.map(\.name))
+            unqualifiedNamesByFile[path] = Set(file.localNames)
+                .union(file.symbolDeclarations.map(\.name))
+                .union(file.unqualifiedNames)
         }
         let modules = Set(files.values.flatMap(\.moduleIdentifiers))
         let visibilities = Dictionary(grouping: typeVisibilities, by: { $0.key.moduleIdentifier })
@@ -738,7 +744,7 @@ struct ProjectIndex {
         symbols = ProjectIndexTable(value: .init(
             symbolDeclarationsByModule: symbolDeclarationsByModule,
             filesByLocalName: filesByLocalName,
-            declaredNamesByFile: declaredNamesByFile
+            unqualifiedNamesByFile: unqualifiedNamesByFile
         ))
         functionReferences = ProjectIndexTable(value: .init(
             functionReferencesByModule: functionReferencesByModule,
@@ -808,6 +814,7 @@ struct ProjectIndex {
                 .sorted()
                 .joined(separator: ",")
             let localNames = file.localNames.joined(separator: ",")
+            let unqualifiedNames = file.unqualifiedNames.joined(separator: ",")
             let functionReferences = file.functionReferences
                 .map { reference in
                     let labels = reference.argumentLabels?.map { $0 ?? "_" }.joined(separator: ",") ?? "*"
@@ -818,7 +825,7 @@ struct ProjectIndex {
                 .joined(separator: ",")
             let declarations = "\(file.moduleIdentifiers.joined(separator: ",")):\(types):\(classInheritances):" +
                 "\(typeConformances):\(protocolDeclarations):\(functions):\(unqualifiedAccessWarnings):" +
-                "\(members):\(properties):\(symbolDeclarations):\(typealiases):\(localNames)"
+                "\(members):\(properties):\(symbolDeclarations):\(typealiases):\(localNames):\(unqualifiedNames)"
             let symbolReferences = file.symbolReferences.sorted().joined(separator: ",")
             return (declarations, functionReferences, symbolReferences)
         }
@@ -915,7 +922,7 @@ struct ProjectIndex {
                 let table = partition.symbols.value
                 result.symbolDeclarationsByModule.merge(table.symbolDeclarationsByModule, uniquingKeysWith: +)
                 result.filesByLocalName.merge(table.filesByLocalName) { $0.union($1) }
-                result.declaredNamesByFile.merge(table.declaredNamesByFile) { $0.union($1) }
+                result.unqualifiedNamesByFile.merge(table.unqualifiedNamesByFile) { $0.union($1) }
             }
             return result
         })
@@ -1719,13 +1726,13 @@ struct ProjectIndex {
         }
     }
 
-    /// Whether a file in the same module declares `name`, but can't rename it because of a local named `newName`.
+    /// Whether a file in the same module declares `name` or uses it unqualified, but can't rename it because of a local named `newName`.
     func hasLocalCollision(renaming name: String, to newName: String, visibleFrom fileURL: URL) -> Bool {
         guard let paths = symbols.value.filesByLocalName[newName],
               let moduleIdentifiers = files[fileURL.standardizedFileURL.path]?.moduleIdentifiers
         else { return false }
         return paths.contains { path in
-            symbols.value.declaredNamesByFile[path]?.contains(name) == true &&
+            symbols.value.unqualifiedNamesByFile[path]?.contains(name) == true &&
                 files[path]?.moduleIdentifiers.contains(where: moduleIdentifiers.contains) == true
         }
     }
@@ -1835,6 +1842,18 @@ private extension Formatter {
             }
         }
         return localNames
+    }
+
+    /// Names of the identifiers that a local declaration could shadow.
+    func indexedUnqualifiedNames() -> Set<String> {
+        var names = Set<String>()
+        for (index, token) in tokens.enumerated() where token.isIdentifier {
+            let name = token.unescaped()
+            if !names.contains(name), !isMemberAccessOrArgumentLabel(at: index) {
+                names.insert(name)
+            }
+        }
+        return names
     }
 }
 
@@ -2066,6 +2085,7 @@ func makeSourceFileIndex(
         ))
     }
     formatter.clearDerivedCaches()
+    let localNames = formatter.indexedLocalNames()
     return SourceFileIndex(
         contentHash: contentHash ?? computeHash(source),
         moduleIdentifiers: moduleIdentifiers,
@@ -2079,7 +2099,8 @@ func makeSourceFileIndex(
         propertyDeclarations: propertyDeclarations,
         typeMembers: typeMembers,
         symbolDeclarations: symbolDeclarations,
-        localNames: formatter.indexedLocalNames().sorted(),
+        localNames: localNames.sorted(),
+        unqualifiedNames: localNames.isEmpty ? [] : formatter.indexedUnqualifiedNames().sorted(),
         functionReferences: functionReferences,
         symbolReferences: symbolReferences,
         includesFunctionReferences: includeFunctionReferences,

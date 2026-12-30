@@ -353,13 +353,9 @@ final class AcronymsTests: XCTestCase {
             ids.forEach { (childId: Int) in print(childId, childID) }
         }
         """
-        let output = """
-        func update(_ ids: [Int], _ id: Identifier) {
-            let childID = id.childID
-            ids.forEach { (childId: Int) in print(childId, childID) }
-        }
-        """
-        try testProjectFormatting(for: input, output, declarations: declarations)
+        // The index can't tell that `childId` is a closure parameter here, so the name is kept in both files.
+        try testProjectFormatting(for: input, input, declarations: declarations)
+        try testProjectFormatting(for: declarations, declarations, declarations: input)
     }
 
     func testProjectIndexPreservesNameDeclaredInFileWithLocalCollision() throws {
@@ -452,6 +448,25 @@ final class AcronymsTests: XCTestCase {
         }
         """
         try testProjectFormatting(for: input, input, declarations: declarations)
+    }
+
+    func testProjectIndexPreservesNameUsedUnqualifiedInFileWithLocalCollision() throws {
+        // The extension can't rename its unqualified `childId`, since `childID = childID` wouldn't compile.
+        let declarations = """
+        struct Identifier {
+            let childId: Int
+        }
+        """
+        let input = """
+        extension Identifier {
+            func copy() -> Int {
+                let childID = childId
+                return childID
+            }
+        }
+        """
+        try testProjectFormatting(for: input, input, declarations: declarations)
+        try testProjectFormatting(for: declarations, declarations, declarations: input)
     }
 
     func testProjectIndexIgnoresLocalCollisionForUnrelatedLocalName() throws {

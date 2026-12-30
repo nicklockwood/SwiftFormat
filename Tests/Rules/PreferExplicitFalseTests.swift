@@ -523,7 +523,7 @@ final class PreferExplicitFalseTests: XCTestCase {
             import Foo
         #endif
         """
-        testFormatting(for: input, rule: .preferExplicitFalse, exclude: [.indent, .redundantParens])
+        testFormatting(for: input, rule: .preferExplicitFalse, exclude: [.indent])
     }
 
     func testParenthesizedNegationInsideIfBodyIsConverted() {

@@ -18,7 +18,9 @@ public extension FormatRule {
         """,
         options: ["some-any"]
     ) { formatter in
-        let closureTypealiasNames = formatter.closureTypealiasNames()
+        let localTypealiases = formatter.indexedTypealiases()
+        lazy var closureTypealiasNames: Set<String> = formatter.projectIndexOrCurrentFile()
+            .closureTypealiasNames(including: localTypealiases)
 
         formatter.forEach(.keyword) { keywordIndex, keyword in
             guard // Opaque generic parameter syntax is only supported in Swift 5.7+
@@ -155,8 +157,8 @@ public extension FormatRule {
                 // The same applies to a generic argument of a typealias for a closure type,
                 // e.g. `Handler<some Fooable>` where `typealias Handler<T> = (T) -> Void`
                 for argument in declaration.arguments {
-                    if argument.type.tokens.contains(where: { $0.isIdentifier && closureTypealiasNames.contains($0.string) }),
-                       argument.type.tokens.contains(where: { $0.string == genericType.name })
+                    if argument.type.tokens.contains(where: { $0.string == genericType.name }),
+                       argument.type.tokens.contains(where: { $0.isIdentifier && closureTypealiasNames.contains($0.unescaped()) })
                     {
                         genericType.eligibleToRemove = false
                     }
@@ -206,6 +208,12 @@ public extension FormatRule {
             })
 
             if genericsEligibleToRemove.isEmpty {
+                return
+            }
+
+            // Removing parts of the signature would also delete the comments written there
+            let signatureRanges = [genericParameterRange] + [declaration.whereClauseRange].compactMap { $0 }
+            if signatureRanges.contains(where: { formatter.tokens[$0].contains(where: \.isComment) }) {
                 return
             }
 
@@ -299,24 +307,5 @@ public extension FormatRule {
           }
         ```
         """
-    }
-}
-
-extension Formatter {
-    /// The names of the typealiases in this file that refer to a closure type,
-    /// e.g. `Handler` in `typealias Handler<T> = (T) -> Void`
-    func closureTypealiasNames() -> Set<String> {
-        var names = Set<String>()
-        forEach(.keyword("typealias")) { typealiasIndex, _ in
-            guard let nameIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: typealiasIndex),
-                  tokens[nameIndex].isIdentifier,
-                  let equalsIndex = index(of: .operator("=", .infix), after: nameIndex),
-                  let typeIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: equalsIndex),
-                  let type = parseType(at: typeIndex),
-                  type.isClosure
-            else { return }
-            names.insert(tokens[nameIndex].string)
-        }
-        return names
     }
 }

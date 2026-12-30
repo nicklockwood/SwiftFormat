@@ -486,7 +486,6 @@ final class RedundantPublicTests: XCTestCase {
     }
 
     func testPreservesPublicInExtensionOfUsableFromInlineTypeInOtherFile() throws {
-        _ = FormatRules.all
         let input = """
         extension Value: Codable {
             public func encode(to encoder: Encoder) throws {}
@@ -496,6 +495,37 @@ final class RedundantPublicTests: XCTestCase {
         @usableFromInline
         struct Value {}
         """
+        try testProjectFormatting(for: input, otherFile: otherFile)
+    }
+
+    func testPreservesPublicInExtensionOfTypeInPublicExtensionInOtherFile() throws {
+        let input = """
+        extension Foo.Bar {
+            public func baaz() {}
+        }
+        """
+        let otherFile = """
+        public extension Foo {
+            struct Bar {}
+        }
+        """
+        try testProjectFormatting(for: input, otherFile: otherFile)
+    }
+
+    func testPreservesPublicInExtensionOfInternalProtocolInOtherFile() throws {
+        let input = """
+        extension Foo {
+            public func bar() {}
+        }
+        """
+        let otherFile = """
+        protocol Foo {}
+        """
+        try testProjectFormatting(for: input, otherFile: otherFile)
+    }
+
+    private func testProjectFormatting(for input: String, otherFile: String) throws {
+        _ = FormatRules.all
         let inputURL = URL(fileURLWithPath: "/Project/Sources/App/Input.swift")
         let otherURL = URL(fileURLWithPath: "/Project/Sources/App/Other.swift")
         let projectIndex = ProjectIndex(files: [

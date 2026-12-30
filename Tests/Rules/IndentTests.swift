@@ -1436,6 +1436,152 @@ final class IndentTests: XCTestCase {
         testFormatting(for: input, output, rule: .indent, options: options, exclude: [.simplifyGenericConstraints])
     }
 
+    func testWrappedExtensionWhereClauseLikeXcode() {
+        let input = """
+        extension Foo where Self: Bar,
+            Baz == Qux,
+            Quux == Int
+        {
+            func foo() {}
+        }
+        """
+        let output = """
+        extension Foo where Self: Bar,
+                            Baz == Qux,
+                            Quux == Int
+        {
+            func foo() {}
+        }
+        """
+        testFormatting(for: input, output, rule: .indent,
+                       options: FormatOptions(xcodeIndentation: true))
+    }
+
+    func testWrappedWhereClauseWithBraceOnSameLineLikeXcode() {
+        let input = """
+        struct Foo<T, U>: Bar,
+            Baz where T: Qux, // First requirement
+            U: Quux {
+            let value: T
+        }
+        """
+        let output = """
+        struct Foo<T, U>: Bar,
+                          Baz where T: Qux, // First requirement
+                                    U: Quux {
+            let value: T
+        }
+        """
+        testFormatting(for: input, output, rule: .indent,
+                       options: FormatOptions(xcodeIndentation: true),
+                       exclude: [.wrapMultilineStatementBraces])
+    }
+
+    func testWhereClauseOnNewLineWithWrappedRequirementsAlignedInXcodeMode() {
+        let input = """
+        extension Foo
+            where Self: Bar,
+            Baz == Qux
+        {
+            func foo() {}
+        }
+        """
+        let output = """
+        extension Foo
+            where Self: Bar,
+                  Baz == Qux
+        {
+            func foo() {}
+        }
+        """
+        testFormatting(for: input, output, rule: .indent,
+                       options: FormatOptions(xcodeIndentation: true))
+    }
+
+    func testWrappedFunctionWhereClauseLikeXcode() {
+        let input = """
+        func foo<T, U>(_ t: T, @Baz _ u: U) throws -> Int where T: Collection,
+            U: Bar
+        {
+            print(t, u)
+        }
+        """
+        let output = """
+        func foo<T, U>(_ t: T, @Baz _ u: U) throws -> Int where T: Collection,
+                                                                U: Bar
+        {
+            print(t, u)
+        }
+        """
+        testFormatting(for: input, output, rule: .indent,
+                       options: FormatOptions(xcodeIndentation: true),
+                       exclude: [.simplifyGenericConstraints])
+    }
+
+    func testWhereClauseWithMultilineRequirementNotAligned() {
+        let input = """
+        extension Foo where Self: Bar,
+            Baz == Qux<
+                Int,
+                String
+            >,
+            Quux == Int
+        {
+            func foo() {}
+        }
+        """
+        testFormatting(for: input, rule: .indent,
+                       options: FormatOptions(xcodeIndentation: true))
+    }
+
+    func testWrappedProtocolRequirementWhereClausesLikeXcode() {
+        let input = """
+        protocol Foo {
+            associatedtype Bar: Collection where Bar.Element: Baz,
+                Bar.Index == Int
+            func foo<T, U>(_ t: T, _ u: U) where T: Baz,
+                U == Bar
+            var bar: Bar { get }
+        }
+        """
+        let output = """
+        protocol Foo {
+            associatedtype Bar: Collection where Bar.Element: Baz,
+                                                 Bar.Index == Int
+            func foo<T, U>(_ t: T, _ u: U) where T: Baz,
+                                                 U == Bar
+            var bar: Bar { get }
+        }
+        """
+        testFormatting(for: input, output, rule: .indent,
+                       options: FormatOptions(xcodeIndentation: true),
+                       exclude: [.simplifyGenericConstraints])
+    }
+
+    func testWrappedSwitchCaseWhereNotAlignedLikeXcode() {
+        let input = """
+        switch foo {
+        case .bar where baz,
+             .qux where quux:
+            break
+        }
+        """
+        testFormatting(for: input, rule: .indent,
+                       options: FormatOptions(xcodeIndentation: true))
+    }
+
+    func testWrappedWhereClauseWithoutXcodeIndentation() {
+        let input = """
+        extension Foo where Self: Bar,
+            Baz == Qux
+        {
+            func foo() {}
+        }
+        """
+        testFormatting(for: input, rule: .indent,
+                       options: FormatOptions(xcodeIndentation: false))
+    }
+
     func testWrappedFunctionDeclarationName() {
         let input = """
         func

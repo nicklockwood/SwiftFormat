@@ -20,6 +20,17 @@ final class RedundantLetErrorTests: XCTestCase {
         testFormatting(for: input, output, rule: .redundantLetError)
     }
 
+    func testPreserveCommentInCatchBinding() {
+        let input = """
+        do {
+            try perform()
+        } catch let /* This is the underlying error. */ error {
+            report(error)
+        }
+        """
+        testFormatting(for: input, rule: .redundantLetError)
+    }
+
     func testCatchLetErrorWithTypedThrows() {
         let input = """
         do throws(Foo) {} catch let error {}

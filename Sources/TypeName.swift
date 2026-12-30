@@ -134,7 +134,7 @@ extension TypeName {
         }
 
         guard formatter.tokens[range.lowerBound] == .startOfScope("("),
-              formatter.tokens[range.upperBound] == .endOfScope(")"),
+              formatter.endOfScope(at: range.lowerBound) == range.upperBound,
               let tokenAfterFirst = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: range.lowerBound),
               let tokenBeforeLast = formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: range.upperBound),
               tokenAfterFirst <= tokenBeforeLast
@@ -142,6 +142,11 @@ extension TypeName {
 
         let newType = TypeName(range: tokenAfterFirst ... tokenBeforeLast, formatter: formatter)
         return newType.withoutParens()
+    }
+
+    /// The unqualified name of a type, e.g. Handler in Namespace.Handler<Int>?.
+    var unqualifiedTypeName: String? {
+        formatter.last(.identifier, in: tokens.indices)?.unescaped()
     }
 
     /// Whether this type has a top-level optional suffix (`?` or `!`) applied to it.

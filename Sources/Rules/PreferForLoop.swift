@@ -340,8 +340,16 @@ extension Formatter {
         in project: ProjectIndex
     ) -> [SourceFileIndex.PropertyDeclaration] {
         guard !types.isEmpty else { return [] }
+        // Many properties share the same type, and there may be a lot of them in the project
+        var matchingTypes = [String: Bool]()
         return project.propertyDeclarations().filter { property in
-            !property.isStatic && property.type.map { types.contains(baseTypeName(of: $0)) } == true
+            guard !property.isStatic, let type = property.type else { return false }
+            if let isMatch = matchingTypes[type] {
+                return isMatch
+            }
+            let isMatch = types.contains(baseTypeName(of: type))
+            matchingTypes[type] = isMatch
+            return isMatch
         }
     }
 
@@ -408,15 +416,6 @@ extension Formatter {
             else { return false }
             return properties.contains { $0.name == name && $0.declaringType == enclosingType }
         }
-    }
-
-    /// The type name without ownership modifiers, generic arguments and optionality,
-    /// like `Pool` for `inout Pool<Int>?`
-    func baseTypeName(of type: String) -> String {
-        tokenize(type)
-            .drop(while: { $0.isSpace || ["inout", "borrowing", "consuming", "sending", "any", "some"].contains($0.string) })
-            .prefix(while: { $0.isIdentifier || $0.isOperator(".") })
-            .string
     }
 
     /// Returns the start index of the chain component ending at the given index

@@ -281,4 +281,25 @@ final class GenericExtensionsTests: XCTestCase {
         let options = FormatOptions(swiftVersion: "5.7")
         testFormatting(for: input, output, rule: .genericExtensions, options: options, exclude: [.emptyExtensions])
     }
+
+    func testPreservesCommentsInWhereClause() {
+        let input = """
+        extension Array where
+            // Only strings
+            Element == String
+        {
+            func foo() {}
+        }
+
+        extension Dictionary where
+            Key == String, // The name
+            Value == Int // The count
+        {
+            func foo() {}
+        }
+        """
+
+        let options = FormatOptions(swiftVersion: "5.7")
+        testFormatting(for: input, rule: .genericExtensions, options: options)
+    }
 }

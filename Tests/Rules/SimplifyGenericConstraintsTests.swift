@@ -587,4 +587,29 @@ final class SimplifyGenericConstraintsTests: XCTestCase {
         """
         testFormatting(for: input, output, rule: .simplifyGenericConstraints, exclude: [.unusedArguments])
     }
+
+    func testPreservesCommentInWhereClauseOfFunction() {
+        let input = """
+        func foo<T>(_: T) where T: Fooable // needed for bar
+        {}
+        """
+        testFormatting(for: input, rule: .simplifyGenericConstraints)
+    }
+
+    func testPreservesCommentInWhereClauseOfType() {
+        let input = """
+        struct Foo<T> where T: Fooable // needed for bar
+        {}
+        """
+        testFormatting(for: input, rule: .simplifyGenericConstraints)
+    }
+
+    func testPreservesCommentBetweenWhereClauseAndBody() {
+        let input = """
+        struct Foo<T> where T: Fooable
+        // needed for bar
+        {}
+        """
+        testFormatting(for: input, rule: .simplifyGenericConstraints)
+    }
 }

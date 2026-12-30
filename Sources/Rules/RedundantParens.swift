@@ -37,6 +37,12 @@ public extension FormatRule {
             let nextToken = formatter.next(.nonSpaceOrCommentOrLinebreak, after: closingIndex) ?? .space("")
             let isUnsafeKeyword = formatter.isUnsafeExpression(at: previousIndex)
                 || (prevToken == .identifier("unsafe") && nextToken == .keyword("in"))
+            // A compiler directive condition can only span multiple lines within parens
+            if [.startOfScope("#if"), .keyword("#elseif")].contains(prevToken),
+               formatter.tokens[i ..< closingIndex].contains(where: \.isLinebreak)
+            {
+                return
+            }
             // In Swift 6.4+ (SE-0521), `(any Foo)?` can be written as `any Foo?`
             if formatter.options.swiftVersion >= "6.4",
                formatter.isOptionalOpaqueOrExistentialType(in: i ... closingIndex)

@@ -170,7 +170,7 @@ swift test --enable-test-discovery --filter <TestClassName>.<testMethodName>
 
 1. **Run the rule tests:** `./Scripts/test_rule.sh <ruleName>`
 2. **Run the full test suite:** `swift test` (or `swift test --enable-test-discovery` on Linux)
-3. **[VERY IMPORTANT] Review your code** - ensure it follows all best practices above
+3. **[VERY IMPORTANT] Review your code** - ensure it follows all best practices above, and the guidelines in `REVIEW.md`
 4. **[VERY IMPORTANT] Simplify further** - look for functionality that could be removed to reduce complexity
 
 **Note:** Do not modify `Rules.md` directly. It's auto-generated when running the test suite. `MetadataTests` may fail after adding a new rule; re-run after metadata regenerates.
@@ -178,3 +178,4 @@ swift test --enable-test-discovery --filter <TestClassName>.<testMethodName>
 ## See Also
 
 @CONTRIBUTING.md
+@REVIEW.md

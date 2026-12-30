@@ -940,6 +940,66 @@ final class FormatterTests: XCTestCase {
         XCTAssertEqual(formatter.endOfScope(at: 4), 13)
     }
 
+    func testCachedScopesMatchUncachedScopes() throws {
+        let formatter = Formatter(tokenize("""
+        let values = [
+            foo(1, 2), // comment (
+            /* comment [ */
+            bar {
+                switch $0 {
+                case .a: "\\(b)"
+                default: [
+                    c,
+                ]
+                }
+            },
+            #if DEBUG
+            baz(
+                qux
+            ),
+            #endif
+            quux,
+        ]
+        """))
+
+        func assertScopesMatch(line: UInt = #line) {
+            for index in formatter.tokens.indices {
+                let uncached = Formatter(formatter.tokens)
+                XCTAssertEqual(formatter.startOfScope(at: index), uncached.startOfScope(at: index), line: line)
+                XCTAssertEqual(formatter.endOfScope(at: index), uncached.endOfScope(at: index), line: line)
+                XCTAssertEqual(formatter.isStartOfClosure(at: index), uncached.isStartOfClosure(at: index), line: line)
+            }
+        }
+
+        assertScopesMatch()
+        formatter.insert(tokenize("[\n]\n"), at: 0)
+        assertScopesMatch()
+        try formatter.removeTokens(in: 0 ... XCTUnwrap(formatter.tokens.firstIndex(of: .startOfScope("("))))
+        assertScopesMatch()
+    }
+
+    // MARK: forEach
+
+    func testForEachFindsTokensAddedAfterPreviousSearch() {
+        let formatter = Formatter(tokenize("foo + bar"))
+        var matches = [Int]()
+        formatter.forEach(.identifier("baz")) { index, _ in matches.append(index) }
+        formatter.forEach(.keyword("let")) { index, _ in matches.append(index) }
+        XCTAssertEqual(matches, [])
+
+        formatter.insert(tokenize("let baz = "), at: 0)
+        formatter.forEach(.identifier("baz")) { index, _ in matches.append(index) }
+        XCTAssertEqual(matches, [2])
+
+        formatter.replaceToken(at: 2, with: .identifier("quux"))
+        formatter.forEach(.identifier("quux")) { index, _ in matches.append(index) }
+        XCTAssertEqual(matches, [2, 2])
+
+        formatter.insert(.identifier("self"), at: 0)
+        formatter.forEach(.identifier("self")) { index, _ in matches.append(index) }
+        XCTAssertEqual(matches, [2, 2, 0])
+    }
+
     // MARK: change tracking
 
     func testTrackChangesInFirstLine() {

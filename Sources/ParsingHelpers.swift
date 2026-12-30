@@ -187,7 +187,7 @@ public extension Formatter {
         if case .startOfScope = startToken {
             startIndex = index
         } else if let index = self.index(of: .startOfScope, before: index, if: {
-            ![.startOfScope("//"), .startOfScope("#!")].contains($0)
+            $0 != .startOfScope("//") && $0 != .startOfScope("#!")
         }) {
             startToken = tokens[index]
             startIndex = index
@@ -204,17 +204,31 @@ public extension Formatter {
             assert(endIndex ?? index >= index)
             return endIndex
         }
-        while let endIndex = self.index(after: startIndex, where: {
-            $0.isEndOfScope(startToken)
-        }), let token = token(at: endIndex) {
-            if token == .endOfScope("}") {
-                assert(endIndex >= index)
-                return endIndex
-            }
-            startIndex = endIndex
-            startToken = token
+        return endOfBraceScope(at: startIndex)
+    }
+
+    /// Returns the index of the closing brace for the opening brace at the given index.
+    /// Cached because these scopes can be very long, and are looked up by many different rules.
+    private func endOfBraceScope(at openBraceIndex: Int) -> Int? {
+        if derivedCaches.endOfBraceScopes.mutationCount != mutationCount {
+            derivedCaches.endOfBraceScopes = (mutationCount, [:])
+        } else if let endOfScope = derivedCaches.endOfBraceScopes.value[openBraceIndex] {
+            return endOfScope
         }
-        return nil
+        var endOfScope: Int?
+        var startIndex = openBraceIndex
+        var startToken = tokens[openBraceIndex]
+        while let endIndex = index(after: startIndex, where: { $0.isEndOfScope(startToken) }) {
+            // Each `case` of a switch statement closes the previous one
+            startIndex = endIndex
+            startToken = tokens[endIndex]
+            if startToken == .endOfScope("}") {
+                endOfScope = endIndex
+                break
+            }
+        }
+        derivedCaches.endOfBraceScopes.value[openBraceIndex] = .some(endOfScope)
+        return endOfScope
     }
 
     /// Returns the end of the expression at the specified index, optionally stopping at any of the specified tokens
@@ -661,17 +675,21 @@ extension Formatter {
         return tokens[startIndex ... dotIndex].contains(.identifier("lazy"))
     }
 
-    func startOfMemberCallReceiver(endingAt dotIndex: Int, stoppingAtLeadingNegation: Bool = false) -> Int? {
+    /// When inspecting a chain, look through postfix unwraps without trying to prefix the receiver.
+    func startOfMemberCallReceiver(
+        endingAt dotIndex: Int,
+        stoppingAtLeadingNegation: Bool = false,
+        inspectingChain: Bool = false
+    ) -> Int? {
         var start = dotIndex
+        var crossedUnwrap = false
         while let prev = index(of: .nonSpaceOrCommentOrLinebreak, before: start) {
             switch tokens[prev] {
             case .operator(".", _), .delimiter("."):
-                // Only an identifier or a closing scope can precede an ordinary member-access dot.
-                // Anything else (or nothing) means a leading-dot implicit member (`.foo`), which
-                // has no value token to prefix, so bail.
+                // A leading-dot implicit member (`.foo`) has no value token to prefix.
                 guard let beforeDot = index(of: .nonSpaceOrCommentOrLinebreak, before: prev),
-                      tokens[beforeDot].isIdentifier || tokens[beforeDot].isEndOfScope
-                else { return nil }
+                      tokens[beforeDot].isIdentifier || tokens[beforeDot].isEndOfScope || tokens[beforeDot].isUnwrapOperator
+                else { return crossedUnwrap ? prev : nil }
                 start = prev
 
             case .identifier:
@@ -689,14 +707,17 @@ extension Formatter {
                 // the left. Return the receiver root (the current `start`, just after the `!`).
                 return start
 
-            case .operator("?", _), .operator("!", _):
-                // Optional chaining (or force-unwrap) in the receiver changes the result type.
-                return nil
+            case let token where inspectingChain && token.isUnwrapOperator:
+                // A dot on the next line continues the chain. Otherwise the unwrap
+                // can belong to a previous statement, as in `_ = a!\nb.map { ... }`.
+                guard tokens[start].isOperator(".") || onSameLine(prev, start) else { return start }
+                crossedUnwrap = true
+                start = prev
 
-            case .operator(_, .prefix):
-                // A prefix operator right before the receiver (e.g. `-foo`) would be juxtaposed
-                // with the operator we'd insert. Bail rather than emit invalid syntax.
-                return nil
+            case .operator("?", _), .operator("!", _), .operator(_, .prefix):
+                // A prefix operator or ternary bounds an unwrapped chain. It still
+                // isn't safe to insert another prefix here.
+                return crossedUnwrap ? start : nil
 
             case .endOfScope(")"), .endOfScope("]"), .endOfScope(">"), .endOfScope("}"):
                 // A closing scope directly followed by an identifier (`start`) is a juxtaposition
@@ -805,6 +826,17 @@ extension Formatter {
         guard token(at: i) == .startOfScope("{") else {
             return false
         }
+        if derivedCaches.closures.mutationCount != mutationCount {
+            derivedCaches.closures = (mutationCount, [:])
+        } else if let isClosure = derivedCaches.closures.value[i] {
+            return isClosure
+        }
+        let isClosure = isOpenBraceStartOfClosure(at: i)
+        derivedCaches.closures.value[i] = isClosure
+        return isClosure
+    }
+
+    private func isOpenBraceStartOfClosure(at i: Int) -> Bool {
         if isConditionalStatement(at: i) {
             guard let endIndex = endOfScope(at: i) else {
                 return false
@@ -2081,6 +2113,16 @@ extension Formatter {
            let endOfScope = endOfScope(at: nextTokenIndex)
         {
             return TypeName(range: startOfTypeIndex ... endOfScope, formatter: self)
+        }
+
+        // A type attribute can have its own arguments, e.g. `@convention(swift) (Int) -> Int`.
+        if startToken.isAttribute, token(at: startOfTypeIndex + 1) == .startOfScope("("),
+           !isParameterList(at: startOfTypeIndex + 1),
+           let end = endOfScope(at: startOfTypeIndex + 1),
+           let next = index(of: .nonSpaceOrCommentOrLinebreak, after: end),
+           let followingType = parseType(at: next)
+        {
+            return TypeName(range: startOfTypeIndex ... followingType.range.upperBound, formatter: self)
         }
 
         // Parse types with any of the following prefixes, along with any `@attribute`.
@@ -3867,6 +3909,13 @@ extension Formatter {
         let inKeywordIndex: Int
     }
 
+    /// A wildcard does not introduce a binding, but an escaped underscore does.
+    func closureParameterNames(_ arguments: ClosureArguments?) -> [String] {
+        (arguments?.argumentIndices ?? []).compactMap {
+            tokens[$0].string == "_" ? nil : tokens[$0].unescaped()
+        }
+    }
+
     /// Parses closure arguments from the `{` start of closure through to the `in` keyword.
     /// Returns nil if the closure has no arguments or if parsing fails.
     func parseClosureArguments(at closureStartIndex: Int) -> ClosureArguments? {
@@ -3924,7 +3973,15 @@ extension Formatter {
                 if let nextNonSpace = index(of: .nonSpaceOrCommentOrLinebreak, in: argIndex ..< paramsEnd),
                    tokens[nextNonSpace].isIdentifierOrKeyword
                 {
-                    argumentIndices.append(nextNonSpace)
+                    // In (_ value: Int), value is the local name. A standalone _: Int is a wildcard.
+                    if tokens[nextNonSpace] == .identifier("_"),
+                       let name = index(of: .nonSpaceOrCommentOrLinebreak, after: nextNonSpace),
+                       tokens[name].isIdentifierOrKeyword
+                    {
+                        argumentIndices.append(name)
+                    } else {
+                        argumentIndices.append(nextNonSpace)
+                    }
 
                     // Skip to next comma or end of scope
                     if let nextComma = index(of: .delimiter(","), in: nextNonSpace ..< paramsEnd) {
@@ -4123,6 +4180,22 @@ extension Formatter {
         default:
             return nil
         }
+    }
+
+    /// The indices of the `let`, `var` and `func` keywords declaring each name in the file, in source order.
+    func variableAndFunctionIndicesByName() -> [String: [Int]] {
+        if let cached = derivedCaches.variableAndFunctionIndices, cached.mutationCount == mutationCount {
+            return cached.value
+        }
+        var indices = [String: [Int]]()
+        for (index, token) in tokens.enumerated() {
+            guard case let .keyword(keyword) = token, ["let", "var", "func"].contains(keyword) else { continue }
+            for name in namesInDeclaration(at: index) ?? [] {
+                indices[name, default: []].append(index)
+            }
+        }
+        derivedCaches.variableAndFunctionIndices = (mutationCount, indices)
+        return indices
     }
 
     /// The type of scope that a declaration is contained within
@@ -4557,7 +4630,7 @@ extension Formatter {
         if let parsedEffects = parseFunctionDeclarationEffectsClause(at: currentIndex) {
             effects = parsedEffects.effects
             effectsRange = parsedEffects.range
-            currentIndex = parsedEffects.range.upperBound + 1
+            currentIndex = parsedEffects.range.upperBound
         } else {
             effects = []
             effectsRange = nil
@@ -4652,7 +4725,7 @@ extension Formatter {
                 return false
             })
 
-            guard let startOfType = index(of: .nonSpaceOrComment, after: colonIndex),
+            guard let startOfType = index(of: .nonSpaceOrCommentOrLinebreak, after: colonIndex),
                   let type = parseType(at: startOfType)
             else { continue }
 
@@ -5456,10 +5529,16 @@ extension Formatter {
     {
         var isDeclaration = false
         var wasDeclaration = false
+        // For an inline `let` like `.foo(let bar, baz)`, the end of the element it applies to
+        var inlineBindingEnd: Int?
+        // Whether the declaration is a pattern like `case .foo(let bar)` or `case let .foo(bar)`
+        var isPattern = false
         var isConditional = false
         var isGuard = false
         var locals = locals
         var tempLocals = Set<String>()
+        // Locals before the conditions or pattern of a statement, restored after its body
+        var localsBeforeConditions: Set<String>?
         // Locals at the start of the current `guard`. Its own bindings aren't visible in its `else` block.
         var localsBeforeGuard = Set<String>()
         // Locals at the start of each enclosing `#if` block. A declaration in one branch
@@ -5484,12 +5563,21 @@ extension Formatter {
         var i = range.lowerBound
         while i < range.upperBound {
             if isStartOfStatement(at: i, treatingCollectionKeysAsStart: false),
+               // An inline `let` or `var` inside a pattern isn't a new statement
+               ![.keyword("let"), .keyword("var")].contains(tokens[i]) || currentScope(at: i) != .startOfScope("("),
                // Immediately following an `=` operator, if or switch keywords
                // are expressions rather than statements.
                lastToken(before: i, where: { !$0.isSpaceOrCommentOrLinebreak })?.isOperator("=") != true,
                // The operand of an `unsafe` expression isn't a new statement either.
                index(of: .nonSpaceOrCommentOrLinebreak, before: i).map({ !isUnsafeExpression(at: $0) }) ?? true
             {
+                if let start = startOfConditionalStatement(at: i), start != i,
+                   tokens[start] != .keyword("guard"), !isRepeatWhileCondition(at: start)
+                {
+                    localsBeforeConditions = localsBeforeConditions ?? locals
+                } else {
+                    localsBeforeConditions = nil
+                }
                 pushLocals()
                 wasDeclaration = false
             }
@@ -5500,6 +5588,11 @@ extension Formatter {
                 localsBeforeGuard = locals
             case .keyword("let"), .keyword("var"), .keyword("func"), .keyword("for"):
                 isDeclaration = true
+                inlineBindingEnd = currentScope(at: i) == .startOfScope("(")
+                    ? index(after: i) { $0 == .delimiter(",") || $0.isEndOfScope }
+                    : nil
+                isPattern = inlineBindingEnd != nil || [.keyword("case"), .endOfScope("case")]
+                    .contains(last(.nonSpaceOrCommentOrLinebreak, before: i))
                 var i = i
                 while let scopeStart = index(of: .startOfScope("("), before: i) {
                     i = scopeStart
@@ -5515,9 +5608,9 @@ extension Formatter {
                        scopeType(at: $0) == .dictionary
                    }) ?? false
                 {
-                    if isDeclaration {
+                    if isDeclaration, i < inlineBindingEnd ?? range.upperBound {
                         switch next(.nonSpaceOrCommentOrLinebreak, after: i) {
-                        case .delimiter(",")? where !isConditional, .endOfScope(")")?, .operator("=", .infix)?:
+                        case .delimiter(",")? where !isConditional || isPattern, .endOfScope(")")?, .operator("=", .infix)?:
                             tempLocals.insert(name)
                             break outer
                         default:
@@ -5553,7 +5646,7 @@ extension Formatter {
                                        locals: locals, respectingClosureParameterShadowing: true,
                                        in: capture.referenceRange)
                         }
-                        let localNames = arguments.argumentIndices.map { tokens[$0].unescaped() } + captures.map(\.name)
+                        let localNames = closureParameterNames(arguments) + captures.map(\.name)
                         removeUsed(from: &argNames, with: &associatedData,
                                    locals: locals.union(localNames), respectingClosureParameterShadowing: true,
                                    in: arguments.inKeywordIndex + 1 ..< endIndex)
@@ -5569,7 +5662,8 @@ extension Formatter {
                     pushLocals()
                     isGuard = false
                 } else {
-                    let prevLocals = locals
+                    let prevLocals = localsBeforeConditions ?? locals
+                    localsBeforeConditions = nil
                     pushLocals()
                     removeUsed(from: &argNames, with: &associatedData,
                                locals: locals, respectingClosureParameterShadowing: respectingClosureParameterShadowing,
@@ -5593,6 +5687,11 @@ extension Formatter {
                 i = endIndex - 1
             case .operator("=", .infix), .delimiter(":"), .startOfScope(":"),
                  .keyword("in"), .keyword("where"):
+                if token == .keyword("where"), isPattern {
+                    // Names bound by the pattern are visible in its `where` clause
+                    localsBeforeConditions = localsBeforeConditions ?? locals
+                    locals.formUnion(tempLocals)
+                }
                 wasDeclaration = isDeclaration
                 isDeclaration = false
             case .delimiter(","):
@@ -5680,6 +5779,18 @@ extension Formatter {
     /// Only use unambiguous, explicitly typed bindings. Unknown and shadowed names
     /// are deliberately left alone rather than guessing their types.
     func explicitBindingTypes() -> [String: [ExplicitBindingType]] {
+        let cacheable = canCacheDeclarations
+        if cacheable, let cached = derivedCaches.explicitBindingTypes, cached.mutationCount == mutationCount {
+            return cached.value
+        }
+        let types = parseExplicitBindingTypes()
+        if cacheable {
+            derivedCaches.explicitBindingTypes = (mutationCount, types)
+        }
+        return types
+    }
+
+    private func parseExplicitBindingTypes() -> [String: [ExplicitBindingType]] {
         var types = [String: [ExplicitBindingType]]()
         var genericNames = Set<String>()
         parseDeclarations().forEachRecursiveDeclaration { declaration in
@@ -5734,6 +5845,7 @@ extension Formatter {
                 }
             }
         }
+        guard !genericNames.isEmpty else { return types }
         return types.mapValues { values in
             values.map { value in
                 var value = value
@@ -5743,6 +5855,15 @@ extension Formatter {
                 return value
             }
         }
+    }
+
+    /// The type name without ownership modifiers, generic arguments and optionality,
+    /// like `Pool` for `inout Pool<Int>?`
+    func baseTypeName(of type: String) -> String {
+        tokenize(type)
+            .drop(while: { $0.isSpace || ["inout", "borrowing", "consuming", "sending", "any", "some"].contains($0.string) })
+            .prefix(while: { $0.isIdentifier || $0.isOperator(".") })
+            .string
     }
 }
 
@@ -5757,7 +5878,7 @@ extension Formatter {
             if let range = declaration.asTypeDeclaration?.genericParameters?.range {
                 genericNames.formUnion(tokens[range].filter(\.isIdentifier).map(\.string))
             }
-            if declaration.keyword == "func",
+            if allowInferredTypes, declaration.keyword == "func",
                ([declaration] + declaration.parentDeclarations).contains(where: {
                    $0.visibility() == .private || $0.visibility() == .fileprivate
                }),
@@ -5766,11 +5887,13 @@ extension Formatter {
                 shadowedFunctions.insert(name)
             }
         }
-        forEach(.keyword("func")) { i, _ in
-            if declarationScope(at: i) == .local,
-               let name = parseFunctionDeclaration(keywordIndex: i)?.name
-            {
-                shadowedFunctions.insert(name)
+        if allowInferredTypes {
+            forEach(.keyword("func")) { i, _ in
+                if declarationScope(at: i) == .local,
+                   let name = parseFunctionDeclaration(keywordIndex: i)?.name
+                {
+                    shadowedFunctions.insert(name)
+                }
             }
         }
         let fileURL = currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")

@@ -199,8 +199,8 @@ public extension FormatRule {
                 var bodyIndex = bodyStart
                 var assignmentCount = 0
 
-                // Check for any comments in the body first - if present, don't remove
-                for tokenIndex in bodyStart ..< bodyEnd {
+                // Check for any comments in the signature or body first - if present, don't remove
+                for tokenIndex in initDeclaration.keywordIndex ..< bodyEnd {
                     let token = formatter.tokens[tokenIndex]
                     if token.isComment {
                         isRedundant = false

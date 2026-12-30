@@ -38,6 +38,33 @@ final class UnusedDeclarationsTests: XCTestCase {
         XCTAssertEqual(sourceCode(for: result.tokens), output ?? input, file: file, line: line)
     }
 
+    func testPreserveFileprivateImplementationOfProtocolRequirementInOtherFile() throws {
+        let input = """
+        private final class Sink: ObserverType {
+            fileprivate func on(_: Int) {}
+            fileprivate func off() {}
+            fileprivate func reset(to _: Int) {}
+            private func stop() {}
+        }
+        """
+        let output = """
+        private final class Sink: ObserverType {
+            fileprivate func on(_: Int) {}
+            fileprivate func off() {}
+        }
+        """
+        try testProjectFormatting(
+            for: input,
+            output,
+            references: """
+            protocol Resettable { func off(); func reset(); func stop() }
+            protocol ObserverType: Resettable { func on(_ event: Int) }
+            extension Resettable { func reset() {}; func stop() {} }
+            """,
+            visibility: .file
+        )
+    }
+
     func testDefaultVisibilityPreservesInternalDeclaration() {
         let input = """
         func unused() {}

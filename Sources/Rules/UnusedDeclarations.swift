@@ -80,6 +80,7 @@ public extension FormatRule {
                           ) == false
                     else { continue }
                 }
+                guard !formatter.implementsProjectProtocolRequirement(declaration) else { continue }
                 declaration.remove()
             }
         }
@@ -97,6 +98,25 @@ public extension FormatRule {
 }
 
 extension Formatter {
+    /// Whether the function implements a requirement of a protocol that is declared in another file of the project.
+    func implementsProjectProtocolRequirement(_ declaration: Declaration) -> Bool {
+        guard declaration.keyword == "func",
+              declaration.visibility() != .private,
+              let function = parseFunctionDeclaration(keywordIndex: declaration.keywordIndex),
+              let name = function.name,
+              let typeName = declaration.parentType?.fullyQualifiedName,
+              let fileURL = currentFileURL,
+              let project = projectIndex(requiring: [.declarations])
+        else { return false }
+        return project.conformanceRequirementStatus(
+            forType: typeName,
+            functionName: name,
+            isStatic: declaration.hasModifier("static") || declaration.hasModifier("class"),
+            argumentLabels: function.arguments.map(\.externalLabel),
+            visibleFrom: fileURL
+        ) == .required
+    }
+
     /// The structs in this file that use compiler-synthesized `Equatable` or `Hashable` requirements.
     func synthesizedEquatableAndHashableTypes(in declarations: [Declaration]) -> Set<String> {
         var structNames = Set<String>()

@@ -22,6 +22,9 @@ public extension FormatRule {
                 return
             }
 
+            // In `isolated (any Actor)` the parens are part of the type, and not a call to a function named `isolated`
+            let followsParameterModifier = formatter.isStartOfTypeWithParameterModifier(at: startOfScope)
+
             switch formatter.scopeType(at: startOfScope) {
             case .array, .dictionary:
                 // An array or dictionary literal like `[Foo]` or `[Foo: Bar]` could also be a type,
@@ -34,7 +37,7 @@ public extension FormatRule {
                 )
                 return
 
-            case .subscript, .captureList, .functionCall, .parameterList:
+            case .subscript, .captureList, .parameterList, .functionCall where !followsParameterModifier:
                 let trailingCommaSupported = formatter.options.swiftVersion >= "6.1"
                 formatter.addOrRemoveTrailingComma(beforeEndOfScope: i, trailingCommaSupported: trailingCommaSupported)
                 return
@@ -42,7 +45,7 @@ public extension FormatRule {
             case .arrayType, .dictionaryType, .throwsType:
                 return
 
-            case .tuple, .tupleType, nil:
+            case .tuple, .tupleType, .functionCall, nil:
                 break
             }
 
@@ -57,6 +60,7 @@ public extension FormatRule {
 
                 // Trailing commas are supported in function calls, function definitions, initializers, and attributes.
                 if formatter.options.swiftVersion >= "6.1",
+                   !followsParameterModifier,
                    let identifierIndex = formatter.parseFunctionIdentifier(beforeStartOfScope: startOfScope),
                    let identifierToken = formatter.token(at: identifierIndex),
                    ![.keyword("#selector")].contains(identifierToken),
@@ -244,6 +248,29 @@ public extension FormatRule {
 }
 
 extension Formatter {
+    /// Whether the paren at the given index starts a type following a parameter modifier,
+    /// like in `actor: isolated (any Actor)`.
+    func isStartOfTypeWithParameterModifier(at index: Int) -> Bool {
+        guard let modifierIndex = self.index(of: .nonSpaceOrCommentOrLinebreak, before: index),
+              ["isolated", "borrowing", "consuming", "sending", "__owned", "__shared"].contains(tokens[modifierIndex].string),
+              let colonIndex = self.index(of: .nonSpaceOrCommentOrLinebreak, before: modifierIndex),
+              tokens[colonIndex] == .delimiter(":"),
+              let outerScope = startOfScope(at: colonIndex),
+              tokens[outerScope] == .startOfScope("("),
+              let endOfOuterScope = endOfScope(at: outerScope)
+        else { return false }
+
+        if let keywordIndex = self.index(of: .keyword, before: outerScope),
+           tokens[keywordIndex].isFunctionDeclarationKeyword,
+           parseFunctionDeclaration(keywordIndex: keywordIndex)?.argumentsRange.lowerBound == outerScope
+        {
+            return true
+        }
+
+        // The parameters of a closure or closure type. Otherwise this is a call or a tuple like `(value: sending(foo), 1)`.
+        return ["in", "->", "async", "throws"].contains(next(.nonSpaceOrCommentOrLinebreak, after: endOfOuterScope)?.string)
+    }
+
     /// Adds or removes a trailing comma before the given index that marks the end of a comma-separated list.
     /// Trailing commas can always be removed.
     ///  - `trailingCommaSupported` indicates whether or not a trailing comma is allowed by the language at this position.

@@ -4116,4 +4116,91 @@ final class TrailingCommasTests: XCTestCase {
         let options = FormatOptions(trailingCommas: .always, swiftVersion: "6.2")
         testFormatting(for: input, [input, output2], rules: [.trailingCommas], options: options)
     }
+
+    func testTrailingCommaNotAddedToParenthesizedTypeWithParameterModifier() {
+        let input = """
+        func foo(
+            isolation: isolated (
+                any Actor
+            )? = #isolation,
+            bar: sending (
+                any Bar & Baaz
+            ),
+        ) {
+            print(isolation, bar)
+        }
+        """
+        for swiftVersion: Version in ["6.1", "6.2"] {
+            let options = FormatOptions(trailingCommas: .always, swiftVersion: swiftVersion)
+            testFormatting(for: input, rule: .trailingCommas, options: options)
+        }
+    }
+
+    func testTrailingCommaAddedToCallOfFunctionNamedLikeParameterModifier() {
+        let input = """
+        foo(bar: sending(
+            bar,
+            baaz
+        ))
+        """
+        let output = """
+        foo(bar: sending(
+            bar,
+            baaz,
+        ))
+        """
+        let options = FormatOptions(trailingCommas: .always, swiftVersion: "6.1")
+        testFormatting(for: input, output, rule: .trailingCommas, options: options)
+    }
+
+    func testTrailingCommaAddedToCallOfFunctionNamedLikeParameterModifierInTuple() {
+        let input = """
+        func foo() {
+            let value = (result: sending(
+                bar,
+                baaz
+            ), other: 0)
+            print((result: sending(
+                bar,
+                baaz
+            ), other: value))
+        }
+        """
+        let output = """
+        func foo() {
+            let value = (result: sending(
+                bar,
+                baaz,
+            ), other: 0)
+            print((result: sending(
+                bar,
+                baaz,
+            ), other: value))
+        }
+        """
+        let options = FormatOptions(trailingCommas: .always, swiftVersion: "6.1")
+        testFormatting(for: input, output, rule: .trailingCommas, options: options)
+    }
+
+    func testTrailingCommaNotAddedToParenthesizedClosureParameterTypeWithParameterModifier() {
+        let input = """
+        let foo = { (actor: isolated (
+            any Actor
+        )) in
+            print(actor)
+        }
+
+        let bar: (_ actor: isolated(
+            any Actor
+        )) async -> Void
+
+        protocol Foo {
+            init(actor: isolated(
+                any Actor
+            ))
+        }
+        """
+        let options = FormatOptions(trailingCommas: .always, swiftVersion: "6.1")
+        testFormatting(for: input, rule: .trailingCommas, options: options)
+    }
 }

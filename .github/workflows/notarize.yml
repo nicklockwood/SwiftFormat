@@ -9,6 +9,9 @@ on:
         description: 'Release tag (e.g. v1.2.3)'
         required: true
 
+permissions:
+  contents: read
+
 jobs:
   build-and-notarize:
     name: Build and Notarize SwiftFormat for Xcode
@@ -16,13 +19,14 @@ jobs:
     
     steps:
       - name: Select Xcode version
-        uses: maxim-lobanov/setup-xcode@v1
+        uses: maxim-lobanov/setup-xcode@v1.7.0
         with:
           xcode-version: '27.0'
       
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v5.1.0
         with:
+          persist-credentials: false
           ref: ${{ github.event.release.tag_name || inputs.tag }}
       
       - name: Import Code Signing Certificate
@@ -107,7 +111,7 @@ jobs:
           echo "Gatekeeper assessment passed"
       
       - name: Notarize App
-        uses: lando/notarize-action@v2
+        uses: lando/notarize-action@v2.0.2
         with:
           product-path: ${{ steps.export-app.outputs.app-path }}
           appstore-connect-username: ${{ secrets.NOTARIZATION_USERNAME }}
@@ -149,7 +153,7 @@ jobs:
           echo "ZIP_DIR=$(pwd)" >> $GITHUB_ENV
       
       - name: Upload App Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v4.6.2
         with:
           name: SwiftFormat-for-Xcode
           path: ${{ env.ZIP_DIR }}/SwiftFormat.for.Xcode.app.zip
@@ -158,12 +162,15 @@ jobs:
     name: Upload release artifacts
     runs-on: ubuntu-latest
     needs: [build-and-notarize]
+    permissions:
+      contents: write
     steps:
       - name: Checkout the repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v5.1.0
         with:
+          persist-credentials: false
           ref: ${{ github.event.release.tag_name || inputs.tag }}
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v5.0.0
         with:
           path: downloaded_artifacts
           pattern: SwiftFormat-for-Xcode

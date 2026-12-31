@@ -39,7 +39,7 @@ public extension FormatRule {
             if let first = string.first, "*!:".contains(first) {
                 let nextIndex = string.index(after: string.startIndex)
                 if nextIndex < string.endIndex, case let next = string[nextIndex],
-                   !" /t".contains(next), !string.hasPrefix("**"), !string.hasPrefix("*/")
+                   !" \t/".contains(next), !string.hasPrefix("**"), !string.hasPrefix("*/")
                 {
                     let string = String(string.first!) + " " + String(string.dropFirst())
                     formatter.replaceToken(at: i + 1, with: .commentBody(string))

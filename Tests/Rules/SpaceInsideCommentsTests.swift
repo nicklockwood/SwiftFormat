@@ -61,6 +61,26 @@ final class SpaceInsideCommentsTests: XCTestCase {
         testFormatting(for: input, output, rule: .spaceInsideComments, exclude: [.docComments])
     }
 
+    func testSpaceBeforeTextStartingWithTInBlockDocComment() {
+        let input = """
+        /**text */
+        func foo() {}
+        """
+        let output = """
+        /** text */
+        func foo() {}
+        """
+        testFormatting(for: input, output, rule: .spaceInsideComments)
+    }
+
+    func testNoExtraSpaceBeforeTabInBlockDocComment() {
+        let input = """
+        /**\ttext */
+        func foo() {}
+        """
+        testFormatting(for: input, rule: .spaceInsideComments)
+    }
+
     func testSpaceInsideMultilineHeaderdocCommentType2() {
         let input = """
         /*!foo

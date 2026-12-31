@@ -51,6 +51,43 @@ final class RedundantOptionalBindingTests: XCTestCase {
         testFormatting(for: input, output, rule: .redundantOptionalBinding, options: options)
     }
 
+    func testKeepsLineCommentAfterEquals() {
+        let input = """
+        if let price = // In cents
+            price
+        {
+            print(price)
+        }
+        """
+        let options = FormatOptions(swiftVersion: "5.7")
+        testFormatting(for: input, rule: .redundantOptionalBinding, options: options)
+    }
+
+    func testDoesNotRenameBindingWithCommentBeforeEquals() {
+        let input = """
+        if let price /* in cents */ = salePrice {
+            print(price)
+        }
+        """
+        let options = FormatOptions(redundantOptionalBinding: .always, swiftVersion: "5.7")
+        testFormatting(for: input, rule: .redundantOptionalBinding, options: options)
+    }
+
+    func testRemovesRedundantBindingAfterCommentedBinding() {
+        let input = """
+        if let price = /* in cents */ price, let quantity = quantity {
+            print(price * quantity)
+        }
+        """
+        let output = """
+        if let price = /* in cents */ price, let quantity {
+            print(price * quantity)
+        }
+        """
+        let options = FormatOptions(swiftVersion: "5.7")
+        testFormatting(for: input, output, rule: .redundantOptionalBinding, options: options)
+    }
+
     func testRemovesMultipleOptionalBindings() {
         let input = """
         if let foo = foo, let bar = bar, let baaz = baaz {

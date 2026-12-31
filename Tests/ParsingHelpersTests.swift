@@ -4062,16 +4062,21 @@ final class ParsingHelpersTests: XCTestCase {
             @Foo.Builder
             baz: Baz,
             @Foo.Builder
-            with quux: Quux
+            with quux: Quux,
+            @Foo::Builder
+            corge: Corge,
+            @Foo::Bar.Builder grault: Grault,
+            @Foo::Builder
+            of garply: Garply
         ) {}
         """
 
         let formatter = Formatter(tokenize(input))
         let arguments = formatter.parseFunctionDeclarationArguments(startOfScope: 3)
 
-        XCTAssertEqual(arguments.map(\.externalLabel), ["bar", "baz", "with"])
-        XCTAssertEqual(arguments.map(\.internalLabel), ["bar", "baz", "quux"])
-        XCTAssertEqual(arguments.map(\.externalLabelIndex).map { $0 == nil }, [true, true, false])
+        XCTAssertEqual(arguments.map(\.externalLabel), ["bar", "baz", "with", "corge", "grault", "of"])
+        XCTAssertEqual(arguments.map(\.internalLabel), ["bar", "baz", "quux", "corge", "grault", "garply"])
+        XCTAssertEqual(arguments.map(\.externalLabelIndex).map { $0 == nil }, [true, true, false, true, true, false])
     }
 
     func testParseFunctionDeclarationWithEffects() throws {

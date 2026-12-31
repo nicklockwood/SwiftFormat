@@ -4711,9 +4711,8 @@ extension Formatter {
             // The labels can be on separate lines
             if let possibleExternalLabelIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: internalLabelIndex),
                tokens[possibleExternalLabelIndex].isIdentifier || tokens[possibleExternalLabelIndex].string == "_",
-               !tokens[possibleExternalLabelIndex].isAttribute,
-               // Exclude the end of a qualified attribute name, like `@Foo.Builder content: Content`
-               last(.nonSpaceOrCommentOrLinebreak, before: possibleExternalLabelIndex)?.isOperator(".") != true
+               // Exclude attributes, including the end of a qualified name like `@Foo.Builder content: Content`
+               startOfAttribute(at: possibleExternalLabelIndex) == nil
             {
                 externalLabelIndex = possibleExternalLabelIndex
                 hasExplicitExternalLabel = true

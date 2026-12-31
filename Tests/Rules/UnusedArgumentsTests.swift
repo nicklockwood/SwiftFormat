@@ -720,6 +720,22 @@ final class UnusedArgumentsTests: XCTestCase {
         testFormatting(for: input, output, rule: .unusedArguments)
     }
 
+    func testUnusedFunctionArgumentWithModuleSelectorAttribute() {
+        let input = """
+        func foo(
+            @Foo::Builder
+            bar: () -> Void
+        ) {}
+        """
+        let output = """
+        func foo(
+            @Foo::Builder
+            bar _: () -> Void
+        ) {}
+        """
+        testFormatting(for: input, output, rule: .unusedArguments, exclude: [.wrapArguments])
+    }
+
     func testNoMarkProtocolFunctionArgument() {
         let input = """
         func foo(foo bar: Int)

@@ -374,6 +374,29 @@ final class SortSwitchCasesTests: XCTestCase {
         testFormatting(for: input, rule: .sortSwitchCases)
     }
 
+    func testSortCasesWithCommaInInlineBody() {
+        let input = """
+        switch value {
+        case .z, .y: let a = 1, b = 2
+            use(a, b)
+
+        default:
+            break
+        }
+        """
+        let output = """
+        switch value {
+        case .y, .z: let a = 1, b = 2
+            use(a, b)
+
+        default:
+            break
+        }
+        """
+        testFormatting(for: input, output, rule: .sortSwitchCases,
+                       exclude: [.wrapSwitchCases, .wrapMultilineBodies, .singlePropertyPerLine])
+    }
+
     func testSortSwitchCasesNoUnwrapReturn() {
         let input = """
         switch self {

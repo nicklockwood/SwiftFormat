@@ -143,12 +143,11 @@ extension Formatter {
               tokens[dot].isOperator("."),
               let receiver = tokens[..<dot].lastIndex(where: { !$0.isSpaceOrCommentOrLinebreak && !$0.isUnwrapOperator })
         else { return (nil, false) }
-        // Variables with the same name can shadow each other, so the type is only known if there's a single one
-        let types = bindings[tokens[receiver].string, default: []].filter {
-            $0.scope?.range.contains(receiver) != false
-        }.map(\.type)
-        // The type of `bar.foo` or `foo?` isn't the type of the variable `foo`
-        let isKnown = types.count == 1 && types != [""] &&
+        let variables = bindings[tokens[receiver].string, default: []]
+        let types = variables.filter { $0.scope?.range.contains(receiver) != false }.map(\.type)
+        // Variables with the same name can shadow each other, so the type is only known if the file has a single one.
+        // The type of `bar.foo` or `foo?` isn't the type of the variable `foo`.
+        let isKnown = variables.count == 1 && types != [""] &&
             last(.nonSpaceOrCommentOrLinebreak, before: receiver)?.isOperator(".") != true &&
             index(of: .nonSpaceOrCommentOrLinebreak, after: receiver) == dot
         return (isKnown ? types.first : nil, types.contains(where: containsMetatype))

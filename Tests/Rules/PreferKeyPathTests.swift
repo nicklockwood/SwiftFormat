@@ -405,34 +405,27 @@ final class PreferKeyPathTests: XCTestCase {
         testFormatting(for: input, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
     }
 
-    func testReceiverSharingNameWithVariableInUnrelatedScope() {
+    func testReceiverSharingNameWithMemberInExtensionKeepsClosure() {
         let input = """
         struct Item {
             let value: Int?
         }
 
-        func first(items: [Item]) -> [Int] {
-            items.compactMap { $0.value }
+        let items: [Item] = []
+
+        struct Container {
+            func values() -> [Int] {
+                items.compactMap { $0.value }
+            }
         }
 
-        func second(items: [Other]) {
-            print(items)
+        extension Container {
+            var items: [Other] {
+                []
+            }
         }
         """
-        let output = """
-        struct Item {
-            let value: Int?
-        }
-
-        func first(items: [Item]) -> [Int] {
-            items.compactMap(\\.value)
-        }
-
-        func second(items: [Other]) {
-            print(items)
-        }
-        """
-        testFormatting(for: input, output, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
+        testFormatting(for: input, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
     }
 
     func testReceiverSharingNameWithVariableOfSameTypeNameKeepsClosure() {
@@ -627,6 +620,33 @@ final class PreferKeyPathTests: XCTestCase {
             let b = lists[0].map { $0.name }
             let c = values.values.map { $0.name }
             let d = allTypes().map { $0.name }
+        }
+        """
+        testFormatting(for: input, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))
+    }
+
+    func testStaticMemberOfProtocolTypeInExtensionMemberKeepsClosure() {
+        let input = """
+        protocol Proto {
+            static var name: String { get }
+        }
+
+        struct Item {
+            let name: String
+        }
+
+        let items: [Item] = []
+
+        struct Container {
+            func names() -> [String] {
+                items.map { $0.name }
+            }
+        }
+
+        extension Container {
+            var items: [Proto.Type] {
+                []
+            }
         }
         """
         testFormatting(for: input, rule: .preferKeyPath, options: FormatOptions(swiftVersion: "5.2"))

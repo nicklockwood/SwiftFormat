@@ -488,14 +488,22 @@ final class CommandLineTests: XCTestCase {
     }
 
     func testHelpDocumentsDefaultsForOptionsWithEnumeratedValues() {
+        let inheritedDefaults = [
+            Descriptors.wrapParameters.argumentName: Descriptors.wrapArguments.argumentName,
+            Descriptors.callSiteClosingParenPosition.argumentName: Descriptors.closingParenPosition.argumentName,
+        ]
         for option in Descriptors.formatting where !option.isDeprecated && option.validArguments != nil {
             let value = option.defaultArgument
-            if value == "default" {
-                XCTAssertTrue(option.help.contains("\"default\"") || option.help.contains("defaults to --"),
-                              "Missing default for --\(option.argumentName)")
+            let expected: String
+            if let parent = inheritedDefaults[option.argumentName] {
+                XCTAssertEqual(value, "default", "--\(option.argumentName) no longer inherits a default")
+                expected = "(defaults to --\(parent))"
+            } else if value == "default" {
+                expected = "\"default\""
             } else {
-                XCTAssertTrue(option.help.contains("\"\(value)\" (default)"), "Missing default for --\(option.argumentName)")
+                expected = "\"\(value)\" (default)"
             }
+            XCTAssertTrue(option.help.contains(expected), "Expected \(expected) in help for --\(option.argumentName)")
         }
     }
 

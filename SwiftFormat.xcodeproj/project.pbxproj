@@ -7,6 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		33D195E96CAC4F69AF29C502 /* SharedPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33D195E96CAC4F69AF29C501 /* SharedPreferences.swift */; };
+		33D195E96CAC4F69AF29C506 /* OptionsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4962DDF203F3CD500A02013 /* OptionsStore.swift */; };
+		33D195E96CAC4F69AF29C505 /* RulesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4872128201E3DD50014845E /* RulesStore.swift */; };
+		33D195E96CAC4F69AF29C503 /* SharedPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33D195E96CAC4F69AF29C501 /* SharedPreferences.swift */; };
+		33D195E96CAC4F69AF29C504 /* SharedPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33D195E96CAC4F69AF29C501 /* SharedPreferences.swift */; };
 		01045A91211988F100D2BE3D /* Inference.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01045A90211988F100D2BE3D /* Inference.swift */; };
 		01045A92211988F100D2BE3D /* Inference.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01045A90211988F100D2BE3D /* Inference.swift */; };
 		01045A93211988F100D2BE3D /* Inference.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01045A90211988F100D2BE3D /* Inference.swift */; };
@@ -223,6 +228,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		33D195E96CAC4F69AF29C501 /* SharedPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedPreferences.swift; sourceTree = "<group>"; };
 		01045A90211988F100D2BE3D /* Inference.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Inference.swift; sourceTree = "<group>"; };
 		01045A982119979400D2BE3D /* Arguments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Arguments.swift; sourceTree = "<group>"; };
 		01045A9C2119A21000D2BE3D /* ArgumentsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArgumentsTests.swift; sourceTree = "<group>"; };
@@ -489,6 +495,7 @@
 		01D8980621A7F4B7005075E1 /* Shared */ = {
 			isa = PBXGroup;
 			children = (
+				33D195E96CAC4F69AF29C501 /* SharedPreferences.swift */,
 				E4872128201E3DD50014845E /* RulesStore.swift */,
 				E4962DDF203F3CD500A02013 /* OptionsStore.swift */,
 			);
@@ -951,6 +958,9 @@
 				2EDC9DDF2CCE9BC70085DBE2 /* DeclarationV2Tests.swift in Sources */,
 				E43EF47C202FF47C00E523BD /* OptionDescriptorTests.swift in Sources */,
 				01045A9E2119A37F00D2BE3D /* ArgumentsTests.swift in Sources */,
+				33D195E96CAC4F69AF29C502 /* SharedPreferences.swift in Sources */,
+				33D195E96CAC4F69AF29C506 /* OptionsStore.swift in Sources */,
+				33D195E96CAC4F69AF29C505 /* RulesStore.swift in Sources */,
 				01BEC5772236E1A700D0DD83 /* MetadataTests.swift in Sources */,
 				01F3DF901DBA003E00454944 /* InferenceTests.swift in Sources */,
 				015CE8B12B448CCE00924504 /* SingularizeTests.swift in Sources */,
@@ -1033,6 +1043,7 @@
 				01A8320824EC7F7700A9D0EB /* FormattingHelpers.swift in Sources */,
 				01045A93211988F100D2BE3D /* Inference.swift in Sources */,
 				E41CB5C32026CACD00C1BEDE /* ListSelectionTableCellView.swift in Sources */,
+				33D195E96CAC4F69AF29C503 /* SharedPreferences.swift in Sources */,
 				E4872129201E3DD50014845E /* RulesStore.swift in Sources */,
 				6E954FF62E0DEACC004EE019 /* SARIFReporter.swift in Sources */,
 				E41CB5BF2025761D00C1BEDE /* UserSelection.swift in Sources */,
@@ -1074,6 +1085,7 @@
 				2EF8BF1E2D1E0D4F00D6F12F /* DeclarationType.swift in Sources */,
 				2EDC9DDD2CCE9A7C0085DBE2 /* Declaration.swift in Sources */,
 				9028F7851DA4B435009FE5B4 /* Formatter.swift in Sources */,
+				33D195E96CAC4F69AF29C504 /* SharedPreferences.swift in Sources */,
 				E487212A201E3DD50014845E /* RulesStore.swift in Sources */,
 				01F3DF8E1DB9FD3F00454944 /* Options.swift in Sources */,
 				9028F7831DA4B435009FE5B4 /* SwiftFormat.swift in Sources */,
@@ -1225,6 +1237,7 @@
 				SDKROOT = macosx;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_SWIFT3_OBJC_INFERENCE = Off;
+				SWIFTFORMAT_APP_GROUP = "$(DEVELOPMENT_TEAM:default=group).com.charcoaldesign.SwiftFormat";
 				SWIFT_VERSION = 5.0;
 				VERSIONING_SYSTEM = "apple-generic";
 				__DIAGNOSE_INVALID_DEPLOYMENT_TARGET_AS_ERROR = NO;
@@ -1284,6 +1297,7 @@
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_SWIFT3_OBJC_INFERENCE = Off;
+				SWIFTFORMAT_APP_GROUP = "$(DEVELOPMENT_TEAM:default=group).com.charcoaldesign.SwiftFormat";
 				SWIFT_VERSION = 5.0;
 				VERSIONING_SYSTEM = "apple-generic";
 				__DIAGNOSE_INVALID_DEPLOYMENT_TARGET_AS_ERROR = NO;
@@ -1369,6 +1383,7 @@
 				MACOSX_DEPLOYMENT_TARGET = 10.14;
 				PRODUCT_BUNDLE_IDENTIFIER = com.charcoaldesign.SwiftFormatTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SWIFTFORMAT_TESTS";
 				SWIFT_SWIFT3_OBJC_INFERENCE = Off;
 			};
 			name = Debug;
@@ -1390,6 +1405,7 @@
 				MACOSX_DEPLOYMENT_TARGET = 10.14;
 				PRODUCT_BUNDLE_IDENTIFIER = com.charcoaldesign.SwiftFormatTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SWIFTFORMAT_TESTS";
 				SWIFT_SWIFT3_OBJC_INFERENCE = Off;
 			};
 			name = Release;

@@ -59,5 +59,7 @@
 	</dict>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2016 Nick Lockwood. All rights reserved.</string>
+	<key>SwiftFormatAppGroup</key>
+	<string>$(SWIFTFORMAT_APP_GROUP)</string>
 </dict>
 </plist>

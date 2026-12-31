@@ -293,6 +293,25 @@ final class ParsingHelpersTests: XCTestCase {
         }
     }
 
+    func testBracesAfterConsumeInStatementNotTreatedAsClosure() {
+        for statement in [
+            "if consume foo {}",
+            "if let foo = consume bar {}",
+            "if bar, consume foo {}",
+            "while let foo = consume bar {}",
+            "for foo in consume bar {}",
+            "switch consume foo {}",
+        ] {
+            let formatter = Formatter(tokenize(statement))
+            XCTAssertFalse(formatter.isStartOfClosure(at: formatter.tokens.count - 2), statement)
+        }
+    }
+
+    func testTrailingClosureAfterConsumeTreatedAsClosure() {
+        let formatter = Formatter(tokenize("let foo = consume bar.map { $0 }"))
+        XCTAssertTrue(formatter.isStartOfClosure(at: 12))
+    }
+
     func testClosureInIfCondition() {
         let formatter = Formatter(tokenize("""
         if let btn = btns.first { !$0.isHidden } {}

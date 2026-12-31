@@ -1281,7 +1281,7 @@ extension Formatter {
         switch keyword {
         case let name where name.hasPrefix("#") || excluding.contains(name):
             fallthrough
-        case "in", "is", "as", "try", "await":
+        case "in", "is", "as", "try", "await", "consume":
             return indexOfLastSignificantKeyword(at: index - 1, excluding: excluding)
         default:
             return index

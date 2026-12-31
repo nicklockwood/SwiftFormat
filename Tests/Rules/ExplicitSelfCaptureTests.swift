@@ -292,4 +292,22 @@ final class ExplicitSelfCaptureTests: XCTestCase {
         testFormatting(for: input, [output], rules: [.explicitSelfCapture, .redundantSelf],
                        options: FormatOptions(swiftVersion: "5.3"))
     }
+
+    func testDoesNotCaptureSelfInStatementWithConsume() {
+        let input = """
+        class Example {
+            func update(_ value: consuming Value) {
+                switch consume value {
+                case .foo:
+                    self.foo()
+                    self.bar()
+
+                case .bar:
+                    break
+                }
+            }
+        }
+        """
+        testFormatting(for: input, rule: .explicitSelfCapture, exclude: [.noExplicitOwnership])
+    }
 }

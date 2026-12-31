@@ -72,7 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Rule(name: $0, isEnabled: rules.contains($0))
         })
         if let formatOptions = options.formatOptions {
-            OptionsStore().restore(formatOptions)
+            OptionsStore().save(formatOptions)
         }
         return true
     }
@@ -88,7 +88,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @IBAction func resetToDefault(_: NSMenuItem) {
-        UserDefaults(suiteName: UserDefaults.groupDomain)?.clearAll(in: UserDefaults.groupDomain)
         RulesStore().resetRulesToDefaults()
         OptionsStore().resetOptionsToDefaults()
         NotificationCenter.default.post(name: .applicationDidLoadNewConfiguration, object: nil)

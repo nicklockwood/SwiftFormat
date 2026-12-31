@@ -45,5 +45,7 @@
 	<string>Main</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>SwiftFormatAppGroup</key>
+	<string>$(SWIFTFORMAT_APP_GROUP)</string>
 </dict>
 </plist>

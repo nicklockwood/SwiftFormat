@@ -4037,6 +4037,48 @@ final class ParsingHelpersTests: XCTestCase {
         XCTAssertNotNil(function.bodyRange)
     }
 
+    func testParseFunctionDeclarationArgumentsWithLabelsOnSeparateLines() {
+        let input = """
+        func foo(
+            bar
+            baz: Bar,
+            _ // quux
+            quux: Quux
+        ) {}
+        """
+
+        let formatter = Formatter(tokenize(input))
+        let arguments = formatter.parseFunctionDeclarationArguments(startOfScope: 3)
+
+        XCTAssertEqual(arguments.map(\.externalLabel), ["bar", nil])
+        XCTAssertEqual(arguments.map(\.internalLabel), ["baz", "quux"])
+        XCTAssertEqual(arguments.map { $0.externalLabelIndex.map { formatter.tokens[$0].string } }, ["bar", "_"])
+    }
+
+    func testParseFunctionDeclarationArgumentsWithQualifiedAttributes() {
+        let input = """
+        func foo(
+            @Foo.Builder bar: Bar,
+            @Foo.Builder
+            baz: Baz,
+            @Foo.Builder
+            with quux: Quux,
+            @Foo::Builder
+            corge: Corge,
+            @Foo::Bar.Builder grault: Grault,
+            @Foo::Builder
+            of garply: Garply
+        ) {}
+        """
+
+        let formatter = Formatter(tokenize(input))
+        let arguments = formatter.parseFunctionDeclarationArguments(startOfScope: 3)
+
+        XCTAssertEqual(arguments.map(\.externalLabel), ["bar", "baz", "with", "corge", "grault", "of"])
+        XCTAssertEqual(arguments.map(\.internalLabel), ["bar", "baz", "quux", "corge", "grault", "garply"])
+        XCTAssertEqual(arguments.map(\.externalLabelIndex).map { $0 == nil }, [true, true, false, true, true, false])
+    }
+
     func testParseFunctionDeclarationWithEffects() throws {
         let input = """
         struct FooBar {

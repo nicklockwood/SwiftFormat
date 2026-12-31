@@ -1630,6 +1630,53 @@ final class WrapArgumentsTests: XCTestCase {
         testFormatting(for: input, rule: .wrapArguments, options: options)
     }
 
+    func testWrapCollectionsCommentedCodeAtStartOfIndentedArrayNotIndented() {
+        let input = """
+        func foo() {
+            let bar = [
+        //        baz,
+                qux,
+            ]
+        }
+        """
+        let options = FormatOptions(wrapCollections: .beforeFirst)
+        testFormatting(for: input, rule: .wrapArguments, options: options)
+    }
+
+    func testWrapArgumentsCommentedCodeAtStartOfIndentedCallNotIndented() {
+        let input = """
+        func foo() {
+            bar(
+        //        a: 1,
+                b: 2
+            )
+        }
+        """
+        let options = FormatOptions(wrapArguments: .beforeFirst)
+        testFormatting(for: input, rule: .wrapArguments, options: options)
+    }
+
+    func testWrapCollectionsCommentAtStartOfIndentedArrayIsIndented() {
+        let input = """
+        func foo() {
+            let bar = [
+        // baz
+                qux,
+            ]
+        }
+        """
+        let output = """
+        func foo() {
+            let bar = [
+                // baz
+                qux,
+            ]
+        }
+        """
+        let options = FormatOptions(wrapCollections: .beforeFirst)
+        testFormatting(for: input, output, rule: .wrapArguments, options: options)
+    }
+
     // MARK: preserve
 
     func testNoBeforeFirstPreservedAndTrailingCommaIgnoredInMultilineNestedDictionary() {

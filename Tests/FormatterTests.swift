@@ -1021,6 +1021,32 @@ final class FormatterTests: XCTestCase {
         XCTAssertEqual(try format(input, rules: [.redundantRawValues], lineRange: 1 ... 2).output, output)
     }
 
+    func testFormattingRangeKeepsIndependentEditsInsideRangeForMultilineRawValues() {
+        let input = """
+        enum Foo: String {
+            case bar = "bar"
+            case baaz
+                = "baaz"
+        }
+        """
+        let output = """
+        enum Foo: String {
+            case bar
+            case baaz
+                = "baaz"
+        }
+        """
+        XCTAssertEqual(try format(input, rules: [.redundantRawValues], lineRange: 1 ... 3).output, output)
+    }
+
+    func testFormattingRangeTracksTokensAddedToEndOfRange() {
+        let input = tokenize("func foo(bar: Int) {}")
+        let output = tokenize("func foo(bar _: Int) {}")
+        let changes = [Formatter.Change(line: 1, rule: .unusedArguments, filePath: nil, isMove: false)]
+        XCTAssertEqual(try format(input, rules: [.unusedArguments], range: 0 ..< 5).tokens, output)
+        XCTAssertEqual(try lint(input, rules: [.unusedArguments], range: 0 ..< 5), changes)
+    }
+
     func testFormattingRangeKeepsIndependentEditsInsideRangeForAndOperator() {
         let input = """
         if foo && bar

@@ -826,8 +826,8 @@ public extension Formatter {
             return
         }
         recordReplacement(of: index ..< index, with: tokens)
-        trackChange(at: index, isMove: isMove)
         updateRange(at: index, delta: tokens.count)
+        trackChange(at: index, isMove: isMove) // After updating the range, which may now include the new tokens
         self.tokens.insert(contentsOf: tokens, at: index)
         distinctTokens?.formUnion(tokens)
         mutationCount += 1
@@ -844,8 +844,8 @@ public extension Formatter {
     /// Inserts a single token at the specified index
     func insert(_ token: Token, at index: AnyIndex) {
         recordReplacement(of: index.index ..< index.index, with: [token])
-        trackChange(at: index.index)
         updateRange(at: index.index, delta: 1)
+        trackChange(at: index.index) // After updating the range, which may now include the new token
         tokens.insert(token, at: index.index)
         distinctTokens?.insert(token)
         mutationCount += 1

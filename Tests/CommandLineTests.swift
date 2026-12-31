@@ -5155,4 +5155,21 @@ final class CommandLineTests: XCTestCase {
         XCTAssertFalse(output.contains("(enabled by default)"))
         XCTAssertFalse(output.contains("(disabled by default)"))
     }
+
+    // MARK: line range
+
+    func testLineRangeSkipsEditThatEndsOutsideRange() throws {
+        CLI.print = { _, _ in }
+        let input = "if foo {\n    if bar { baaz() }\n}\nif foo {\n    if bar { baaz() }\n}"
+        try withTmpFiles(["foo.swift": input]) { url in
+            for (lineRange, output) in [
+                ("1,2", input),
+                ("2,6", "if foo {\n    if bar { baaz() }\n}\nif foo, bar { baaz() }"),
+            ] {
+                let arguments = ["", url.path, "--line-range", lineRange, "--rules", "nestedIf", "--cache", "ignore"]
+                XCTAssertEqual(processArguments(arguments, in: ""), .ok)
+                XCTAssertEqual(try String(contentsOf: url), output)
+            }
+        }
+    }
 }

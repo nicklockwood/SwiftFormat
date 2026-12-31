@@ -389,6 +389,93 @@ final class TypeSugarTests: XCTestCase {
         testFormatting(for: input, rule: .typeSugar)
     }
 
+    func testSwitchCaseOptionalNotReplacedAfterOtherPattern() {
+        let input = """
+        switch foo {
+        case .some(.bar), Optional<Foo>.none:
+            break
+        }
+        """
+        testFormatting(for: input, rule: .typeSugar, exclude: [.sortSwitchCases, .wrapSwitchCases])
+    }
+
+    func testSwitchCaseOptionalNotReplacedInTuplePattern() {
+        let input = """
+        switch (foo, bar) {
+        case (Optional<Foo>.none, _):
+            break
+        }
+        """
+        testFormatting(for: input, rule: .typeSugar)
+    }
+
+    func testSwitchCaseOptionalNotReplacedAfterNestedSwitch() {
+        let input = """
+        switch foo {
+        case 1 where ({ switch bar { case 1: return true; default: return false } }()), Optional<Int>.none:
+            break
+        }
+        """
+        testFormatting(for: input, rule: .typeSugar, exclude: [.wrapCaseBodies, .wrapSwitchCases])
+    }
+
+    func testSwitchCaseOptionalNotReplacedInTuplePatternAfterNestedSwitch() {
+        let input = """
+        switch foo {
+        case (1, _) where bars.contains {
+            switch $0 {
+            case .some(1): true
+            @unknown default: false
+            }
+        }, (Optional<Int>.none, _):
+            break
+        }
+        """
+        testFormatting(for: input, rule: .typeSugar, exclude: [.wrapSwitchCases])
+    }
+
+    func testOptionalReplacedInBodyOfSwitchNestedInPattern() {
+        let input = """
+        switch foo {
+        case 1 where bars.contains {
+            switch $0 {
+            case .some(1): baz($0, Optional<Int>.none)
+            default: baz($0, Optional<Int>.none)
+            }
+        }:
+            foo = Optional<Int>.none
+        }
+        """
+        let output = """
+        switch foo {
+        case 1 where bars.contains {
+            switch $0 {
+            case .some(1): baz($0, Int?.none)
+            default: baz($0, Int?.none)
+            }
+        }:
+            foo = Int?.none
+        }
+        """
+        testFormatting(for: input, output, rule: .typeSugar)
+    }
+
+    func testOptionalReplacedInSwitchCaseBody() {
+        let input = """
+        switch foo {
+        case .bar(true):
+            foo = Optional<Foo>.none
+        }
+        """
+        let output = """
+        switch foo {
+        case .bar(true):
+            foo = Foo?.none
+        }
+        """
+        testFormatting(for: input, output, rule: .typeSugar)
+    }
+
     func testUnwrappedOptionalSomeParenthesized() {
         let input = """
         func foo() -> Optional<some Publisher<String, Never>> {}

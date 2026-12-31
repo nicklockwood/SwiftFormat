@@ -117,7 +117,8 @@ public extension FormatRule {
                 }
 
                 if formatter.lastSignificantKeyword(at: i) == "case" ||
-                    formatter.last(.endOfScope, before: i) == .endOfScope("case")
+                    formatter.last(.endOfScope, before: i) == .endOfScope("case") ||
+                    (dotIndex != nil && formatter.isInSwitchCasePattern(at: i))
                 {
                     // https://bugs.swift.org/browse/SR-13838
                     return

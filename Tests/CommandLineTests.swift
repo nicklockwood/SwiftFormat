@@ -487,6 +487,18 @@ final class CommandLineTests: XCTestCase {
         XCTAssert(arguments.isEmpty, "\(arguments.joined(separator: ",")) not listed in help")
     }
 
+    func testHelpDocumentsDefaultsForOptionsWithEnumeratedValues() {
+        for option in Descriptors.formatting where !option.isDeprecated && option.validArguments != nil {
+            let value = option.defaultArgument
+            if value == "default" {
+                XCTAssertTrue(option.help.contains("\"default\"") || option.help.contains("defaults to --"),
+                              "Missing default for --\(option.argumentName)")
+            } else {
+                XCTAssertTrue(option.help.contains("\"\(value)\" (default)"), "Missing default for --\(option.argumentName)")
+            }
+        }
+    }
+
     func testRedundantDefaultsInHelpOptionsDescriptions() {
         var descriptions = [String]()
         CLI.print = { message, _ in

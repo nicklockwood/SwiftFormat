@@ -25,11 +25,12 @@ public extension FormatRule {
                   let identifierIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: i),
                   case let .identifier(bindingName) = formatter.tokens[identifierIndex],
 
-                  let equalsIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: identifierIndex, if: {
+                  // Don't remove comments on either side of the equals sign.
+                  let equalsIndex = formatter.index(of: .nonSpaceOrLinebreak, after: identifierIndex, if: {
                       $0 == .operator("=", .infix)
                   }),
 
-                  let rhsIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: equalsIndex),
+                  let rhsIndex = formatter.index(of: .nonSpaceOrLinebreak, after: equalsIndex),
                   case let .identifier(rhsName) = formatter.tokens[rhsIndex],
 
                   let nextToken = formatter.next(.nonSpaceOrCommentOrLinebreak, after: rhsIndex),

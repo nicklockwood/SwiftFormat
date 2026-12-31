@@ -950,4 +950,133 @@ final class OpaqueGenericParametersTests: XCTestCase {
         let options = FormatOptions(swiftVersion: "5.7")
         testFormatting(for: input, output, rule: .opaqueGenericParameters, options: options)
     }
+
+    func testPreservesDistributedActorSystemRemoteCall() {
+        let input = """
+        final class MySystem: DistributedActorSystem {
+            func remoteCall<Act: DistributedActor, Err: Error, Res: Codable>(
+                on _: Act,
+                target _: RemoteCallTarget,
+                invocation _: inout InvocationEncoder,
+                throwing _: Err.Type,
+                returning _: Res.Type
+            ) async throws -> Res where Act.ID == ActorID {
+                fatalError()
+            }
+        }
+        """
+        let options = FormatOptions(swiftVersion: "5.7")
+        testFormatting(for: input, rule: .opaqueGenericParameters, options: options)
+    }
+
+    func testConvertsDistributedActorSystemRemoteCallVoid() {
+        let input = """
+        final class MySystem: DistributedActorSystem {
+            func remoteCallVoid<Act: DistributedActor, Err: Error>(
+                on _: Act,
+                target _: RemoteCallTarget,
+                invocation _: inout InvocationEncoder,
+                throwing _: Err.Type
+            ) async throws where Act.ID == ActorID {}
+        }
+        """
+        let output = """
+        final class MySystem: DistributedActorSystem {
+            func remoteCallVoid<Act: DistributedActor>(
+                on _: Act,
+                target _: RemoteCallTarget,
+                invocation _: inout InvocationEncoder,
+                throwing _: (some Error).Type
+            ) async throws where Act.ID == ActorID {}
+        }
+        """
+        let options = FormatOptions(swiftVersion: "5.7")
+        testFormatting(for: input, output, rule: .opaqueGenericParameters, options: options)
+    }
+
+    func testOverridePreservesNonTrailingGenericParameter() {
+        let input = """
+        class Sub: Base {
+            override func foo<A: P, B: Q>(_: A, _ b: B) -> B {
+                b
+            }
+        }
+        """
+        let options = FormatOptions(swiftVersion: "5.7")
+        testFormatting(for: input, rule: .opaqueGenericParameters, options: options)
+    }
+
+    func testOverrideConvertsTrailingGenericParameter() {
+        let input = """
+        class Sub: Base {
+            override func foo<A: P, B: Q>(_ a: A, _: B) -> A {
+                a
+            }
+        }
+        """
+        let output = """
+        class Sub: Base {
+            override func foo<A: P>(_ a: A, _: some Q) -> A {
+                a
+            }
+        }
+        """
+        let options = FormatOptions(swiftVersion: "5.7")
+        testFormatting(for: input, output, rule: .opaqueGenericParameters, options: options)
+    }
+
+    func testOverridePreservesReversedParameterOrder() {
+        let input = """
+        class Sub: Base {
+            override func foo<A: P, B: Q>(_: B, _: A) {}
+        }
+        """
+        let output = """
+        class Sub: Base {
+            override func foo<A: P>(_: some Q, _: A) {}
+        }
+        """
+        let options = FormatOptions(swiftVersion: "5.7")
+        testFormatting(for: input, output, rule: .opaqueGenericParameters, options: options)
+    }
+
+    func testOverrideConvertsAllParametersInMatchingOrder() {
+        let input = """
+        class Sub: Base {
+            override func foo<A: P, B: Q>(_: A, _: B) {}
+        }
+        """
+        let output = """
+        class Sub: Base {
+            override func foo(_: some P, _: some Q) {}
+        }
+        """
+        let options = FormatOptions(swiftVersion: "5.7")
+        testFormatting(for: input, output, rule: .opaqueGenericParameters, options: options)
+    }
+
+    func testOverridePreservesGenericParameterAfterExistingSome() {
+        let input = """
+        class Sub: Base {
+            override func foo<A: Q>(_: some P, _: A) {}
+        }
+        """
+        let options = FormatOptions(swiftVersion: "5.7")
+        testFormatting(for: input, rule: .opaqueGenericParameters, options: options)
+    }
+
+    func testOverrideConvertsGenericParameterBeforeExistingSome() {
+        let input = """
+        class Sub: Base {
+            override func foo<A: Q>(_: A, _: some P) {}
+        }
+        """
+        let output = """
+        class Sub: Base {
+            override func foo(_: some Q, _: some P) {}
+        }
+        """
+        let options = FormatOptions(swiftVersion: "5.7")
+        testFormatting(for: input, output, rule: .opaqueGenericParameters, options: options)
+    }
 }

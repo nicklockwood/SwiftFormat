@@ -42,12 +42,16 @@ public extension FormatRule {
                 from: genericParameterRange.lowerBound,
                 into: &genericTypes
             )
+            let declaredGenericCount = genericTypes.count
 
             // Parse additional conformances and constraints after the `where` keyword if present
             // (e.g. `where Foo: Fooable, Foo.Bar: Barable, Foo.Baaz == Baazable`)
             if let whereClauseRange = declaration.whereClauseRange {
                 formatter.parseGenericTypes(from: whereClauseRange.lowerBound, into: &genericTypes)
             }
+
+            let startOfModifiers = formatter.startOfModifiers(at: keywordIndex, includingAttributes: true)
+            let modifierTokens = formatter.tokens[startOfModifiers ..< keywordIndex]
 
             for genericType in genericTypes {
                 // If the generic type doesn't occur in the generic parameter list (<...>),
@@ -82,8 +86,6 @@ public extension FormatRule {
                 }
 
                 // If the generic type is referenced in any attributes, then it can't be removed
-                let startOfModifiers = formatter.startOfModifiers(at: keywordIndex, includingAttributes: true)
-                let modifierTokens = formatter.tokens[startOfModifiers ..< keywordIndex]
                 if modifierTokens.contains(where: { $0.string == genericType.name }) {
                     genericType.eligibleToRemove = false
                     continue
@@ -202,6 +204,13 @@ public extension FormatRule {
                 }
             }
 
+            if formatter.mustPreserveGenericParameterOrder(for: declaration, modifierTokens: modifierTokens) {
+                formatter.restrictEligibleGenericsToPreserveOrder(
+                    declaredGenerics: genericTypes.prefix(declaredGenericCount),
+                    in: declaration
+                )
+            }
+
             let genericsEligibleToRemove = genericTypes.filter(\.eligibleToRemove)
             let sourceRangesToRemove = Set(genericsEligibleToRemove.flatMap { type in
                 [type.definitionSourceRange] + type.conformances.map(\.sourceRange)
@@ -307,5 +316,55 @@ public extension FormatRule {
           }
         ```
         """
+    }
+}
+
+extension Formatter {
+    /// Whether converting generic parameters of this function to `some` must preserve
+    /// Swift's canonical generic parameter order (explicit `<...>` parameters followed
+    /// by `some` parameters in left-to-right parameter-list order).
+    func mustPreserveGenericParameterOrder(
+        for declaration: FunctionDeclaration,
+        modifierTokens: ArraySlice<Token>
+    ) -> Bool {
+        // `override` requires an exact match of the superclass method's generic signature.
+        if modifierTokens.contains(.identifier("override")) {
+            return true
+        }
+        // `DistributedActorSystem.remoteCall` is an ad-hoc compiler-checked requirement
+        // whose generic parameters must stay in `<Act, Err, Res>` order.
+        return declaration.name == "remoteCall" &&
+            declaration.arguments.map(\.externalLabel) == ["on", "target", "invocation", "throwing", "returning"]
+    }
+
+    /// Marks any generic parameter ineligible if converting it to `some` would change
+    /// the canonical generic parameter order.
+    func restrictEligibleGenericsToPreserveOrder(
+        declaredGenerics: ArraySlice<GenericType>,
+        in declaration: FunctionDeclaration
+    ) {
+        // Pre-existing `some` parameters come after all explicit generics, so any newly
+        // converted generic must appear before the first existing `some` parameter type.
+        var minParameterIndex = declaration.arguments
+            .compactMap { argument in
+                argument.type.range.first { tokens[$0].string == "some" }
+            }
+            .min() ?? Int.max
+
+        var canConvertSuffix = true
+        for genericType in declaredGenerics.reversed() {
+            guard canConvertSuffix,
+                  genericType.eligibleToRemove,
+                  let parameterIndex = declaration.argumentsRange.first(where: {
+                      tokens[$0].string == genericType.name
+                  }),
+                  parameterIndex < minParameterIndex
+            else {
+                genericType.eligibleToRemove = false
+                canConvertSuffix = false
+                continue
+            }
+            minParameterIndex = parameterIndex
+        }
     }
 }

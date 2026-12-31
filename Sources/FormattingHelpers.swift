@@ -4446,10 +4446,192 @@ extension Formatter {
 }
 
 extension Formatter {
+    struct PropertyTypeContext {
+        let project: ProjectIndex
+        let fileURL: URL
+        let bindings: [String: [ExplicitBindingType]]
+        let declarations: [Declaration]
+    }
+
+    func propertyTypeContext() -> PropertyTypeContext {
+        let fileURL = currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")
+        return PropertyTypeContext(
+            project: projectIndexOrCurrentFile(),
+            fileURL: fileURL,
+            bindings: explicitBindingTypes(),
+            declarations: parseDeclarations()
+        )
+    }
+
+    func propertyValueType(
+        in expression: ClosedRange<Int>, expectedType: String?, context: PropertyTypeContext,
+        introducerIndex: Int? = nil
+    ) -> ProjectIndex.PropertyTypeResult {
+        let start = expression.lowerBound
+        if tokens[start].isOperator(".", .prefix) {
+            guard let expectedType else { return .unknown }
+            return resolveMemberValueType(
+                owner: expectedType, memberIndex: start, expression: expression,
+                isStatic: true, context: context
+            )
+        }
+        if expression.lowerBound == expression.upperBound, tokens[start].isIdentifier {
+            guard let resolvedType = resolvedBindingType(
+                named: tokens[start].string, at: start,
+                excludingDeclarationAt: introducerIndex, context: context
+            ) else { return .unknown }
+            return .type(resolvedType)
+        }
+        if tokens[start] == .identifier("Self"),
+           let dot = index(of: .nonSpaceOrCommentOrLinebreak, after: start),
+           tokens[dot].isOperator(".")
+        {
+            guard let owner = parseEnclosingType(containing: start, declarations: context.declarations)?.fullyQualifiedName else {
+                return .unknown
+            }
+            return resolveMemberValueType(
+                owner: owner, memberIndex: dot, expression: expression,
+                isStatic: true, context: context
+            )
+        }
+        let parsedType = parseType(at: start, excludeLowercaseIdentifiers: true)
+        if let parsedType,
+           let next = index(of: .nonSpaceOrCommentOrLinebreak, after: parsedType.range.upperBound)
+        {
+            return resolveMemberValueType(
+                owner: parsedType.string, memberIndex: next, expression: expression,
+                isStatic: true, context: context
+            )
+        }
+        // Instance property access through `self` or an unambiguously typed binding.
+        if tokens[start].isIdentifier,
+           let dot = index(of: .nonSpaceOrCommentOrLinebreak, after: start),
+           tokens[dot].isOperator("."),
+           let name = index(of: .nonSpaceOrCommentOrLinebreak, after: dot),
+           tokens[name].isIdentifier,
+           name == expression.upperBound
+        {
+            let owner: String?
+            if tokens[start] == .identifier("self") {
+                owner = parseEnclosingType(containing: start, declarations: context.declarations)?.fullyQualifiedName
+            } else {
+                owner = resolvedBindingType(
+                    named: tokens[start].string, at: start,
+                    excludingDeclarationAt: introducerIndex, context: context
+                )
+            }
+            guard let owner else { return .unknown }
+            return context.project.propertyValueType(
+                owner: owner, member: tokens[name].string, argumentLabels: nil,
+                isStatic: false, visibleFrom: context.fileURL
+            )
+        }
+        return .unknown
+    }
+
+    func resolveMemberValueType(
+        owner: String, memberIndex: Int, expression: ClosedRange<Int>,
+        isStatic: Bool, context: PropertyTypeContext
+    ) -> ProjectIndex.PropertyTypeResult {
+        let member: String
+        let arguments: [String?]?
+        if tokens[memberIndex] == .startOfScope("(") {
+            guard endOfScope(at: memberIndex) == expression.upperBound else { return .unknown }
+            member = "init"
+            arguments = parseFunctionCallArguments(startOfScope: memberIndex).map(\.label)
+        } else {
+            guard tokens[memberIndex].isOperator("."),
+                  let name = index(of: .nonSpaceOrCommentOrLinebreak, after: memberIndex),
+                  tokens[name].isIdentifier || tokens[name] == .keyword("init") else { return .unknown }
+            member = tokens[name].string
+            if name == expression.upperBound {
+                arguments = nil
+            } else {
+                guard let open = index(of: .nonSpaceOrCommentOrLinebreak, after: name),
+                      tokens[open] == .startOfScope("("), endOfScope(at: open) == expression.upperBound
+                else { return .unknown }
+                arguments = parseFunctionCallArguments(startOfScope: open).map(\.label)
+            }
+        }
+        return context.project.propertyValueType(
+            owner: owner, member: member, argumentLabels: arguments,
+            isStatic: isStatic, visibleFrom: context.fileURL
+        )
+    }
+
+    func resolvedBindingType(
+        named name: String, at index: Int,
+        excludingDeclarationAt introducerIndex: Int?, context: PropertyTypeContext
+    ) -> String? {
+        guard let binding = bindingType(
+            named: name, at: index,
+            excludingDeclarationAt: introducerIndex,
+            bindings: context.bindings
+        ) else { return nil }
+        // A top-level binding referenced inside a type can be shadowed by an inherited/extension property.
+        if binding.scope == nil,
+           parseEnclosingType(containing: index, declarations: context.declarations) != nil,
+           context.project.hasProperty(named: name, visibleFrom: context.fileURL)
+        {
+            return nil
+        }
+        let type = binding.type
+        guard !type.hasSuffix("!"), type != "Self",
+              context.project.isKnownNonOptionalType(type, visibleFrom: context.fileURL)
+        else { return nil }
+        return type
+    }
+
+    func hasMatchingTypedExpression(
+        startingAt start: Int, expectedType: TypeName,
+        introducerIndex: Int, context: PropertyTypeContext
+    ) -> Bool {
+        let typeWithoutParens = expectedType.withoutParens()
+        // Avoid introducing "inferred to have type 'Void'" warning.
+        guard !tokenize(typeWithoutParens.string).contains(.identifier("Void")),
+              typeWithoutParens.string != "()",
+              !options.preservedPropertyTypes.contains(expectedType.string),
+              !options.preservedPropertyTypes.contains(typeWithoutParens.string),
+              let expression = parseExpressionRange(startingAt: start),
+              !tokens[expression].contains(where: {
+                  $0.isIdentifier && options.preservedPropertyTypes.contains($0.string)
+              }),
+              case let .type(result) = propertyValueType(
+                  in: expression, expectedType: nil, context: context, introducerIndex: introducerIndex
+              )
+        else { return false }
+        return tokenize(result).filter { !$0.isSpaceOrLinebreak }
+            == tokenize(typeWithoutParens.string).filter { !$0.isSpaceOrLinebreak }
+    }
+
+    func canRemovePropertyType(
+        _ type: String, from expression: ClosedRange<Int>, context: PropertyTypeContext
+    ) -> Bool {
+        if let branches = conditionalBranches(at: expression.lowerBound) {
+            return allRecursiveConditionalBranches(in: branches) { branch in
+                guard let start = index(of: .nonSpaceOrCommentOrLinebreak, after: branch.startOfBranch),
+                      let range = parseExpressionRange(startingAt: start) else { return false }
+                return canRemovePropertyType(type, from: range, context: context)
+            }
+        }
+        switch propertyValueType(in: expression, expectedType: type, context: context) {
+        case .unknown:
+            return true
+        case .unsafe:
+            return false
+        case let .type(result):
+            return tokenize(result).filter { !$0.isSpaceOrLinebreak } == tokenize(type).filter { !$0.isSpaceOrLinebreak }
+        }
+    }
+
     func removeRedundantPropertyTypes(
         legacyQualifiers: Bool = false,
-        canRemoveType: ((String, ClosedRange<Int>) -> Bool)? = nil
+        typeContext: PropertyTypeContext? = nil
     ) {
+        guard options.propertyTypes == .explicit || tokens.contains(.operator("=", .infix)) else { return }
+        // Build the context outside `forEach` because `explicitBindingTypes()` iterates tokens.
+        let context = options.propertyTypes == .explicit ? nil : (typeContext ?? propertyTypeContext())
+
         forEach(.operator("=", .infix)) { i, _ in
             guard let keyword = lastSignificantKeyword(at: i),
                   ["var", "let"].contains(keyword)
@@ -4488,15 +4670,20 @@ extension Formatter {
                 }
             }
 
-            if isInferred, let canRemoveType,
+            let typeStart = index(of: .nonSpaceOrCommentOrLinebreak, after: colonIndex)
+            let parsedType = typeStart.flatMap { parseType(at: $0) }
+            let introducerIndex = isInferred ? indexOfLastSignificantKeyword(at: equalsIndex) : nil
+            if isInferred, let context,
                let start = index(of: .nonSpaceOrCommentOrLinebreak, after: equalsIndex),
                let expression = parseExpressionRange(startingAt: start),
-               let typeStart = index(of: .nonSpaceOrCommentOrLinebreak, after: colonIndex),
-               let type = parseType(at: typeStart),
-               !canRemoveType(type.withoutParens().string, expression)
+               let parsedType,
+               !canRemovePropertyType(parsedType.withoutParens().string, from: expression, context: context)
             {
                 return
             }
+            let canDropTypedAnnotation = isInferred &&
+                !isConditionalStatement(at: equalsIndex) &&
+                !tokens[colonIndex ... typeEndIndex].contains(where: \.isComment)
 
             // Explicit type can't be safely removed from @Model classes
             // https://github.com/nicklockwood/SwiftFormat/issues/1649
@@ -4567,7 +4754,21 @@ extension Formatter {
                allRecursiveConditionalBranches(
                    in: conditionalBranches,
                    satisfy: { branch in
-                       compare(typeStartingAfter: branch.startOfBranch, withTypeStartingAfter: colonIndex, typeEndIndex: typeEndIndex).matches
+                       if compare(typeStartingAfter: branch.startOfBranch, withTypeStartingAfter: colonIndex, typeEndIndex: typeEndIndex).matches {
+                           return true
+                       }
+                       guard canDropTypedAnnotation,
+                             let parsedType,
+                             let introducerIndex,
+                             let context,
+                             let branchStart = index(of: .nonSpaceOrCommentOrLinebreak, after: branch.startOfBranch)
+                       else { return false }
+                       return hasMatchingTypedExpression(
+                           startingAt: branchStart,
+                           expectedType: parsedType,
+                           introducerIndex: introducerIndex,
+                           context: context
+                       )
                    }
                )
             {
@@ -4594,6 +4795,22 @@ extension Formatter {
                 let (matches, i, j, wasValue) = compare(typeStartingAfter: equalsIndex, withTypeStartingAfter: colonIndex, typeEndIndex: typeEndIndex)
                 if matches {
                     removeType(after: equalsIndex, i: i, j: j, wasValue: wasValue)
+                } else if canDropTypedAnnotation,
+                          let parsedType,
+                          let introducerIndex,
+                          let context,
+                          let rhsStart = index(of: .nonSpaceOrCommentOrLinebreak, after: equalsIndex),
+                          hasMatchingTypedExpression(
+                              startingAt: rhsStart,
+                              expectedType: parsedType,
+                              introducerIndex: introducerIndex,
+                              context: context
+                          )
+                {
+                    removeTokens(in: colonIndex ... typeEndIndex)
+                    if tokens[colonIndex - 1].isSpace {
+                        removeToken(at: colonIndex - 1)
+                    }
                 } else if isInferred,
                           let tokenAfterEquals = index(of: .nonSpaceOrCommentOrLinebreak, after: equalsIndex),
                           tokens[tokenAfterEquals] == .startOfScope("["),

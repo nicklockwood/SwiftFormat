@@ -5776,6 +5776,8 @@ extension Formatter {
     struct ExplicitBindingType {
         var type: String
         var scope: AutoUpdatingRange?
+        var declarationRange: AutoUpdatingRange?
+        var isLocal: Bool = false
     }
 
     /// Only use unambiguous, explicitly typed bindings. Unknown and shadowed names
@@ -5807,10 +5809,14 @@ extension Formatter {
                 let scope = startOfScope(at: i).flatMap { start in
                     endOfScope(at: start).map { AutoUpdatingRange(range: start ... $0, formatter: self) }
                 }
+                let declarationRange = AutoUpdatingRange(range: i ... i, formatter: self)
+                let isLocal = declarationScope(at: i) == .local
                 for name in names {
                     types[name, default: []].append(.init(
                         type: names.count == 1 ? property?.type?.string ?? "" : "",
-                        scope: scope
+                        scope: scope,
+                        declarationRange: declarationRange,
+                        isLocal: isLocal
                     ))
                 }
             } else if token.isFunctionDeclarationKeyword,
@@ -5819,11 +5825,17 @@ extension Formatter {
                 if let range = function.genericParameterRange {
                     genericNames.formUnion(tokens[range].filter(\.isIdentifier).map(\.string))
                 }
+                let declarationRange = AutoUpdatingRange(range: i ... i, formatter: self)
                 for argument in function.arguments {
                     if let name = argument.internalLabel {
+                        // A variadic parameter `T...` has array type `[T]`, not `T`.
+                        let isVariadic = argument.type.string.hasSuffix("...") ||
+                            next(.nonSpaceOrCommentOrLinebreak, after: argument.type.range.upperBound) == .operator("...", .postfix)
                         types[name, default: []].append(.init(
-                            type: function.genericParameterRange == nil && function.bodyRange != nil ? argument.type.string : "",
-                            scope: function.bodyRange.map { AutoUpdatingRange(range: $0, formatter: self) }
+                            type: function.genericParameterRange == nil && function.bodyRange != nil && !isVariadic ? argument.type.string : "",
+                            scope: function.bodyRange.map { AutoUpdatingRange(range: $0, formatter: self) },
+                            declarationRange: declarationRange,
+                            isLocal: true
                         ))
                     }
                 }
@@ -5989,15 +6001,27 @@ extension Formatter {
         return nil
     }
 
+    func bindingType(
+        named name: String, at index: Int,
+        excludingDeclarationAt introducerIndex: Int? = nil,
+        bindings: [String: [ExplicitBindingType]]
+    ) -> (type: String, scope: AutoUpdatingRange?)? {
+        guard let matches = bindings[name], matches.count == 1, let binding = matches.first,
+              !binding.type.isEmpty,
+              binding.scope?.range.contains(index) != false,
+              binding.declarationRange?.range.lowerBound != introducerIndex,
+              !binding.isLocal || binding.declarationRange.map({ $0.range.lowerBound < index }) == true
+        else { return nil }
+        let normalizedType = tokenize(binding.type).drop(while: {
+            $0.isSpace || ["inout", "borrowing", "consuming", "sending"].contains($0.string)
+        }).string
+        return (normalizedType, binding.scope)
+    }
+
     func staticMemberBindingType(
         named name: String, at index: Int, bindings: [String: [ExplicitBindingType]]
     ) -> String? {
-        guard let matches = bindings[name], matches.count == 1, let binding = matches.first,
-              !binding.type.isEmpty, binding.scope?.range.contains(index) != false
-        else { return nil }
-        return tokenize(binding.type).drop(while: {
-            $0.isSpace || ["inout", "borrowing", "consuming", "sending"].contains($0.string)
-        }).string
+        bindingType(named: name, at: index, bindings: bindings)?.type
     }
 
     func staticMemberAssignmentType(

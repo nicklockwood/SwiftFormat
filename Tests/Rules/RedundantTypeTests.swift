@@ -1040,4 +1040,46 @@ final class RedundantTypeTests: XCTestCase {
         testFormatting(for: input, output, rule: .redundantType,
                        options: options)
     }
+
+    func testRedundantTypeDropsAnnotationForTypedRHS() {
+        let input = """
+        enum Metrics {
+            static let avatarLabelSpacing: Double = 6
+        }
+
+        struct AvatarLabelStyle {
+            var spacing: Double = Metrics.avatarLabelSpacing
+        }
+        """
+        let output = """
+        enum Metrics {
+            static let avatarLabelSpacing: Double = 6
+        }
+
+        struct AvatarLabelStyle {
+            var spacing = Metrics.avatarLabelSpacing
+        }
+        """
+        testFormatting(for: input, output, rule: .redundantType,
+                       options: FormatOptions(propertyTypes: .inferred))
+    }
+
+    func testRedundantTypePreservesMismatchedOrAmbiguousTypedRHS() {
+        let input = """
+        enum Metrics {
+            static let avatarLabelSpacing: Double = 6
+            static let overloaded: Double = 6
+            static var overloaded: Int {
+                6
+            }
+        }
+
+        struct AvatarLabelStyle {
+            var spacing: CGFloat = Metrics.avatarLabelSpacing
+            var ambiguous: Double = Metrics.overloaded
+        }
+        """
+        testFormatting(for: input, rule: .redundantType,
+                       options: FormatOptions(propertyTypes: .inferred))
+    }
 }

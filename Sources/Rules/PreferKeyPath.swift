@@ -13,10 +13,9 @@ public extension FormatRule {
         help: "Convert trivial `map { $0.foo }` closures to keyPath-based syntax.",
         orderAfter: [.redundantCompactMap]
     ) { formatter in
-        let bindings = formatter.tokens.contains(where: {
-            $0 == .identifier("compactMap") || $0 == .identifier("flatMap")
-        }) ? formatter.explicitBindingTypes() : [:]
+        let bindings = formatter.tokens.contains(.identifier("$0")) ? formatter.explicitBindingTypes() : [:]
         lazy var project: ProjectIndex = formatter.projectIndexOrCurrentFile()
+        lazy var staticProtocolMembers = project.staticPropertyNamesOfProtocols()
         formatter.forEach(.startOfScope("{")) { i, _ in
             guard formatter.options.swiftVersion >= "5.2",
                   var prevIndex = formatter.index(of: .nonSpaceOrLinebreak, before: i)
@@ -61,6 +60,10 @@ public extension FormatRule {
             } else if label != nil {
                 return
             }
+            guard let functionIndex = parenthesized
+                ? formatter.index(of: .nonSpaceOrLinebreak, before: prevIndex) : prevIndex
+            else { return }
+            let receiver = formatter.explicitReceiverType(ofMethodAt: functionIndex, bindings: bindings)
             var replacementTokens: [Token]
             if nextIndex == lastIndex {
                 // https://bugs.swift.org/browse/SR-12897
@@ -68,29 +71,18 @@ public extension FormatRule {
                 replacementTokens = tokenize("\\.self")
             } else {
                 let tokens = formatter.tokens[nextIndex + 1 ... lastIndex]
-                guard tokens.allSatisfy({ $0.isSpace || $0.isIdentifier || $0.isOperator(".") }) else {
-                    return
-                }
+                guard tokens.allSatisfy({ $0.isSpace || $0.isIdentifier || $0.isOperator(".") }),
+                      !receiver.mayContainMetatypes, !formatter.mayAccessStaticProtocolMember(
+                          in: nextIndex ... lastIndex, receiverType: receiver.type,
+                          staticProtocolMembers: staticProtocolMembers, project: project
+                      )
+                else { return }
                 replacementTokens = [.operator("\\", .prefix)] + tokens
             }
             if ["compactMap", "flatMap"].contains(name) {
-                let functionIndex = parenthesized
-                    ? formatter.index(of: .nonSpaceOrLinebreak, before: prevIndex) : prevIndex
-                guard let functionIndex,
-                      let dot = formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: functionIndex),
-                      formatter.tokens[dot].isOperator("."),
-                      let receiver = formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: dot),
-                      formatter.tokens[receiver].isIdentifier,
-                      formatter.last(.nonSpaceOrCommentOrLinebreak, before: receiver)?.isOperator(".") != true,
-                      let types = bindings[formatter.tokens[receiver].string],
-                      types.count == 1,
-                      let receiverType = types.first, !receiverType.type.isEmpty,
-                      receiverType.scope?.range.contains(receiver) != false
-                else { return }
-                let fileURL = formatter.currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")
-                guard formatter.keyPathResultIsCompatible(
-                    in: nextIndex ... lastIndex, receiverType: receiverType.type,
-                    method: name, project: project, fileURL: fileURL
+                guard let receiverType = receiver.type, formatter.keyPathResultIsCompatible(
+                    in: nextIndex ... lastIndex, receiverType: receiverType,
+                    method: name, project: project
                 )
                 else { return }
             }
@@ -137,43 +129,88 @@ extension Formatter {
         return false
     }
 
-    func keyPathResultIsCompatible(
+    /// The explicit type of the variable that a method like `foo.map` is called on, if it can be determined,
+    /// and whether the variable might contain metatypes, like `[Foo.Type]`.
+    func explicitReceiverType(
+        ofMethodAt functionIndex: Int,
+        bindings: [String: [ExplicitBindingType]]
+    ) -> (type: String?, mayContainMetatypes: Bool) {
+        func containsMetatype(_ type: String) -> Bool {
+            let tokens = tokenize(type)
+            return zip(tokens, tokens.dropFirst()).contains { $0.isOperator(".") && $1 == .identifier("Type") }
+        }
+        guard let dot = index(of: .nonSpaceOrCommentOrLinebreak, before: functionIndex),
+              tokens[dot].isOperator("."),
+              let receiver = tokens[..<dot].lastIndex(where: { !$0.isSpaceOrCommentOrLinebreak && !$0.isUnwrapOperator })
+        else { return (nil, false) }
+        // Variables with the same name can shadow each other, so the type is only known if there's a single one
+        let types = bindings[tokens[receiver].string, default: []].filter {
+            $0.scope?.range.contains(receiver) != false
+        }.map(\.type)
+        // The type of `bar.foo` or `foo?` isn't the type of the variable `foo`
+        let isKnown = types.count == 1 && types != [""] &&
+            last(.nonSpaceOrCommentOrLinebreak, before: receiver)?.isOperator(".") != true &&
+            index(of: .nonSpaceOrCommentOrLinebreak, after: receiver) == dot
+        return (isKnown ? types.first : nil, types.contains(where: containsMetatype))
+    }
+
+    /// Whether a closure body like `$0.foo` might access a static member of a protocol type, as in
+    /// `[Foo.Type].map { $0.foo }`. Key paths can't refer to these.
+    func mayAccessStaticProtocolMember(
         in range: ClosedRange<Int>,
-        receiverType: String,
-        method: String,
-        project: ProjectIndex,
-        fileURL: URL
+        receiverType: String?,
+        staticProtocolMembers: Set<String>,
+        project: ProjectIndex
     ) -> Bool {
+        guard tokens[range].contains(where: { $0.isIdentifier && staticProtocolMembers.contains($0.string) }) else {
+            return false
+        }
+        // An instance property can have the same name, so the receiver's type has to show which one is used
+        return receiverType.flatMap { keyPathResultType(in: range, receiverType: $0, project: project) } == nil
+    }
+
+    /// The type of a closure body like `$0.foo.bar` when called with an element of the receiver,
+    /// if every member is a known instance property.
+    func keyPathResultType(in range: ClosedRange<Int>, receiverType: String, project: ProjectIndex) -> String? {
         let receiver = Formatter(tokenize(receiverType))
-        guard let type = receiver.parseType(at: 0) else { return false }
-        let isOptionalReceiver = type.isOptionalType
-        let element: String
-        if isOptionalReceiver {
-            element = type.tokens.dropLast().string
+        guard let type = receiver.parseType(at: 0) else { return nil }
+        var resultType: String
+        if type.isOptionalType {
+            resultType = type.tokens.dropLast().string
         } else if type.isArray,
                   let start = receiver.index(of: .nonSpaceOrCommentOrLinebreak, after: type.range.lowerBound),
                   let elementType = receiver.parseType(at: start)
         {
-            element = elementType.string
+            resultType = elementType.string
         } else {
-            return false
+            return nil
         }
-        let properties = project.propertyDeclarations(visibleFrom: fileURL)
-        var resultType = element
+        let properties = project.propertyDeclarations(visibleFrom: currentFileURL)
         for token in tokens[range].dropFirst() where token.isIdentifier {
             let matches = properties.filter {
                 !$0.isStatic && $0.declaringType == resultType && $0.name == token.string
             }
-            guard matches.count == 1, let propertyType = matches.first?.type else { return false }
+            guard matches.count == 1, let propertyType = matches.first?.type else { return nil }
             resultType = propertyType
         }
-        let result = Formatter(tokenize(resultType))
-        guard let resultType = result.parseType(at: 0) else { return false }
+        return resultType
+    }
+
+    func keyPathResultIsCompatible(
+        in range: ClosedRange<Int>,
+        receiverType: String,
+        method: String,
+        project: ProjectIndex
+    ) -> Bool {
+        guard let type = keyPathResultType(in: range, receiverType: receiverType, project: project),
+              let resultType = Formatter(tokenize(type)).parseType(at: 0)
+        else { return false }
         // Optional promotion performed for closures is not available to key paths.
         // Sequence.flatMap also accepts non-optional sequences, unlike Optional.flatMap.
         if resultType.isOptionalType {
             return true
         }
+        let isOptionalReceiver = Formatter(tokenize(receiverType)).parseType(at: 0)?.isOptionalType == true
         return method == "flatMap" && !isOptionalReceiver &&
             (resultType.isArray || resultType.isDictionary)
     }

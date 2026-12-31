@@ -1647,6 +1647,17 @@ struct ProjectIndex {
         }
     }
 
+    /// Names of static properties declared in project-defined protocols, or in extensions of them in the same module.
+    func staticPropertyNamesOfProtocols() -> Set<String> {
+        Set(staticPropertiesByModule.flatMap { key, properties in
+            properties.filter {
+                // Unlike `protocolsByModule`, `typesByModule` includes private protocols
+                let owner = TypeKey(moduleIdentifier: key.moduleIdentifier, name: $0.declaringType)
+                return typesByModule[owner]?.contains(where: \.isProtocol) == true
+            }.map(\.name)
+        })
+    }
+
     /// Whether a project-defined type with the given name is declared with `@dynamicMemberLookup`
     /// in any module containing the current file.
     func isDynamicMemberLookupType(named name: String, visibleFrom fileURL: URL) -> Bool {

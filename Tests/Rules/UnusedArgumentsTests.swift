@@ -688,6 +688,38 @@ final class UnusedArgumentsTests: XCTestCase {
         testFormatting(for: input, output, rule: .unusedArguments)
     }
 
+    func testUnusedFunctionArgumentWithLabelsOnSeparateLines() {
+        let input = """
+        func application(
+            _ application: UIApplication,
+            didFinishLaunchingWithOptions
+            launchOptions: [String: Any]?
+        ) {
+            print(application)
+        }
+        """
+        let output = """
+        func application(
+            _ application: UIApplication,
+            didFinishLaunchingWithOptions
+            _: [String: Any]?
+        ) {
+            print(application)
+        }
+        """
+        testFormatting(for: input, output, rule: .unusedArguments, exclude: [.wrapArguments])
+    }
+
+    func testUnusedFunctionArgumentWithQualifiedAttribute() {
+        let input = """
+        func foo(@Foo.Builder bar: () -> Void) {}
+        """
+        let output = """
+        func foo(@Foo.Builder bar _: () -> Void) {}
+        """
+        testFormatting(for: input, output, rule: .unusedArguments)
+    }
+
     func testNoMarkProtocolFunctionArgument() {
         let input = """
         func foo(foo bar: Int)

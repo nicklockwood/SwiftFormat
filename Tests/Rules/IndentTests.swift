@@ -4613,6 +4613,38 @@ final class IndentTests: XCTestCase {
         testFormatting(for: input, rule: .indent)
     }
 
+    func testCommentedCodeAtStartOfIndentedArrayNotIndented() {
+        let input = """
+        func foo() {
+            let bar = [
+        //        baz,
+                qux,
+            ]
+        }
+        """
+        testFormatting(for: input, rule: .indent)
+    }
+
+    func testCommentAtStartOfIndentedArrayIsIndented() {
+        let input = """
+        func foo() {
+            let bar = [
+        // baz
+                qux,
+            ]
+        }
+        """
+        let output = """
+        func foo() {
+            let bar = [
+                // baz
+                qux,
+            ]
+        }
+        """
+        testFormatting(for: input, output, rule: .indent)
+    }
+
     // TODO: maybe need special case handling for this?
     func testIndentWrappedTrailingComment() {
         let input = """

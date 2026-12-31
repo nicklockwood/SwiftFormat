@@ -946,12 +946,13 @@ extension Formatter {
                     insertLinebreak(at: nextIndex)
                     endOfScope += 1
                 }
-                if nextIndex + 1 < endOfScope, next(.nonSpace, after: nextIndex)?.isLinebreak == false {
+                if nextIndex + 1 < endOfScope,
+                   let nextNonSpaceIndex = self.index(of: .nonSpace, after: nextIndex),
+                   !tokens[nextNonSpaceIndex].isLinebreak,
+                   !isCommentedCode(at: nextNonSpaceIndex)
+                {
                     var indent = indent
-                    if let nextNonSpaceIndex = self.index(of: .nonSpace, after: nextIndex),
-                       nextNonSpaceIndex < endOfScope,
-                       !isCommentedCode(at: nextNonSpaceIndex)
-                    {
+                    if nextNonSpaceIndex < endOfScope {
                         indent += options.indent
                     }
                     endOfScope += insertSpace(indent, at: nextIndex + 1)

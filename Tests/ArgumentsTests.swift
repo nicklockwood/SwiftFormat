@@ -1002,6 +1002,16 @@ final class ArgumentsTests: XCTestCase {
         XCTAssertEqual(disabled, ["braces"])
     }
 
+    func testDisabledRuleStaysExcludedFromEnableAllAfterMerging() throws {
+        let enableAll = ["enable": "all", "disable": "residualPrint"]
+        let other = ["enable": "braces", "disable": "acronyms"]
+        for result in try [mergeArguments(other, into: enableAll), mergeArguments(enableAll, into: other)] {
+            let rules = try rulesFor(result, lint: false)
+            XCTAssertFalse(rules.contains("residualPrint"))
+            XCTAssertTrue(rules.contains("braces"))
+        }
+    }
+
     func testMergeSelfRequiredOptions() throws {
         let args = ["self-required": "log,assert"]
         let config = ["self-required": "expect"]
@@ -1222,6 +1232,18 @@ final class ArgumentsTests: XCTestCase {
         XCTAssertFalse(rules.contains("redundantType"))
     }
 
+    func testDisabledRuleIsExcludedFromEnableAll() throws {
+        let rules = try rulesFor(["enable": "all", "disable": "residualPrint,sortedImports"], lint: false)
+        XCTAssertFalse(rules.contains("residualPrint"))
+        XCTAssertFalse(rules.contains("sortImports"))
+        XCTAssertTrue(rules.contains("isEmpty"))
+    }
+
+    func testEnabledRuleIsIncludedInDisableAll() throws {
+        let rules = try rulesFor(["enable": "residualPrint", "disable": "all"], lint: false)
+        XCTAssertEqual(rules, ["residualPrint"])
+    }
+
     func testParseAllRule() throws {
         let rules = try parseRules("all", ignoreUnknown: false)
         XCTAssertEqual(rules, FormatRules.all.compactMap {
@@ -1332,6 +1354,16 @@ final class ArgumentsTests: XCTestCase {
         let warnings = warningsForArguments(["disable": "isEmpty"])
         XCTAssert(warnings.contains(where: { $0.contains("--disable isEmpty is redundant") }))
         XCTAssert(warnings.contains(where: { $0.contains("--rules") }))
+    }
+
+    func testDisableOptInRuleWithEnableAllNoWarning() {
+        let warnings = warningsForArguments(["enable": "all", "disable": "isEmpty"])
+        XCTAssertFalse(warnings.contains(where: { $0.contains("--disable isEmpty is redundant") }))
+    }
+
+    func testDisableOptInRuleWithSameRuleEnabledWarning() {
+        let warnings = warningsForArguments(["enable": "isEmpty", "disable": "isEmpty"])
+        XCTAssert(warnings.contains(where: { $0.contains("--disable isEmpty is redundant") }))
     }
 
     func testDisableDefaultRuleNoWarning() {

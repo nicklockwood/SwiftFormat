@@ -32,17 +32,16 @@ public extension FormatRule {
             if let prevIndex, formatter.tokens[prevIndex].isIdentifier,
                formatter.last(.nonSpaceOrComment, before: prevIndex)?.string == "."
             {
-                if let endOfScopeIndex = formatter.index(
-                       before: prevIndex,
-                       where: { tkn in tkn == .endOfScope("case") || tkn == .keyword("case") }
-                   ),
-                   let varOrLetIndex = formatter.index(after: endOfScopeIndex, where: { tkn in
-                       tkn == .keyword("let") || tkn == .keyword("var")
+                // Only remove the `let` or `var` that starts this pattern, since
+                // a switch case can have other patterns before it, like `case let .foo(_), .bar(_):`
+                if let startOfPatternIndex = formatter.index(before: prevIndex, where: {
+                       [.endOfScope("case"), .keyword("case"), .delimiter(",")].contains($0)
                    }),
-                   let operatorIndex = formatter.index(of: .operator, before: prevIndex),
-                   varOrLetIndex < operatorIndex
+                   let varOrLetIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: startOfPatternIndex),
+                   [.keyword("let"), .keyword("var")].contains(formatter.tokens[varOrLetIndex]),
+                   let nextIndex = formatter.index(of: .nonSpaceOrLinebreak, after: varOrLetIndex)
                 {
-                    formatter.removeTokens(in: varOrLetIndex ..< operatorIndex)
+                    formatter.removeTokens(in: varOrLetIndex ..< nextIndex)
                 }
                 return
             }

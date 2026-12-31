@@ -63,6 +63,72 @@ final class RedundantPatternTests: XCTestCase {
         testFormatting(for: input, rule: .redundantPattern)
     }
 
+    func testKeepOtherPatternsInSwitchCase() {
+        let input = """
+        switch foo {
+        case let .bar(_),
+             .baz(_): break
+        default: break
+        }
+        """
+        let output = """
+        switch foo {
+        case let .bar(_),
+             .baz: break
+        default: break
+        }
+        """
+        testFormatting(for: input, output, rule: .redundantPattern)
+    }
+
+    func testRemoveOnlyLetOfLastPatternInSwitchCase() {
+        let input = """
+        switch foo {
+        case let .bar(_, _),
+             let .baz(_): break
+        default: break
+        }
+        """
+        let output = """
+        switch foo {
+        case let .bar(_, _),
+             .baz: break
+        default: break
+        }
+        """
+        testFormatting(for: input, output, rule: .redundantPattern)
+    }
+
+    func testKeepWrappedPatternsInSwitchCase() {
+        let input = """
+        switch foo {
+        case .bar,
+             let .baz(_), // baz
+             var .quux(_): break
+        default: break
+        }
+        """
+        let output = """
+        switch foo {
+        case .bar,
+             let .baz(_), // baz
+             .quux: break
+        default: break
+        }
+        """
+        testFormatting(for: input, output, rule: .redundantPattern)
+    }
+
+    func testKeepTypeNameWhenRemovingRedundantPattern() {
+        let input = """
+        if case let FooError.bar(_) = error {}
+        """
+        let output = """
+        if case FooError.bar = error {}
+        """
+        testFormatting(for: input, output, rule: .redundantPattern)
+    }
+
     func testSimplifyLetPattern() {
         let input = """
         let(_, _) = bar

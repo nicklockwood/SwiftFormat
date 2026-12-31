@@ -42,6 +42,7 @@ public extension FormatRule {
                formatter.tokens[unwrapIndex] == .operator("!", .postfix)
             {
                 // Pattern: `URL(string: "...")!`
+                guard formatter.isEnabled(in: i ... unwrapIndex) else { return }
                 formatter.removeToken(at: unwrapIndex)
                 formatter.removeTokens(in: firstArgIndex ..< stringStartIndex)
                 formatter.replaceToken(at: i, with: .keyword(macroName))
@@ -50,6 +51,7 @@ public extension FormatRule {
                 // Pattern: `try #require(URL(string: "..."))` → `#URL("...")`
                 // Keep inner parens from URL(...), remove outer parens from #require(...)
                 let (tryIndex, _, outerCloseParenIndex) = formatter.tryRequireIndices(around: i)!
+                guard formatter.isEnabled(in: tryIndex ... outerCloseParenIndex) else { return }
 
                 // Work back-to-front to keep earlier indices valid
                 // 1. Remove outer `)` from #require(...)

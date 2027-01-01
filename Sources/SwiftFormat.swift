@@ -420,7 +420,8 @@ func gatherOptions(_ options: inout Options, for inputURL: URL, with logger: Log
     var directory = URL(fileURLWithPath: inputURL.pathComponents[0]).standardized
     for part in inputURL.pathComponents.dropFirst().dropLast() {
         directory.appendPathComponent(part)
-        if options.shouldSkipFile(directory) {
+        // An explicitly unexcluded input still needs the configuration below an excluded ancestor.
+        if options.shouldSkipFile(directory), options.shouldSkipFile(inputURL) {
             return
         }
         try processDirectory(directory, with: &options, logger: logger)

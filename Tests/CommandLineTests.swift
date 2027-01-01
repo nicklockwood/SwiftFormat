@@ -2944,6 +2944,22 @@ final class CommandLineTests: XCTestCase {
             try checkExclusionBelowSymlink("**/Skip.swift", unexclude: "Project/Sources/Nested/Skip.swift")
         }
 
+        func testUnexcludedFileBelowSymlinkUsesNestedConfig() throws {
+            CLI.print = { _, _ in }
+            try withTmpDirectory([
+                "Project/Sources/Nested/Input.swift": "let x=1\n",
+                "Project/Sources/Nested/.swiftformat": "--min-version 99.0.0\n",
+            ]) { root in
+                let link = root.appendingPathComponent("Current")
+                try FileManager.default.createSymbolicLink(at: link, withDestinationURL: root.appendingPathComponent("Project"))
+                let file = "Current/Sources/Nested/Input.swift"
+                XCTAssertEqual(processArguments([
+                    "", file, "--exclude", "Project/Sources", "--unexclude", file, "--cache", "ignore",
+                ], in: root.path), .error)
+                XCTAssertEqual(try String(contentsOf: root.appendingPathComponent(file)), "let x=1\n")
+            }
+        }
+
         private func checkExclusionBelowSymlink(_ exclude: String, unexclude: String? = nil) throws {
             CLI.print = { _, _ in }
             try withTmpDirectory([

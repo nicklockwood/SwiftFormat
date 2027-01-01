@@ -52,6 +52,11 @@ public extension FormatRule {
                     formatter.removeToken(at: i - 1)
                 }
             case .operator(".", _):
+                // A comment after the dot counts as whitespace, so removing the
+                // space before it would make the member access invalid.
+                if formatter.next(.nonSpaceOrLinebreak, after: i)?.isComment == true {
+                    return
+                }
                 if formatter.token(at: i + 1)?.isSpace == true {
                     formatter.removeToken(at: i + 1)
                 }

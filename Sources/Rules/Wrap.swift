@@ -20,6 +20,8 @@ public extension FormatRule {
         let maxWidth = formatter.options.maxWidth
         guard maxWidth > 0 else { return }
 
+        formatter.wrapDeclarationAttributes()
+
         // Wrap collections first to avoid conflict
         formatter.wrapCollectionsAndArguments(completePartialWrapping: false,
                                               wrapSingleArguments: false)
@@ -75,5 +77,41 @@ public extension FormatRule {
         +     bar(baz: 3, quux: 4)
         ```
         """
+    }
+}
+
+extension Formatter {
+    func wrapDeclarationAttributes() {
+        forEach(.attribute) { start, _ in
+            guard let end = endOfAttribute(at: start),
+                  tokens[end] == .endOfScope(")"),
+                  let open = startOfScope(at: end),
+                  let next = index(of: .nonSpace, after: end),
+                  tokens[next].isAttribute || tokens[next].isDeclarationTypeKeyword || isModifier(at: next),
+                  let declaration = index(after: end, where: \.isDeclarationTypeKeyword),
+                  startOfModifiers(at: declaration, includingAttributes: true) <= start,
+                  let first = index(of: .nonSpaceOrLinebreak, in: open + 1 ..< end),
+                  let last = index(of: .nonSpaceOrLinebreak, before: end),
+                  onSameLine(first, last)
+            else { return }
+
+            let isMultiline = !onSameLine(open, end)
+            // Keep formatting inside the arguments intact. Only remove breaks immediately inside the parens.
+            if isMultiline, tokens[(open + 1) ..< end].contains(where: \.isComment) {
+                return
+            }
+            let width = isMultiline
+                ? lineLength(upTo: open + 1) + lineLength(from: first, upTo: last + 1) + tokenLength(tokens[end])
+                : lineLength(upTo: end + 1)
+            guard width <= options.maxWidth,
+                  width + 1 + lineLength(from: next, upTo: endOfLine(at: next)) > options.maxWidth
+            else { return }
+
+            wrapLine(before: next, indent: currentIndentForLine(at: start))
+            if isMultiline {
+                removeTokens(in: last + 1 ..< end)
+                removeTokens(in: open + 1 ..< first)
+            }
+        }
     }
 }

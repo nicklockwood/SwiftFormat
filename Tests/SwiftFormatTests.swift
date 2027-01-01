@@ -764,6 +764,17 @@ final class SwiftFormatTests: XCTestCase {
         XCTAssertEqual(tokenRange(forLineRange: 1 ... 1, in: tokens), 0 ..< 3)
     }
 
+    func testTokenRangeIncludesLastLineWithoutTrailingLinebreak() {
+        XCTAssertEqual(tokenRange(forLineRange: 2 ... 2, in: tokenize("foo\nbar")), 1 ..< 3)
+        XCTAssertEqual(tokenRange(forLineRange: 2 ... 2, in: tokenize("foo\nbar\n")), 1 ..< 3)
+    }
+
+    func testTokenRangePastEndOfFileIsEmpty() {
+        for source in ["", "foo", "foo\n", "foo\nbar", "foo\nbar\n"] {
+            XCTAssert(tokenRange(forLineRange: 3 ... 4, in: tokenize(source)).isEmpty)
+        }
+    }
+
     // MARK: newOffset
 
     func testNewOffsetsForUnchangedPosition() {

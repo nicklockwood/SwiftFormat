@@ -48,8 +48,9 @@ public enum Glob: CustomStringConvertible, Hashable {
             guard path.hasPrefix(prefix) else {
                 return false
             }
-            let count = prefix.utf16.count
-            let range = NSRange(location: count, length: path.utf16.count - count)
+            // Canonically equivalent prefixes can have different UTF-16 lengths.
+            let suffix = path.dropFirst(prefix.count)
+            let range = NSRange(suffix.startIndex..., in: path)
             return regex.firstMatch(in: path, options: [], range: range) != nil
         }
     }
@@ -78,7 +79,7 @@ public enum Glob: CustomStringConvertible, Hashable {
 public func expandGlobs(_ paths: String, in directory: String) -> [Glob] {
     guard pathContainsGlobSyntax(paths) else {
         return parseCommaDelimitedList(paths).map {
-            .path(expandPath($0, in: directory).path)
+            .path(expandPath($0, in: directory).standardizedFileURL.path)
         }
     }
     var paths = paths
@@ -92,7 +93,7 @@ public func expandGlobs(_ paths: String, in directory: String) -> [Glob] {
         paths.replaceSubrange(range, with: token)
     }
     return parseCommaDelimitedList(paths).map { path -> Glob in
-        let path = expandPath(path, in: directory).path
+        let path = expandPath(path, in: directory).standardizedFileURL.path
         if FileManager.default.fileExists(atPath: path) {
             // TODO: should we also handle cases where path includes tokens?
             return .path(path)
@@ -105,6 +106,11 @@ public func expandGlobs(_ paths: String, in directory: String) -> [Glob] {
                 break
             }
             prefix += "\(part)/"
+        }
+        // Standardize the existing directory separately. The wildcard path itself doesn't exist.
+        if !prefix.isEmpty {
+            let root = URL(fileURLWithPath: prefix, isDirectory: true).standardizedFileURL.path
+            prefix = root.hasSuffix("/") ? root : root + "/"
         }
         regex = "^\(regex)$"
             .replacingOccurrences(of: "[.+(){\\\\|]", with: "\\\\$0", options: .regularExpression)
@@ -120,13 +126,12 @@ public func expandGlobs(_ paths: String, in directory: String) -> [Glob] {
 }
 
 func matchGlobs(_ globs: [Glob], in directory: String) throws -> [URL] {
+    let directory = directory.isEmpty ? directory : URL(fileURLWithPath: directory, isDirectory: true).standardizedFileURL.path
     var urls = [URL]()
     let keys: [URLResourceKey] = [.isDirectoryKey]
     let manager = FileManager.default
     func enumerate(_ directory: URL, with glob: Glob) {
-        guard let files = try? manager.contentsOfDirectory(
-            at: directory, includingPropertiesForKeys: keys, options: []
-        ) else {
+        guard let files = try? directoryContents(at: directory, keys: keys) else {
             return
         }
         for url in files {

@@ -493,6 +493,43 @@ final class DocCommentsTests: XCTestCase {
         testFormatting(for: input, rule: .docComments)
     }
 
+    func testDoesntConvertPlaygroundMarkupToDocComments() {
+        let input = """
+        //: Shows how to greet someone.
+        func greet() {}
+
+        // Says goodbye.
+        func leave() {}
+        """
+        let output = """
+        //: Shows how to greet someone.
+        func greet() {}
+
+        /// Says goodbye.
+        func leave() {}
+        """
+        testFormatting(for: input, output, rule: .docComments)
+    }
+
+    func testDoesntConvertCommentBeforePlaygroundMarkupToDocComments() {
+        let input = """
+        // Not rendered
+        //: Rendered
+        func greet() {}
+        """
+        testFormatting(for: input, rule: .docComments)
+    }
+
+    func testDoesntConvertPlaygroundMarkupBlockToDocComment() {
+        let input = """
+        /*:
+         # Greetings
+         */
+        func greet() {}
+        """
+        testFormatting(for: input, rule: .docComments, exclude: [.blockComments])
+    }
+
     func testConvertNoteCommentsToDocComments() {
         let input = """
         // Does something

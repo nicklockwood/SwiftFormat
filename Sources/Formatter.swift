@@ -496,6 +496,49 @@ public final class Formatter: NSObject {
         ))
     }
 
+    /// Changes made by a single call to the body of a `forEachToken` loop, while formatting a range.
+    private struct Edit {
+        /// The state before the first change
+        let range: Range<Int>
+        let changeCount: Int
+        let enumerationIndex: Int
+        let references: [(AutoUpdatingReference, ClosedRange<Int>)]
+
+        /// The range of the new tokens and the tokens that they replaced, for each change
+        var replacements = [(Range<Int>, [Token])]()
+        var isInsideRange = false
+        var isOutsideRange = false
+    }
+
+    private var recordsEdits = false
+    private var currentEdit: Edit?
+
+    /// Must be called before replacing the tokens in the given range. Does nothing unless formatting a range.
+    private func recordReplacement(of oldRange: Range<Int>, with newTokens: ArraySlice<Token>) {
+        guard recordsEdits, let range, tokens[oldRange] != newTokens else { return }
+
+        var edit = currentEdit ?? Edit(
+            range: range,
+            changeCount: changes.count,
+            enumerationIndex: enumerationIndex,
+            references: autoUpdatingReferences.values.compactMap(\.reference).map { ($0, $0.range) }
+        )
+        currentEdit = nil // Avoids copying `replacements`
+        let index = oldRange.lowerBound
+        let isWhitespace = tokens[oldRange].allSatisfy(\.isSpaceOrLinebreak) && newTokens.allSatisfy(\.isSpaceOrLinebreak)
+        // Copy the replaced tokens, because a slice would keep all of the old tokens in memory
+        edit.replacements.append((index ..< index + newTokens.count, Array(tokens[oldRange])))
+        if range.contains(index) {
+            edit.isInsideRange = true
+        } else if index == range.upperBound, oldRange.isEmpty, edit.isInsideRange || !isWhitespace {
+            // Code added to the end of the range is part of the range
+            edit.isInsideRange = true
+        } else if !isWhitespace {
+            edit.isOutsideRange = true
+        }
+        currentEdit = edit
+    }
+
     private func updateRange(at index: Int, delta: Int) {
         autoUpdatingReferences.updateRanges(at: index, delta: delta)
 
@@ -506,7 +549,7 @@ public final class Formatter: NSObject {
         if index < startIndex {
             startIndex += delta
             endIndex += delta
-        } else if index < endIndex {
+        } else if index < endIndex || (index == endIndex && delta > 0 && currentEdit?.isInsideRange == true) {
             endIndex += delta
         } else {
             return
@@ -578,6 +621,7 @@ public extension Formatter {
 
     /// Replaces the token at the specified index with a new token
     private func replaceToken(at index: AnyIndex, with token: Token, isMove: Bool) {
+        recordReplacement(of: index.index ..< index.index + 1, with: [token])
         if trackChanges, token.string != tokens[index.index].string {
             trackChange(at: index.index, isMove: isMove)
         }
@@ -692,6 +736,7 @@ public extension Formatter {
 
     private func removeToken(at index: AnyIndex, isMove: Bool) {
         let index = index.index
+        recordReplacement(of: index ..< index + 1, with: [])
         trackChange(at: index, isMove: isMove)
         updateRange(at: index, delta: -1)
         tokens.remove(at: index)
@@ -763,6 +808,7 @@ public extension Formatter {
 
     /// Removes the last token
     func removeLastToken() {
+        recordReplacement(of: tokens.endIndex - 1 ..< tokens.endIndex, with: [])
         trackChange(at: tokens.endIndex - 1)
         updateRange(at: tokens.endIndex - 1, delta: -1)
         tokens.removeLast()
@@ -779,8 +825,9 @@ public extension Formatter {
         if tokens.isEmpty {
             return
         }
-        trackChange(at: index, isMove: isMove)
+        recordReplacement(of: index ..< index, with: tokens)
         updateRange(at: index, delta: tokens.count)
+        trackChange(at: index, isMove: isMove) // After updating the range, which may now include the new tokens
         self.tokens.insert(contentsOf: tokens, at: index)
         distinctTokens?.formUnion(tokens)
         mutationCount += 1
@@ -796,8 +843,9 @@ public extension Formatter {
 
     /// Inserts a single token at the specified index
     func insert(_ token: Token, at index: AnyIndex) {
-        trackChange(at: index.index)
+        recordReplacement(of: index.index ..< index.index, with: [token])
         updateRange(at: index.index, delta: 1)
+        trackChange(at: index.index) // After updating the range, which may now include the new token
         tokens.insert(token, at: index.index)
         distinctTokens?.insert(token)
         mutationCount += 1
@@ -828,12 +876,51 @@ public extension Formatter {
             default:
                 break
             }
-            if !onlyWhereEnabled || isEnabled {
+            if !onlyWhereEnabled {
                 body(enumerationIndex, token) // May mutate enumerationIndex
+            } else if isEnabled {
+                undoingPartialEdits {
+                    body(enumerationIndex, token) // May mutate enumerationIndex
+                }
             }
             enumerationIndex += 1
         }
         enumerationIndex = -1
+    }
+
+    /// Calls `body`, and undoes its changes if they affect code on both sides of the edge of the formatting range.
+    ///
+    /// Changes outside of the range are discarded once all of the rules have been applied. If a rule makes
+    /// a single edit that is only partly inside the range, keeping that part can lose code or break the file.
+    /// It is safe to discard changes that only affect whitespace, like the linebreak after the range.
+    private func undoingPartialEdits(_ body: () -> Void) {
+        recordsEdits = range != nil
+        body()
+        recordsEdits = false
+
+        guard let edit = currentEdit else { return }
+        currentEdit = nil
+
+        // Avoid comparing all of the tokens after every edit
+        guard edit.isInsideRange, edit.isOutsideRange, let newRange = range else { return }
+        var oldTokens = tokens
+        for (range, replacedTokens) in edit.replacements.reversed() {
+            oldTokens.replaceSubrange(range, with: replacedTokens)
+        }
+
+        // Tokens may have been replaced with the same tokens
+        guard !tokens[..<newRange.lowerBound].isEqualIgnoringWhitespace(to: oldTokens[..<edit.range.lowerBound]) ||
+            !tokens[newRange.upperBound...].isEqualIgnoringWhitespace(to: oldTokens[edit.range.upperBound...])
+        else { return }
+
+        tokens = oldTokens
+        range = edit.range
+        mutationCount += 1
+        changes.removeSubrange(edit.changeCount...)
+        enumerationIndex = edit.enumerationIndex
+        for (reference, range) in edit.references {
+            reference.range = range
+        }
     }
 
     /// Loops through each token in the array. It is safe to mutate the token
@@ -862,7 +949,9 @@ public extension Formatter {
         {
             enumerationIndex = index
             if isEnabled {
-                body(index, tokens[index]) // May mutate enumerationIndex
+                undoingPartialEdits {
+                    body(index, tokens[index]) // May mutate enumerationIndex
+                }
             }
             enumerationIndex += 1
         }
@@ -1231,6 +1320,12 @@ public extension Formatter {
     /// Unregisters the given reference so it will no longer be notified of modifications.
     internal func unregisterAutoUpdatingReference(_ reference: AutoUpdatingReference) {
         autoUpdatingReferences[ObjectIdentifier(reference)] = nil
+    }
+}
+
+private extension ArraySlice<Token> {
+    func isEqualIgnoringWhitespace(to other: ArraySlice<Token>) -> Bool {
+        lazy.filter { !$0.isSpaceOrLinebreak }.elementsEqual(other.lazy.filter { !$0.isSpaceOrLinebreak })
     }
 }
 

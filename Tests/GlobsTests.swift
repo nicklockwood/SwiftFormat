@@ -12,6 +12,17 @@ import XCTest
 final class GlobsTests: XCTestCase {
     // MARK: glob matching
 
+    func testDecomposedGlobPrefixMatchesComposedPath() throws {
+        let glob = try Glob.regex("/Cafe\u{301}/", NSRegularExpression(pattern: "^File[.]swift$"))
+        XCTAssertTrue(glob.matches("/Café/File.swift"))
+        XCTAssertFalse(glob.matches("/Café/AFile.swift"))
+    }
+
+    func testComposedGlobPrefixMatchesDecomposedPath() throws {
+        let glob = try Glob.regex("/Café/", NSRegularExpression(pattern: "^File[.]swift$"))
+        XCTAssertTrue(glob.matches("/Cafe\u{301}/File.swift"))
+    }
+
     func testExpandWildcardPathWithExactName() {
         let path = "Tokenizer.swift"
         let directory = URL(fileURLWithPath: #file)

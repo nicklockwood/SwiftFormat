@@ -15,7 +15,7 @@ public extension FormatRule {
         orderAfter: [.propertyTypes]
     ) { formatter in
         formatter.forEach(.identifier("init")) { initIndex, _ in
-            guard let dotIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: initIndex, if: {
+            guard let dotIndex = formatter.index(of: .nonSpaceOrLinebreak, before: initIndex, if: {
                       $0.isOperator(".")
                   }),
                   let openParenOrOpenBraceIndex = formatter.index(of: .nonSpaceOrLinebreak, after: initIndex, if: {
@@ -23,7 +23,7 @@ public extension FormatRule {
                   }),
                   let closeParenOrCloseBraceIndex = formatter.endOfScope(at: openParenOrOpenBraceIndex),
                   formatter.last(.nonSpaceOrCommentOrLinebreak, before: closeParenOrCloseBraceIndex) != .delimiter(":"),
-                  let prevIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, before: dotIndex),
+                  let prevIndex = formatter.index(of: .nonSpaceOrLinebreak, before: dotIndex),
                   let prevToken = formatter.token(at: prevIndex),
                   formatter.isValidEndOfType(at: prevIndex),
                   // Find and parse the type that comes before the .init call

@@ -293,6 +293,25 @@ final class ParsingHelpersTests: XCTestCase {
         }
     }
 
+    func testBracesAfterConsumeInStatementNotTreatedAsClosure() {
+        for statement in [
+            "if consume foo {}",
+            "if let foo = consume bar {}",
+            "if bar, consume foo {}",
+            "while let foo = consume bar {}",
+            "for foo in consume bar {}",
+            "switch consume foo {}",
+        ] {
+            let formatter = Formatter(tokenize(statement))
+            XCTAssertFalse(formatter.isStartOfClosure(at: formatter.tokens.count - 2), statement)
+        }
+    }
+
+    func testTrailingClosureAfterConsumeTreatedAsClosure() {
+        let formatter = Formatter(tokenize("let foo = consume bar.map { $0 }"))
+        XCTAssertTrue(formatter.isStartOfClosure(at: 12))
+    }
+
     func testClosureInIfCondition() {
         let formatter = Formatter(tokenize("""
         if let btn = btns.first { !$0.isHidden } {}
@@ -4035,6 +4054,48 @@ final class ParsingHelpersTests: XCTestCase {
         let function = try XCTUnwrap(formatter.parseFunctionDeclaration(keywordIndex: 0))
         XCTAssertEqual(function.returnType?.string, "Int")
         XCTAssertNotNil(function.bodyRange)
+    }
+
+    func testParseFunctionDeclarationArgumentsWithLabelsOnSeparateLines() {
+        let input = """
+        func foo(
+            bar
+            baz: Bar,
+            _ // quux
+            quux: Quux
+        ) {}
+        """
+
+        let formatter = Formatter(tokenize(input))
+        let arguments = formatter.parseFunctionDeclarationArguments(startOfScope: 3)
+
+        XCTAssertEqual(arguments.map(\.externalLabel), ["bar", nil])
+        XCTAssertEqual(arguments.map(\.internalLabel), ["baz", "quux"])
+        XCTAssertEqual(arguments.map { $0.externalLabelIndex.map { formatter.tokens[$0].string } }, ["bar", "_"])
+    }
+
+    func testParseFunctionDeclarationArgumentsWithQualifiedAttributes() {
+        let input = """
+        func foo(
+            @Foo.Builder bar: Bar,
+            @Foo.Builder
+            baz: Baz,
+            @Foo.Builder
+            with quux: Quux,
+            @Foo::Builder
+            corge: Corge,
+            @Foo::Bar.Builder grault: Grault,
+            @Foo::Builder
+            of garply: Garply
+        ) {}
+        """
+
+        let formatter = Formatter(tokenize(input))
+        let arguments = formatter.parseFunctionDeclarationArguments(startOfScope: 3)
+
+        XCTAssertEqual(arguments.map(\.externalLabel), ["bar", "baz", "with", "corge", "grault", "of"])
+        XCTAssertEqual(arguments.map(\.internalLabel), ["bar", "baz", "quux", "corge", "grault", "garply"])
+        XCTAssertEqual(arguments.map(\.externalLabelIndex).map { $0 == nil }, [true, true, false, true, true, false])
     }
 
     func testParseFunctionDeclarationWithEffects() throws {

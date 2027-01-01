@@ -1281,7 +1281,7 @@ extension Formatter {
         switch keyword {
         case let name where name.hasPrefix("#") || excluding.contains(name):
             fallthrough
-        case "in", "is", "as", "try", "await":
+        case "in", "is", "as", "try", "await", "consume":
             return indexOfLastSignificantKeyword(at: index - 1, excluding: excluding)
         default:
             return index
@@ -4708,9 +4708,11 @@ extension Formatter {
             var externalLabelIndex = internalLabelIndex
             var hasExplicitExternalLabel = false
 
-            if let possibleExternalLabelIndex = index(of: .nonSpaceOrComment, before: internalLabelIndex),
+            // The labels can be on separate lines
+            if let possibleExternalLabelIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: internalLabelIndex),
                tokens[possibleExternalLabelIndex].isIdentifier || tokens[possibleExternalLabelIndex].string == "_",
-               !tokens[possibleExternalLabelIndex].isAttribute
+               // Exclude attributes, including the end of a qualified name like `@Foo.Builder content: Content`
+               startOfAttribute(at: possibleExternalLabelIndex) == nil
             {
                 externalLabelIndex = possibleExternalLabelIndex
                 hasExplicitExternalLabel = true

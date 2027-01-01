@@ -295,7 +295,7 @@ struct SourceFileIndex: Codable, Equatable {
         }
     }
 
-    static let cacheVersion = 19
+    static let cacheVersion = 18
 
     var contentHash: String
     var moduleIdentifiers: [String]

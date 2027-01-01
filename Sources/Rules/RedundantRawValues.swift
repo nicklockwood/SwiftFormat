@@ -35,7 +35,9 @@ public extension FormatRule {
                 }), formatter.token(at: quoteIndex + 2) == .endOfScope("\"") {
                     // Canonically equivalent strings can have different bytes when serialized.
                     let name = formatter.tokens[nameIndex].unescaped()
-                    if name.utf8.elementsEqual(formatter.tokens[quoteIndex + 1].string.utf8) {
+                    if name.utf8.elementsEqual(formatter.tokens[quoteIndex + 1].string.utf8),
+                       formatter.isEnabled(in: nameIndex ... quoteIndex + 2)
+                    {
                         formatter.removeTokens(in: nameIndex + 1 ... quoteIndex + 2)
                         index = nameIndex
                     } else {

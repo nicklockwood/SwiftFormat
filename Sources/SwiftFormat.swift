@@ -173,7 +173,6 @@ public func enumerateFiles(withInputURLs inputURLs: [URL],
                            skipped: FileEnumerationHandler? = nil,
                            handler: @escaping FileEnumerationHandler) -> [Error]
 {
-    let manager = FileManager.default
     let keys: [URLResourceKey] = [
         .isRegularFileKey, .isDirectoryKey,
         .isAliasFileKey, .isSymbolicLinkKey,
@@ -299,8 +298,8 @@ public func enumerateFiles(withInputURLs inputURLs: [URL],
             let options = tempOptions
             let fileOptions = options.fileOptions ?? .default
             let enumerationOptions: FileManager.DirectoryEnumerationOptions = .skipsHiddenFiles
-            guard let files = try? manager.contentsOfDirectory(
-                at: inputURL, includingPropertiesForKeys: keys, options: enumerationOptions
+            guard let files = try? directoryContents(
+                at: inputURL, keys: keys, options: enumerationOptions
             ) else {
                 onComplete { throw FormatError.reading("Failed to read contents of directory at \(inputURL.path)") }
                 return
@@ -589,7 +588,7 @@ public func offsetForToken(at index: Int, in tokens: [Token], tabWidth: Int) -> 
 
 /// Get token index for offset
 public func tokenIndex(for offset: SourceOffset, in tokens: [Token], tabWidth: Int) -> Int {
-    var tokenIndex = 0, line = 1
+    var tokenIndex = 0, line = 0
     for index in tokens.indices {
         guard case let .linebreak(_, originalLine) = tokens[index] else {
             continue
@@ -619,12 +618,14 @@ public func tokenIndexForOffset(_ offset: SourceOffset, in tokens: [Token], tabW
 
 /// Get token index range for line range
 public func tokenRange(forLineRange lineRange: ClosedRange<Int>, in tokens: [Token]) -> Range<Int> {
-    let startOffset = SourceOffset(line: lineRange.lowerBound, column: 0)
-    let endOffset = SourceOffset(line: lineRange.upperBound + 1, column: 0)
-    // NOTE: tab width is not relevant for line-based offsets
-    let tokenStart = max(0, tokenIndex(for: startOffset, in: tokens, tabWidth: 1) - 1)
-    let tokenEnd = max(tokenStart, tokenIndex(for: endOffset, in: tokens, tabWidth: 1) - 1)
-    return tokenStart ..< tokenEnd
+    /// Exclude the linebreak before the given line, which doesn't exist if the line is past the end of the file
+    func endOfLine(before line: Int) -> Int {
+        // NOTE: tab width is not relevant for line-based offsets
+        let index = tokenIndex(for: SourceOffset(line: line, column: 0), in: tokens, tabWidth: 1)
+        return index < tokens.endIndex || tokens.last?.isLinebreak == true ? max(0, index - 1) : index
+    }
+    let tokenStart = endOfLine(before: lineRange.lowerBound)
+    return tokenStart ..< max(tokenStart, endOfLine(before: lineRange.upperBound + 1))
 }
 
 /// Get new offset for an original offset (before formatting)
@@ -1008,6 +1009,22 @@ public func expandPath(_ path: String, in directory: String) -> URL {
         return URL(fileURLWithPath: nsPath as String).standardized
     }
     return URL(fileURLWithPath: directory, isDirectory: true).appendingPathComponent(path).standardized
+}
+
+func directoryContents(at directory: URL,
+                       keys: [URLResourceKey],
+                       options: FileManager.DirectoryEnumerationOptions = []) throws -> [URL]
+{
+    let files = try FileManager.default.contentsOfDirectory(
+        at: directory, includingPropertiesForKeys: keys, options: options
+    )
+    // Foundation can resolve symlinks in the parent. Keep the path used by input and exclusion globs.
+    guard let first = files.first, first.deletingLastPathComponent().path != directory.path else {
+        return files
+    }
+    return files.map {
+        directory.appendingPathComponent($0.lastPathComponent, isDirectory: $0.hasDirectoryPath)
+    }
 }
 
 func getResourceValues(for url: URL, keys: [URLResourceKey]) throws -> URLResourceValues {

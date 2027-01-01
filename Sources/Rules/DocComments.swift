@@ -160,6 +160,12 @@ extension Formatter {
             if case let .commentBody(body)? = next(.nonSpace, after: index), body.isCommentDirective {
                 return nil
             }
+
+            // Also preserve playground markup like `//: Foo` or `/*: Foo */`,
+            // which isn't rendered if it's converted to a doc comment.
+            if case let .commentBody(body)? = token(at: index + 1), body.hasPrefix(":") {
+                return nil
+            }
         }
 
         // Check if this token defines a declaration that supports doc comments

@@ -33,7 +33,7 @@ public extension FormatRule {
             var chevronIndex: Int?
             outer: while index < endIndex {
                 switch formatter.tokens[index] {
-                case .operator("&&", .infix):
+                case .operator("&&", .infix) where formatter.isEnabled(at: index):
                     let endOfGroup = formatter.index(of: .delimiter(","), after: index) ?? endIndex
                     if formatter.conditionHasLowerPrecedenceThanAnd(in: index + 1 ..< endOfGroup) {
                         index = endOfGroup

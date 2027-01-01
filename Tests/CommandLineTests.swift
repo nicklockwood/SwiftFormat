@@ -2900,7 +2900,7 @@ final class CommandLineTests: XCTestCase {
 
     // MARK: file list
 
-    func testParseFileList() {
+    func testParseFileList() throws {
         let source = """
         #foo
         Package.swift #bar
@@ -2909,11 +2909,69 @@ final class CommandLineTests: XCTestCase {
         Sources/FormatRule.swift
         CommandLineTool/*.swift
         """
-        XCTAssertEqual(try parseFileList(source, in: projectDirectory.path), [
-            URL(fileURLWithPath: "\(projectDirectory.path)/Package.swift"),
-            URL(fileURLWithPath: "\(projectDirectory.path)/Sources/FormatRule.swift"),
-            URL(fileURLWithPath: "\(projectDirectory.path)/CommandLineTool/main.swift"),
+        let files = try parseFileList(source, in: projectDirectory.path)
+        XCTAssertTrue(files.allSatisfy(\.isFileURL))
+        // Directory enumeration may return canonically equivalent paths with different URL encodings.
+        XCTAssertEqual(files.map(\.path), [
+            "\(projectDirectory.path)/Package.swift",
+            "\(projectDirectory.path)/Sources/FormatRule.swift",
+            "\(projectDirectory.path)/CommandLineTool/main.swift",
         ])
+    }
+
+    #if os(macOS)
+        func testFileListGlobBelowSymlinkMatchesLiteralPath() throws {
+            try withTmpDirectory(["Project/Sources/Nested/Input.swift": ""]) { root in
+                let link = root.appendingPathComponent("Current")
+                try FileManager.default.createSymbolicLink(at: link, withDestinationURL: root.appendingPathComponent("Project"))
+                let directory = link.appendingPathComponent("Sources").path
+                let literal = try parseFileList("Nested/Input.swift", in: directory)
+                XCTAssertEqual(try parseFileList("**/Input*.swift", in: directory).map(\.path), literal.map(\.path))
+            }
+        }
+
+        func testExcludeFileInDirectoryMatchedBelowSymlink() throws {
+            CLI.print = { _, _ in }
+            try withTmpDirectory([
+                "Project/Sources/Nested/Input.swift": "let x=1\n",
+                "Project/Sources/Nested/Skip.swift": "let x=1\n",
+            ]) { root in
+                let link = root.appendingPathComponent("Current")
+                try FileManager.default.createSymbolicLink(at: link, withDestinationURL: root.appendingPathComponent("Project"))
+                let arguments = ["", "Current/Sources/Nes*", "--exclude", "Current/Sources/Nested/Skip.swift",
+                                 "--rules", "spaceAroundOperators", "--cache", "ignore"]
+                XCTAssertEqual(processArguments(arguments, in: root.path), .ok)
+                let nested = link.appendingPathComponent("Sources/Nested")
+                XCTAssertEqual(try String(contentsOf: nested.appendingPathComponent("Input.swift")), "let x = 1\n")
+                XCTAssertEqual(try String(contentsOf: nested.appendingPathComponent("Skip.swift")), "let x=1\n")
+            }
+        }
+
+        func testFileListAndExclusionsUseSamePathUnderPrivateDirectory() throws {
+            try withTmpDirectory(["Input.swift": ""]) { directory in
+                let path = try XCTUnwrap(directory.resourceValues(forKeys: [.canonicalPathKey]).canonicalPath)
+                let input = directory.appendingPathComponent("Input.swift").standardizedFileURL
+                for pattern in ["Input.swift", "*.swift"] {
+                    let globs = expandGlobs(pattern, in: path)
+                    XCTAssertTrue(FileOptions(excludedGlobs: globs).shouldSkipFile(input))
+                    XCTAssertEqual(try matchGlobs(globs, in: directory.standardizedFileURL.path).map(\.path), [input.path])
+                    XCTAssertEqual(try parseFileList(pattern, in: path).map(\.path), [input.path])
+                }
+            }
+        }
+    #endif
+
+    func testFileListGlobInUnicodeDirectory() throws {
+        CLI.print = { _, _ in }
+        try withTmpFiles([
+            "Café/Input.swift": "let x=1\n",
+            "Café/files.txt": "Input*.swift\n",
+        ]) { url in
+            let fileList = url.deletingLastPathComponent().appendingPathComponent("files.txt")
+            let arguments = ["", "--filelist", fileList.path, "--rules", "spaceAroundOperators", "--cache", "ignore"]
+            XCTAssertEqual(processArguments(arguments, in: ""), .ok)
+            XCTAssertEqual(try String(contentsOf: url), "let x = 1\n")
+        }
     }
 
     // MARK: script input files
@@ -5154,5 +5212,22 @@ final class CommandLineTests: XCTestCase {
         XCTAssert(output.contains("(deprecated:"), "Expected '(deprecated:' in output for \(deprecatedRule.name)")
         XCTAssertFalse(output.contains("(enabled by default)"))
         XCTAssertFalse(output.contains("(disabled by default)"))
+    }
+
+    // MARK: line range
+
+    func testLineRangeSkipsEditThatEndsOutsideRange() throws {
+        CLI.print = { _, _ in }
+        let input = "if foo {\n    if bar { baaz() }\n}\nif foo {\n    if bar { baaz() }\n}"
+        try withTmpFiles(["foo.swift": input]) { url in
+            for (lineRange, output) in [
+                ("1,2", input),
+                ("2,6", "if foo {\n    if bar { baaz() }\n}\nif foo, bar { baaz() }"),
+            ] {
+                let arguments = ["", url.path, "--line-range", lineRange, "--rules", "nestedIf", "--cache", "ignore"]
+                XCTAssertEqual(processArguments(arguments, in: ""), .ok)
+                XCTAssertEqual(try String(contentsOf: url), output)
+            }
+        }
     }
 }

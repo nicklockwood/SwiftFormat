@@ -974,12 +974,13 @@ extension Formatter {
                     insertLinebreak(at: nextIndex)
                     endOfScope += 1
                 }
-                if nextIndex + 1 < endOfScope, next(.nonSpace, after: nextIndex)?.isLinebreak == false {
+                if nextIndex + 1 < endOfScope,
+                   let nextNonSpaceIndex = self.index(of: .nonSpace, after: nextIndex),
+                   !tokens[nextNonSpaceIndex].isLinebreak,
+                   !isCommentedCode(at: nextNonSpaceIndex)
+                {
                     var indent = indent
-                    if let nextNonSpaceIndex = self.index(of: .nonSpace, after: nextIndex),
-                       nextNonSpaceIndex < endOfScope,
-                       !isCommentedCode(at: nextNonSpaceIndex)
-                    {
+                    if nextNonSpaceIndex < endOfScope {
                         indent += options.indent
                     }
                     endOfScope += insertSpace(indent, at: nextIndex + 1)
@@ -1199,13 +1200,14 @@ extension Formatter {
                     return
                 }
 
-                // Don't wrap empty parameter lists for trivial functions
-                // like `func foo() {`, but allow wrapping if the function has
-                // a return type, effects, generics, etc.
-                if index(of: .nonSpaceOrCommentOrLinebreak, in: i + 1 ..< endOfScope) == nil,
+                // Keep empty parameter lists together when the signature fits without the break,
+                // or when there is no return type or effects to wrap.
+                if !hasSomeArguments,
+                   tokens[(i + 1) ..< endOfScope].allSatisfy(\.isSpaceOrLinebreak),
                    isParameterList(at: i),
-                   let nextTokenIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: endOfScope),
-                   tokens[nextTokenIndex] == .startOfScope("{")
+                   next(.nonSpaceOrCommentOrLinebreak, after: endOfScope) == .startOfScope("{") ||
+                   (maxWidth > 0 && lineLength(upTo: i + 1) +
+                       lineLength(from: endOfScope, upTo: self.endOfLine(at: endOfScope)) <= maxWidth)
                 {
                     if isEnabled {
                         // Unwrap linebreak before closing paren
@@ -2022,6 +2024,9 @@ extension Formatter {
                 break loop
             case let .keyword(name) where ["is", "as", "try", "await"].contains(name):
                 break
+            case .identifier("any") where prevToken.isIdentifier:
+                // An existential type after a cast, like `foo as? any Bar`
+                break
             case .endOfScope("}") where prevToken.isOperator(ofType: .infix) || (
                 // A member chain continuing on the next line, e.g. `}` followed by `.connect(...)`
                 prevToken.isLinebreak && next(.nonSpaceOrCommentOrLinebreak, after: i)?.isOperator(ofType: .infix) == true
@@ -2046,7 +2051,10 @@ extension Formatter {
                     }
                     break loop
                 }
-                if prevToken != .startOfScope("("), prevToken != .startOfScope("[") {
+                if prevToken != .startOfScope("("), prevToken != .startOfScope("["),
+                   // The `?` or `!` of `as?` and `as!` belongs to the cast
+                   last(.nonSpaceOrComment, before: i) != .keyword("as")
+                {
                     fallthrough
                 }
             case .operator(_, .postfix), .identifier, .number,
@@ -2055,6 +2063,8 @@ extension Formatter {
                 switch prevToken {
                 case .operator(_, .infix), .operator(_, .postfix), .stringBody, .linebreak,
                      .startOfScope("<"), .startOfScope("["), .startOfScope("("),
+                     // A cast like `foo as Bar` or `foo is Bar` continues the expression
+                     .keyword("as"), .keyword("is"),
                      _ where currentScope(at: i + 1)?.isMultilineStringDelimiter == true:
                     break
                 default:

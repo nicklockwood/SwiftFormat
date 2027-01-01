@@ -59,6 +59,7 @@ let ruleRegistry: [String: FormatRule] = [
     "ifExpressions": .ifExpressions,
     "implicitMemberExpressions": .implicitMemberExpressions,
     "indent": .indent,
+    "inheritanceClauses": .inheritanceClauses,
     "initCoderUnavailable": .initCoderUnavailable,
     "isEmpty": .isEmpty,
     "leadingDelimiters": .leadingDelimiters,

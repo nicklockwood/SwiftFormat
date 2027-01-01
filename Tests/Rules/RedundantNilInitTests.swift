@@ -658,4 +658,14 @@ final class RedundantNilInitTests: XCTestCase {
         testFormatting(for: input, output, rule: .redundantNilInit,
                        options: options)
     }
+
+    func testPreservesNilInitInTypeConformingToCodableThroughProtocolComposition() {
+        let input = """
+        struct Foo: Codable & Equatable {
+            var bar: Int? = nil
+        }
+        """
+        let options = FormatOptions(inheritanceClauses: .protocolComposition)
+        testFormatting(for: input, rule: .redundantNilInit, options: options)
+    }
 }

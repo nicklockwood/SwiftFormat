@@ -138,6 +138,7 @@
 * [emptyExtensions](#emptyExtensions)
 * [forWhere](#forWhere)
 * [ifExpressions](#ifExpressions)
+* [inheritanceClauses](#inheritanceClauses)
 * [isEmpty](#isEmpty)
 * [markTypes](#markTypes)
 * [noExplicitOwnership](#noExplicitOwnership)
@@ -1967,6 +1968,38 @@ let d = Foo(
 With `--xcode-indentation enabled`, the member chain after the standalone `]`
 in the array example is indented one level. Chains after a standalone `)`
 or `}` remain aligned with that line, as shown above.
+
+</details>
+<br/>
+
+## inheritanceClauses
+
+Use a consistent style for inheritance clauses with multiple types.
+
+Option | Description
+--- | ---
+`--inheritance-clauses` | Style for inheritance clauses with multiple types: "comma-separated" (default) or "protocol-composition"
+`--inheritance-clause-types` | Declarations to update inheritance clauses of (default: `class,actor,struct,enum,protocol,extension`)
+
+<details>
+<summary>Examples</summary>
+
+`--inheritance-clauses comma-separated` (default)
+
+```diff
+- struct Foo: Hashable & Identifiable {}
++ struct Foo: Hashable, Identifiable {}
+```
+
+`--inheritance-clauses protocol-composition`
+
+```diff
+- struct Foo: Hashable, Identifiable {}
++ struct Foo: Hashable & Identifiable {}
+
+- enum Bar: String, Hashable, Identifiable {}
++ enum Bar: String, Hashable & Identifiable {}
+```
 
 </details>
 <br/>

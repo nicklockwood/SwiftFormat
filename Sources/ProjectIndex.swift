@@ -149,12 +149,17 @@ struct SourceFileIndex: Codable, Equatable {
         var name: String
         /// The visibility the type is declared with, or inherits from the extension it's declared in.
         var visibility: String
-        var isProtocol: Bool = false
+        /// The keyword the type is declared with, like `class` or `protocol`
+        var keyword: String
         var isGeneric: Bool = false
         var isResultBuilder: Bool = false
         var isDynamicMemberLookup: Bool = false
         var isNoncopyable: Bool = false
         var isUsableFromInline: Bool = false
+
+        var isProtocol: Bool {
+            keyword == "protocol"
+        }
     }
 
     struct ClassInheritance: Codable, Equatable {
@@ -295,7 +300,7 @@ struct SourceFileIndex: Codable, Equatable {
         }
     }
 
-    static let cacheVersion = 17
+    static let cacheVersion = 18
 
     var contentHash: String
     var moduleIdentifiers: [String]
@@ -734,7 +739,7 @@ struct ProjectIndex {
             guard let file = files[path] else { return nil }
             let types = file.typeDeclarations
                 .map {
-                    "\($0.name):\($0.visibility):\($0.isProtocol):\($0.isGeneric):\($0.isResultBuilder):\($0.isDynamicMemberLookup):\($0.isNoncopyable):\($0.isUsableFromInline)"
+                    "\($0.name):\($0.visibility):\($0.keyword):\($0.isGeneric):\($0.isResultBuilder):\($0.isDynamicMemberLookup):\($0.isNoncopyable):\($0.isUsableFromInline)"
                 }
                 .sorted()
                 .joined(separator: ",")
@@ -1096,6 +1101,20 @@ struct ProjectIndex {
         return moduleIdentifiers.allSatisfy { moduleIdentifier in
             typeVisibilitiesByModule[moduleIdentifier]?.value[name] != nil
         }
+    }
+
+    /// Whether the given type is declared as a class in the project. Types in the current file's modules
+    /// take precedence, since they shadow types with the same name in other modules.
+    func isClass(named name: String) -> Bool {
+        func types(in moduleIdentifiers: [String]) -> [SourceFileIndex.TypeDeclaration] {
+            moduleIdentifiers.flatMap { typesByModule[TypeKey(moduleIdentifier: $0, name: name)] ?? [] }
+        }
+
+        var declarations = types(in: currentModuleIdentifiers)
+        if declarations.isEmpty {
+            declarations = types(in: Array(typeVisibilitiesByModule.keys))
+        }
+        return !declarations.isEmpty && declarations.allSatisfy { $0.keyword == "class" }
     }
 
     func declarationCountsAreUnambiguous(for shortName: String) -> Bool {
@@ -1867,7 +1886,7 @@ func makeSourceFileIndex(
                 typeDeclarations.append(.init(
                     name: name,
                     visibility: declaration.indexedTypeVisibility.rawValue,
-                    isProtocol: typeDeclaration.keyword == "protocol",
+                    keyword: typeDeclaration.keyword,
                     isGeneric: typeDeclaration.genericParameters != nil ||
                         declaration.parentDeclarations.contains(where: {
                             $0.asTypeDeclaration?.genericParameters != nil || $0.keyword == "extension"

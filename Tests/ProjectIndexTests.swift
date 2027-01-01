@@ -1470,11 +1470,11 @@ final class ProjectIndexTests: XCTestCase {
         )
 
         XCTAssertEqual(index.typeDeclarations, [
-            .init(name: "Foo.Inherited", visibility: "public", isGeneric: true),
-            .init(name: "Foo.Inherited.Nested", visibility: "internal", isGeneric: true),
-            .init(name: "Foo.Explicit", visibility: "internal", isGeneric: true),
-            .init(name: "Foo.Hidden", visibility: "fileprivate", isGeneric: true),
-            .init(name: "Bar", visibility: "private", isProtocol: true),
+            .init(name: "Foo.Inherited", visibility: "public", keyword: "struct", isGeneric: true),
+            .init(name: "Foo.Inherited.Nested", visibility: "internal", keyword: "struct", isGeneric: true),
+            .init(name: "Foo.Explicit", visibility: "internal", keyword: "struct", isGeneric: true),
+            .init(name: "Foo.Hidden", visibility: "fileprivate", keyword: "struct", isGeneric: true),
+            .init(name: "Bar", visibility: "private", keyword: "protocol"),
         ])
     }
 
@@ -1488,11 +1488,47 @@ final class ProjectIndexTests: XCTestCase {
             moduleIdentifiers: ["App"]
         )
 
-        XCTAssertEqual(SourceFileIndex.cacheVersion, 17)
+        XCTAssertEqual(SourceFileIndex.cacheVersion, 18)
         XCTAssertEqual(try JSONDecoder().decode(
             SourceFileIndex.self,
             from: JSONEncoder().encode(index)
         ), index)
+    }
+
+    func testIsClass() {
+        func isClass(_ name: String, moduleIdentifiers: [String] = ["App"]) -> Bool {
+            var projectIndex = ProjectIndex(files: [
+                "/Project/App.swift": makeSourceFileIndex(
+                    from: """
+                    class Foo {
+                        class Nested {}
+                    }
+
+                    struct Bar {}
+                    protocol Shadowed {}
+                    """,
+                    moduleIdentifiers: ["App"]
+                ),
+                "/Project/Core.swift": makeSourceFileIndex(
+                    from: """
+                    open class Base {}
+                    open class Shadowed {}
+                    """,
+                    moduleIdentifiers: ["Core"]
+                ),
+            ])
+            projectIndex.currentModuleIdentifiers = moduleIdentifiers
+            return projectIndex.isClass(named: name)
+        }
+
+        XCTAssertTrue(isClass("Foo"))
+        XCTAssertTrue(isClass("Foo.Nested"))
+        XCTAssertTrue(isClass("Base"))
+        XCTAssertFalse(isClass("Bar"))
+        XCTAssertFalse(isClass("Nested"))
+        XCTAssertFalse(isClass("Unknown"))
+        XCTAssertFalse(isClass("Shadowed"))
+        XCTAssertTrue(isClass("Shadowed", moduleIdentifiers: ["Core"]))
     }
 
     func testDeclarationFingerprintIncludesTypeConformancesAndProtocolInheritance() {

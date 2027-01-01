@@ -98,9 +98,11 @@ public extension FormatRule {
             // If this declaration is extension, check if it has any conformances
             var conformanceNames: String?
             if declaration.keyword == "extension" {
-                let conformances = typeDeclaration.conformances.map(\.conformance)
-                if !conformances.isEmpty {
-                    conformanceNames = conformances.map(\.string).joined(separator: ", ")
+                // Preserve whether the conformances are written as `Foo, Bar` or `Foo & Bar`
+                for (conformance, index) in typeDeclaration.conformances {
+                    let isInComposition = formatter.last(.nonSpaceOrCommentOrLinebreak, before: index) == .operator("&", .infix)
+                    let separator = isInComposition ? " & " : ", "
+                    conformanceNames = conformanceNames.map { $0 + separator + conformance.string } ?? conformance.string
                 }
             }
 

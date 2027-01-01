@@ -1146,6 +1146,15 @@ final class ArgumentsTests: XCTestCase {
         }
     }
 
+    func testParseInvalidInheritanceClauseType() throws {
+        XCTAssertThrowsError(try Options(["inheritance-clause-types": "struct,protocols"], in: "")) { error in
+            XCTAssertEqual(
+                "\(error)",
+                "Unsupported --inheritance-clause-types value 'protocols'. Did you mean 'protocol'?"
+            )
+        }
+    }
+
     func testParseSpecifierOrderOption() throws {
         let options = try Options(["specifier-order": "private(set),public"], in: "")
         XCTAssertEqual(options.formatOptions?.modifierOrder, ["private(set)", "public"])

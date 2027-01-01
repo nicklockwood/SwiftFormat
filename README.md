@@ -1219,6 +1219,8 @@ Known issues
 
 * The `redundantEquatable` rule may incorrectly remove a `==` implementation that intentionally overrides a default `==` provided by another protocol. For example, `Strideable` provides a default `==` implementation derived from `distance(to:)`, and a type may override it with a custom `==`. SwiftFormat handles this case when the `Strideable` conformance is defined in the same file, but it cannot detect conformances in a different file, nor default `==` implementations provided by other protocols. As a workaround you can use the `// swiftformat:disable:next redundantEquatable` comment directive to disable the rule for the affected type (or just disable the `redundantEquatable` rule completely).
 
+* When using `--inheritance-clauses comma-separated`, the `inheritanceClauses` rule moves a class's superclass to the start of its inheritance clause, since `class Foo: Bar, Superclass` doesn't compile. If the superclass is declared outside of the project (e.g. `class Foo: Bar & UIViewController`), the rule can't tell which of the types is the superclass, so it preserves the order of the types. If this causes a build failure, move the superclass to the start of the inheritance clause manually.
+
 
 Tip Jar
 -----------

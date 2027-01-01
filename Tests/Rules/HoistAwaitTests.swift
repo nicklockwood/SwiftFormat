@@ -437,6 +437,28 @@ final class HoistAwaitTests: XCTestCase {
                        options: FormatOptions(swiftVersion: "5.5"))
     }
 
+    func testHoistAwaitBeforeOptionalCast() {
+        let input = """
+        let foo = bar as? Baz == quux(await corge())
+        """
+        let output = """
+        let foo = await bar as? Baz == quux(corge())
+        """
+        testFormatting(for: input, output, rule: .hoistAwait,
+                       options: FormatOptions(swiftVersion: "5.5"))
+    }
+
+    func testHoistAwaitBeforeTypeCheckAfterTry() {
+        let input = """
+        let foo = try bar is Baz == quux(await corge())
+        """
+        let output = """
+        let foo = try await bar is Baz == quux(corge())
+        """
+        testFormatting(for: input, output, rule: .hoistAwait,
+                       options: FormatOptions(swiftVersion: "5.5"))
+    }
+
     func testNoHoistAwaitOutOfClosureCaptureList() {
         let input = """
         let foo = { [bar = await baz()] in

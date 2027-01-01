@@ -447,6 +447,36 @@ final class InheritanceClausesTests: XCTestCase {
         XCTAssertEqual(sourceCode(for: result.tokens), output)
     }
 
+    func testMovesSuperclassNestedInGenericTypeToStartOfCommaSeparatedList() {
+        let input = """
+        enum Outer<Value> {
+            class Base {}
+        }
+
+        class Foo: Hashable & Outer<[Int: Set<Int>]>.Base {}
+        """
+        let output = """
+        enum Outer<Value> {
+            class Base {}
+        }
+
+        class Foo: Outer<[Int: Set<Int>]>.Base, Hashable {}
+        """
+        testFormatting(for: input, output, rule: .inheritanceClauses)
+    }
+
+    func testMovesSuperclassQualifiedByModuleNameToStartOfCommaSeparatedList() {
+        let input = """
+        class Base {}
+        class Foo: Hashable & App.Base {}
+        """
+        let output = """
+        class Base {}
+        class Foo: App.Base, Hashable {}
+        """
+        testFormatting(for: input, output, rule: .inheritanceClauses)
+    }
+
     func testPreservesOrderOfTypesNotKnownToBeSuperclass() {
         let input = """
         protocol Bar {}

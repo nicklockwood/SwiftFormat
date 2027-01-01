@@ -26,7 +26,7 @@ public extension FormatRule {
             case .commaSeparated:
                 formatter.separateInheritedTypesWithCommas(inheritedTypes, isSuperclass: { type in
                     keyword.string == "class" && project.isClass(
-                        named: String(type.string.prefix { $0 != "<" }),
+                        named: formatter.nameWithoutGenericArguments(type),
                         enclosingTypes: formatter.namesOfEnclosingTypes(at: keywordIndex)
                     )
                 })
@@ -84,6 +84,21 @@ extension Formatter {
     func namesOfEnclosingTypes(at index: Int) -> [String] {
         guard let type = parseEnclosingType(containing: index) else { return [] }
         return namesOfEnclosingTypes(at: type.keywordIndex) + [type.name].compactMap { $0 }
+    }
+
+    /// The name of the given type without any generic arguments, like `Foo.Bar` for `Foo<Int>.Bar`
+    func nameWithoutGenericArguments(_ type: TypeName) -> String {
+        var name = ""
+        var nextIndex: Int? = type.range.lowerBound
+        while let index = nextIndex, type.range.contains(index) {
+            // Skip from the `<` to the `>`
+            let endOfArguments = tokens[index] == .startOfScope("<") ? endOfScope(at: index) : nil
+            if endOfArguments == nil {
+                name += tokens[index].string
+            }
+            nextIndex = self.index(of: .nonSpaceOrCommentOrLinebreak, after: endOfArguments ?? index)
+        }
+        return name
     }
 
     /// Converts `Foo & Bar` to `Foo, Bar`

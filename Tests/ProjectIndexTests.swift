@@ -1537,6 +1537,12 @@ final class ProjectIndexTests: XCTestCase {
         XCTAssertFalse(isClass("Unknown"))
         XCTAssertFalse(isClass("Shadowed"))
         XCTAssertTrue(isClass("Shadowed", moduleIdentifiers: ["Core"]))
+        XCTAssertTrue(isClass("Core.Base"))
+        XCTAssertTrue(isClass("App.Foo.Nested"))
+        XCTAssertTrue(isClass("Core.Shadowed"))
+        XCTAssertFalse(isClass("App.Bar"))
+        XCTAssertFalse(isClass("Foo.Base"))
+        XCTAssertFalse(isClass("Core.Unknown"))
     }
 
     func testDeclarationFingerprintIncludesTypeConformancesAndProtocolInheritance() {

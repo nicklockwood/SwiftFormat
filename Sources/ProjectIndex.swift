@@ -1106,21 +1106,35 @@ struct ProjectIndex {
     /// Whether the given type is declared as a class in the project, when referenced from within the given
     /// enclosing types (from outer-most to inner-most).
     func isClass(named name: String, enclosingTypes: [String] = []) -> Bool {
+        /// Returns `nil` if the type isn't declared in any of the given modules
+        func isDeclaredAsClass(_ name: String, in moduleIdentifiers: [String]) -> Bool? {
+            let declarations = moduleIdentifiers.flatMap {
+                typesByModule[TypeKey(moduleIdentifier: $0, name: name)] ?? []
+            }
+            return declarations.isEmpty ? nil : declarations.allSatisfy { $0.keyword == "class" }
+        }
+
         // Types in an inner scope, or in the current file's modules, shadow other types with the same name
         let names = enclosingTypes.indices.reversed().map {
             (enclosingTypes[...$0] + [name]).joined(separator: ".")
         } + [name]
-        for moduleIdentifiers in [currentModuleIdentifiers, Array(typeVisibilitiesByModule.keys)] {
+        let allModules = Array(typeVisibilitiesByModule.keys)
+        for moduleIdentifiers in [currentModuleIdentifiers, allModules] {
             for name in names {
-                let declarations = moduleIdentifiers.flatMap {
-                    typesByModule[TypeKey(moduleIdentifier: $0, name: name)] ?? []
-                }
-                if !declarations.isEmpty {
-                    return declarations.allSatisfy { $0.keyword == "class" }
+                if let isClass = isDeclaredAsClass(name, in: moduleIdentifiers) {
+                    return isClass
                 }
             }
         }
-        return false
+
+        // The first component could be a module name, like `Core.Foo`. Module identifiers don't always include
+        // the name of the module, so look in the other modules first since that's what qualified names usually refer to.
+        guard let endOfModuleName = name.firstIndex(of: ".") else { return false }
+        let unqualifiedName = String(name[name.index(after: endOfModuleName)...])
+        let otherModules = allModules.filter { !currentModuleIdentifiers.contains($0) }
+        return isDeclaredAsClass(unqualifiedName, in: otherModules)
+            ?? isDeclaredAsClass(unqualifiedName, in: currentModuleIdentifiers)
+            ?? false
     }
 
     func declarationCountsAreUnambiguous(for shortName: String) -> Bool {

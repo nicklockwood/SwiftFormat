@@ -2816,6 +2816,27 @@ final class CommandLineTests: XCTestCase {
                                with: "--disable all --enable wrap --rules"), .ok)
     }
 
+    func testDisableOverridesEnableAll() throws {
+        try withTmpFiles([
+            ".swiftformat": """
+            --enable all
+            --disable residualPrint
+            """,
+            "test.swift": """
+            func foo(_ bar: Int) {
+                print(bar)
+                baz(bar)
+            }
+
+            """,
+        ]) { url in
+            CLI.print = { _, _ in }
+            let input = try String(contentsOf: url)
+            XCTAssertEqual(CLI.run(in: url.deletingLastPathComponent().path, with: "test.swift --cache ignore"), .ok)
+            XCTAssertEqual(try String(contentsOf: url), input)
+        }
+    }
+
     func testRulesAnnotations() throws {
         var messages = [String]()
         CLI.print = { message, _ in

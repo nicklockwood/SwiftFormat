@@ -618,6 +618,22 @@ func parsePaths(_ paths: String, in directory: String) throws -> [URL] {
     try matchGlobs(expandGlobs(paths, in: directory), in: directory)
 }
 
+/// Whether the `--enable` argument includes `all`
+private func enablesAllRules(_ args: [String: String]) -> Bool {
+    args["enable"].map(parseCommaDelimitedList)?.contains { $0.lowercased() == "all" } ?? false
+}
+
+/// Parse the rules in the `--enable` argument. Rules listed in `--disable` in the same arguments are
+/// left out of `--enable all`, just like rules listed in `--enable` are left out of `--disable all`.
+private func parseEnabledRules(in args: [String: String],
+                               using parseRules: (String) throws -> [String]) throws -> [String]?
+{
+    let rules = try args["enable"].map(parseRules)
+    guard enablesAllRules(args), let disable = args["disable"] else { return rules }
+    let disabled = try FormatRules.canonicalNames(parseRules(disable))
+    return rules?.filter { !disabled.contains($0) }
+}
+
 /// Merge two dictionaries of arguments
 func mergeArguments(_ args: [String: String], into config: [String: String],
                     logger: Logger? = nil) throws -> [String: String]
@@ -656,11 +672,12 @@ func mergeArguments(_ args: [String: String], into config: [String: String],
             input["lint-only"] = nil
         }
     } else {
+        let _enable = try parseEnabledRules(in: output, using: parseRules)
         if let _disable = try output["disable"].map(parseRules) {
             if let rules = try input["rules"].map(parseRules) {
                 input["rules"] = Set(rules).subtracting(_disable).sorted().joined(separator: ",")
             }
-            if let enable = try input["enable"].map(parseRules) {
+            if let enable = try parseEnabledRules(in: input, using: parseRules) {
                 input["enable"] = Set(enable).subtracting(_disable).sorted().joined(separator: ",")
             }
             if let lintonly = try input["lint-only"].map(parseRules) {
@@ -671,8 +688,8 @@ func mergeArguments(_ args: [String: String], into config: [String: String],
                 output["disable"] = nil
             }
         }
-        if let _enable = try output["enable"].map(parseRules) {
-            if let enable = try input["enable"].map(parseRules) {
+        if let _enable {
+            if let enable = try parseEnabledRules(in: input, using: parseRules) {
                 input["enable"] = Set(enable).union(_enable).sorted().joined(separator: ",")
                 output["enable"] = nil
             }
@@ -945,8 +962,8 @@ public func rulesFor(_ args: [String: String], lint: Bool, initial: Set<String>?
         try rules.subtract(FormatRules.canonicalNames(parseRules($0)))
     }
 
-    try args["enable"].map {
-        try rules.formUnion(FormatRules.canonicalNames(parseRules($0)))
+    if let enabledRules = try parseEnabledRules(in: args, using: parseRules) {
+        rules.formUnion(FormatRules.canonicalNames(enabledRules))
     }
 
     try args["lint-only"].map { rulesString in
@@ -1118,7 +1135,8 @@ func warningsForArguments(_ args: [String: String], ignoreUnusedOptions: Bool = 
             }
         }
     }
-    if let disabledRules = try? args["disable"].map(parseRules) {
+    // `--disable` is never redundant with `--enable all`, which also enables opt-in rules
+    if !enablesAllRules(args), let disabledRules = try? args["disable"].map(parseRules) {
         for name in disabledRules {
             if let rule = FormatRules.byName[name], rule.disabledByDefault, !rule.isDeprecated {
                 warnings.append("--disable \(name) is redundant: rule is already disabled by default")

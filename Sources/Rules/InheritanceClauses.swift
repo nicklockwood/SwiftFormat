@@ -24,11 +24,10 @@ public extension FormatRule {
 
             switch formatter.options.inheritanceClauses {
             case .commaSeparated:
-                lazy var enclosingTypes = formatter.namesOfEnclosingTypes(at: keywordIndex)
                 formatter.separateInheritedTypesWithCommas(inheritedTypes, isSuperclass: { type in
                     keyword.string == "class" && project.isClass(
                         named: String(type.string.prefix { $0 != "<" }),
-                        enclosingTypes: enclosingTypes
+                        enclosingTypes: formatter.namesOfEnclosingTypes(at: keywordIndex)
                     )
                 })
             case .protocolComposition:

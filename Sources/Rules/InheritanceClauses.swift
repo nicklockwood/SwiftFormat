@@ -33,13 +33,20 @@ public extension FormatRule {
                     ) == ["class"]
                 })
             case .protocolComposition:
+                let enclosingTypes = formatter.namesOfEnclosingTypes(at: keywordIndex)
+
                 // The raw type of an enum can't be part of a protocol composition. If only the first type of an enum
-                // or class is separated by a comma, assume that it's a raw type or superclass.
+                // or class is separated by a comma, assume that it's a raw type or superclass unless it's known
+                // to be a protocol.
                 let preservesFirstType = ["class", "enum"].contains(keyword.string)
                     && formatter.hasCompositionAfterFirstType(inheritedTypes)
+                    && project.typeKeywords(
+                        named: formatter.nameWithoutGenericArguments(inheritedTypes[0]),
+                        enclosingTypes: enclosingTypes
+                    ) != ["protocol"]
                     || keyword.string == "enum" && formatter.isRawValueType(
                         inheritedTypes[0],
-                        enclosingTypes: formatter.namesOfEnclosingTypes(at: keywordIndex),
+                        enclosingTypes: enclosingTypes,
                         project: project,
                         localTypealiases: localTypealiases
                     )

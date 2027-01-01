@@ -668,6 +668,30 @@ final class InheritanceClausesTests: XCTestCase {
         testFormatting(for: input, rule: .inheritanceClauses, options: options, exclude: [.preferFinalClasses])
     }
 
+    func testComposesKnownProtocolBeforeComposition() {
+        let input = """
+        protocol Bar {}
+        enum Foo: Bar, Baaz & Hashable {}
+        class Quux: Bar, Baaz & Hashable {}
+        """
+        let output = """
+        protocol Bar {}
+        enum Foo: Bar & Baaz & Hashable {}
+        class Quux: Bar & Baaz & Hashable {}
+        """
+        let options = FormatOptions(inheritanceClauses: .protocolComposition)
+        testFormatting(for: input, output, rule: .inheritanceClauses, options: options, exclude: [.preferFinalClasses])
+    }
+
+    func testPreservesKnownSuperclassBeforeComposition() {
+        let input = """
+        class Base {}
+        class Foo: Base, Bar & Baaz {}
+        """
+        let options = FormatOptions(inheritanceClauses: .protocolComposition)
+        testFormatting(for: input, rule: .inheritanceClauses, options: options, exclude: [.preferFinalClasses])
+    }
+
     func testComposesFirstTypeOfStructBeforeComposition() {
         let input = """
         struct Foo: Bar, Baaz & Quux {}

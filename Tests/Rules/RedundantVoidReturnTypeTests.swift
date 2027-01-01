@@ -72,6 +72,23 @@ final class RedundantVoidReturnTypeTests: XCTestCase {
         testFormatting(for: input, output, rule: .redundantVoidReturnType)
     }
 
+    func testPreserveCommentBeforeVoidReturnType() {
+        let input = """
+        func notify() -> /* no result */ Void {}
+        """
+        testFormatting(for: input, rule: .redundantVoidReturnType)
+    }
+
+    func testPreserveCommentBeforeClosureVoidReturnType() {
+        let input = """
+        let handle = { () -> // Called for side effects
+            Void in
+            print("done")
+        }
+        """
+        testFormatting(for: input, rule: .redundantVoidReturnType)
+    }
+
     func testNoRemoveCommentFollowingRedundantVoidReturnType() {
         let input = """
         func foo() -> Void /* void */ {}

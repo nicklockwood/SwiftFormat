@@ -15,7 +15,7 @@ public extension FormatRule {
         options: ["closure-void"]
     ) { formatter in
         formatter.forEach(.operator("->", .infix)) { i, _ in
-            guard let startIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: i),
+            guard let startIndex = formatter.index(of: .nonSpaceOrLinebreak, after: i),
                   let endIndex = formatter.endOfVoidType(at: startIndex)
             else {
                 return

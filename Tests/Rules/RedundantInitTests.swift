@@ -307,16 +307,28 @@ final class RedundantInitTests: XCTestCase {
         testFormatting(for: input, output, rule: .redundantInit, exclude: [.propertyTypes])
     }
 
-    func testInitOnOwnLine2() {
+    func testPreserveBlockCommentBeforeInit() {
         let input = """
-        let foo = String /*
-             comment
-            */ .init()
+        return String /*
+          comment
+         */ .init()
         """
-        let output = """
-        let foo = String()
+        testFormatting(for: input, rule: .redundantInit)
+    }
+
+    func testPreserveLineCommentBeforeInit() {
+        let input = """
+        return String // Hexadecimal identifier
+            .init(255, radix: 16)
         """
-        testFormatting(for: input, output, rule: .redundantInit, exclude: [.propertyTypes])
+        testFormatting(for: input, rule: .redundantInit)
+    }
+
+    func testPreserveCommentBetweenDotAndInit() {
+        let input = """
+        return String . /* explicit */ init("text")
+        """
+        testFormatting(for: input, rule: .redundantInit)
     }
 
     func testPreserveInitOnCollectionTypeWithTrailingClosureBeforeSwift64() {

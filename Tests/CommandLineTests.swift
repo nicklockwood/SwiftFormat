@@ -487,6 +487,26 @@ final class CommandLineTests: XCTestCase {
         XCTAssert(arguments.isEmpty, "\(arguments.joined(separator: ",")) not listed in help")
     }
 
+    func testHelpDocumentsDefaultsForOptionsWithEnumeratedValues() {
+        let inheritedDefaults = [
+            Descriptors.wrapParameters.argumentName: Descriptors.wrapArguments.argumentName,
+            Descriptors.callSiteClosingParenPosition.argumentName: Descriptors.closingParenPosition.argumentName,
+        ]
+        for option in Descriptors.formatting where !option.isDeprecated && option.validArguments != nil {
+            let value = option.defaultArgument
+            let expected: String
+            if let parent = inheritedDefaults[option.argumentName] {
+                XCTAssertEqual(value, "default", "--\(option.argumentName) no longer inherits a default")
+                expected = "(defaults to --\(parent))"
+            } else if value == "default" {
+                expected = "\"default\""
+            } else {
+                expected = "\"\(value)\" (default)"
+            }
+            XCTAssertTrue(option.help.contains(expected), "Expected \(expected) in help for --\(option.argumentName)")
+        }
+    }
+
     func testRedundantDefaultsInHelpOptionsDescriptions() {
         var descriptions = [String]()
         CLI.print = { message, _ in

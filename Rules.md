@@ -2453,7 +2453,7 @@ Option | Description
 `--type-order` | Order for declaration type groups inside declaration
 `--visibility-marks` | Marks for visibility groups (public:Public Fields,..)
 `--type-marks` | Marks for declaration type groups (classMethod:Baaz,..)
-`--group-blank-lines` | Require a blank line after each subgroup. Default: true
+`--group-blank-lines` | Require a blank line after each subgroup: "true" (default) or "false"
 `--sort-swiftui-properties` | SwiftUI property sorting: "none" (default), "alphabetize" or "first-appearance-sort"
 `--property-wrapper-exclusions` | Comma-delimited attribute base names to skip when grouping property wrappers (optional @ prefix)
 
@@ -4398,7 +4398,7 @@ Sort and group import statements.
 Option | Description
 --- | ---
 `--import-grouping` | Comma-delimited list of import sorting/grouping options: "alpha", "access-control", "length", "testable-first", "testable-last", "attributes-last". Defaults to "access-control,alpha"
-`--hoist-imports` | Hoist file-scope imports to top of file
+`--hoist-imports` | Hoist file-scope imports to the top of the file: "hoist" (default) or "preserve"
 
 <details>
 <summary>Examples</summary>
@@ -5245,10 +5245,10 @@ Align wrapped function arguments or collection elements.
 Option | Description
 --- | ---
 `--wrap-arguments` | Function argument wrapping: "before-first", "after-first", "preserve" (default) or "disabled"
-`--wrap-parameters` | Function call parameter wrapping: "before-first", "after-first", "preserve" or "disabled"
+`--wrap-parameters` | Function declaration parameter wrapping (defaults to --wrap-arguments): "before-first", "after-first", "preserve" or "disabled"
 `--wrap-collections` | Collection literal element wrapping: "before-first", "after-first", "preserve" (default) or "disabled"
 `--closing-paren` | Closing paren placement: "balanced" (default) or "same-line"
-`--call-site-paren` | Closing paren placement at function call sites: "balanced" or "same-line"
+`--call-site-paren` | Closing paren placement at call sites (defaults to --closing-paren): "balanced" or "same-line"
 `--wrap-return-type` | Function return type wrapping: "preserve" (default), "if-multiline" or "never"
 `--wrap-conditions` | Conditional expression wrapping: "before-first", "after-first", "preserve" (default) or "disabled"
 `--wrap-type-aliases` | Typealias wrapping: "before-first", "after-first", "preserve" (default) or "disabled"

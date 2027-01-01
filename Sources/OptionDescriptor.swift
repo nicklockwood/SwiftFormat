@@ -720,7 +720,7 @@ struct _Descriptors {
     let wrapParameters = OptionDescriptor(
         argumentName: "wrap-parameters",
         displayName: "Wrap Parameters",
-        help: "Function call parameter wrapping:",
+        help: "Function declaration parameter wrapping (defaults to --wrap-arguments):",
         keyPath: \.wrapParameters
     )
     let wrapCollections = OptionDescriptor(
@@ -788,7 +788,7 @@ struct _Descriptors {
     let callSiteClosingParenPosition = OptionDescriptor(
         argumentName: "call-site-paren",
         displayName: "Call Site Closing Paren",
-        help: "Closing paren placement at function call sites:",
+        help: "Closing paren placement at call sites (defaults to --closing-paren):",
         keyPath: \.callSiteClosingParenPosition
     )
     let uppercaseHex = OptionDescriptor(
@@ -928,7 +928,7 @@ struct _Descriptors {
     let hoistImports = OptionDescriptor(
         argumentName: "hoist-imports",
         displayName: "Hoist Imports",
-        help: "Hoist file-scope imports to top of file",
+        help: "Hoist file-scope imports to the top of the file:",
         keyPath: \.hoistImports,
         trueValues: ["hoist"],
         falseValues: ["preserve"]
@@ -1266,7 +1266,7 @@ struct _Descriptors {
     let blankLineAfterSubgroups = OptionDescriptor(
         argumentName: "group-blank-lines",
         displayName: "Blank Line After Subgroups",
-        help: "Require a blank line after each subgroup. Default: true",
+        help: "Require a blank line after each subgroup:",
         keyPath: \.blankLineAfterSubgroups
     )
     let alphabeticallySortedDeclarationPatterns = OptionDescriptor(

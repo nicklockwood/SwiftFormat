@@ -10,6 +10,75 @@ import XCTest
 @testable import SwiftFormat
 
 final class WrapTests: XCTestCase {
+    func testWrapBeforeFunctionWithAttributeArguments() {
+        let input = """
+        @Test("cancelled SceneKit export preserves the previous file") func cancelledSceneKitExportPreservesThePreviousFile() throws {}
+        """
+        let output = """
+        @Test("cancelled SceneKit export preserves the previous file")
+        func cancelledSceneKitExportPreservesThePreviousFile() throws {}
+        """
+        let options = FormatOptions(maxWidth: 100, funcAttributes: .sameLine)
+        testFormatting(for: input, [output], rules: [.wrap, .wrapAttributes], options: options)
+    }
+
+    func testRecoverEmptyParameterListAfterWrappingAttribute() {
+        let input = """
+        @Test("cancelled SceneKit export preserves the previous file")func cancelledSceneKitExportPreservesThePreviousFile(
+        ) throws {}
+        """
+        let output = """
+        @Test("cancelled SceneKit export preserves the previous file")
+        func cancelledSceneKitExportPreservesThePreviousFile() throws {}
+        """
+        let options = FormatOptions(maxWidth: 100)
+        testFormatting(for: input, output, rule: .wrap, options: options)
+    }
+
+    func testWrapBeforeFunctionWithAttributeAtTabAdjustedWidth() {
+        let input = """
+        struct ExampleTests {
+        \t@Test("short description") func testExample() {}
+        }
+        """
+        let output = """
+        struct ExampleTests {
+        \t@Test("short description")
+        \tfunc testExample() {}
+        }
+        """
+        let options = FormatOptions(indent: "\t", tabWidth: 4, maxWidth: 50, funcAttributes: .sameLine)
+        testFormatting(for: input, [output], rules: [.wrap, .wrapAttributes], options: options)
+    }
+
+    func testUnwrapAttributeArgumentsWhenMovingAttributeToPreviousLine() {
+        let input = """
+        @Test(
+            "scene publication validates the model and restores sidecars on failure"
+        ) func scenePublicationValidatesTheModelAndRestoresSidecarsOnFailure() throws {}
+        """
+        let output = """
+        @Test("scene publication validates the model and restores sidecars on failure")
+        func scenePublicationValidatesTheModelAndRestoresSidecarsOnFailure() throws {}
+        """
+        let options = FormatOptions(maxWidth: 100, funcAttributes: .prevLine)
+        testFormatting(for: input, [output], rules: [.wrap, .wrapAttributes], options: options)
+    }
+
+    func testKeepAttributeArgumentsTogetherBeforeAnotherAttribute() {
+        let input = """
+        @Test(
+            "compact untextured vertices retain normals and RGBA"
+        ) @MainActor func compactUntexturedVerticesRetainNormalsAndRGBA() throws {}
+        """
+        let output = """
+        @Test("compact untextured vertices retain normals and RGBA")
+        @MainActor func compactUntexturedVerticesRetainNormalsAndRGBA() throws {}
+        """
+        let options = FormatOptions(maxWidth: 100)
+        testFormatting(for: input, output, rule: .wrap, options: options)
+    }
+
     func testNoWrapAtMaximumWidth() {
         let input = """
         let value = first + second

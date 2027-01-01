@@ -12,7 +12,7 @@ public extension FormatRule {
     static let wrapAttributes = FormatRule(
         help: "Wrap @attributes onto a separate line, or keep them on the same line.",
         options: ["func-attributes", "type-attributes", "var-attributes", "stored-var-attributes", "computed-var-attributes", "complex-attributes", "non-complex-attributes"],
-        sharedOptions: ["linebreaks", "max-width"]
+        sharedOptions: ["linebreaks", "max-width", "indent", "tab-width", "asset-literals"]
     ) { formatter in
         formatter.forEach(.attribute) { i, _ in
             // Ignore sequential attributes
@@ -90,14 +90,12 @@ public extension FormatRule {
                     // If unwrapping the attribute causes the line to exceed the max width,
                     // leave it as-is. The existing formatting is likely better than how
                     // this would be re-unwrapped by the wrap rule.
-                    let startOfLine = formatter.startOfLine(at: i)
-                    let endOfLine = formatter.endOfLine(at: i)
                     let startOfNextLine = formatter.startOfLine(at: nextIndex, excludingIndent: true)
                     let endOfNextLine = formatter.endOfLine(at: nextIndex)
-                    let combinedLine = formatter.tokens[startOfLine ... endOfLine].map(\.string).joined()
-                        + formatter.tokens[startOfNextLine ..< endOfNextLine].map(\.string).joined()
+                    let combinedWidth = formatter.lineLength(at: i) + 1
+                        + formatter.lineLength(from: startOfNextLine, upTo: endOfNextLine)
 
-                    if formatter.options.maxWidth > 0, combinedLine.count > formatter.options.maxWidth {
+                    if formatter.options.maxWidth > 0, combinedWidth > formatter.options.maxWidth {
                         return
                     }
 

@@ -1103,18 +1103,24 @@ struct ProjectIndex {
         }
     }
 
-    /// Whether the given type is declared as a class in the project. Types in the current file's modules
-    /// take precedence, since they shadow types with the same name in other modules.
-    func isClass(named name: String) -> Bool {
-        func types(in moduleIdentifiers: [String]) -> [SourceFileIndex.TypeDeclaration] {
-            moduleIdentifiers.flatMap { typesByModule[TypeKey(moduleIdentifier: $0, name: name)] ?? [] }
+    /// Whether the given type is declared as a class in the project, when referenced from within the given
+    /// enclosing types (from outer-most to inner-most).
+    func isClass(named name: String, enclosingTypes: [String] = []) -> Bool {
+        // Types in an inner scope, or in the current file's modules, shadow other types with the same name
+        let names = enclosingTypes.indices.reversed().map {
+            (enclosingTypes[...$0] + [name]).joined(separator: ".")
+        } + [name]
+        for moduleIdentifiers in [currentModuleIdentifiers, Array(typeVisibilitiesByModule.keys)] {
+            for name in names {
+                let declarations = moduleIdentifiers.flatMap {
+                    typesByModule[TypeKey(moduleIdentifier: $0, name: name)] ?? []
+                }
+                if !declarations.isEmpty {
+                    return declarations.allSatisfy { $0.keyword == "class" }
+                }
+            }
         }
-
-        var declarations = types(in: currentModuleIdentifiers)
-        if declarations.isEmpty {
-            declarations = types(in: Array(typeVisibilitiesByModule.keys))
-        }
-        return !declarations.isEmpty && declarations.allSatisfy { $0.keyword == "class" }
+        return false
     }
 
     func declarationCountsAreUnambiguous(for shortName: String) -> Bool {

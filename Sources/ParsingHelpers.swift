@@ -5091,7 +5091,7 @@ extension Formatter {
             if token(at: nextToken + 1)?.isSpace == true {
                 removeTokens(in: conformanceIndex ... (nextToken + 1))
             } else {
-                removeTokens(in: conformanceIndex ... (nextToken + 1))
+                removeTokens(in: conformanceIndex ... nextToken)
             }
         }
     }

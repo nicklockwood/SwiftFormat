@@ -401,6 +401,28 @@ final class InheritanceClausesTests: XCTestCase {
         testFormatting(for: input, output, rule: .inheritanceClauses)
     }
 
+    func testMovesSuperclassDeclaredInEnclosingTypeToStartOfCommaSeparatedList() {
+        let input = """
+        enum Outer {
+            class Base {}
+
+            enum Inner {
+                class Foo: Hashable & Base {}
+            }
+        }
+        """
+        let output = """
+        enum Outer {
+            class Base {}
+
+            enum Inner {
+                class Foo: Base, Hashable {}
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .inheritanceClauses)
+    }
+
     func testMovesSuperclassDeclaredInOtherFileToStartOfCommaSeparatedList() throws {
         let input = """
         class Foo: Bar & Base {}
@@ -470,6 +492,21 @@ final class InheritanceClausesTests: XCTestCase {
         """
         let output = """
         enum Foo: String, Hashable & Identifiable {
+            case foo
+        }
+        """
+        let options = FormatOptions(inheritanceClauses: .protocolComposition)
+        testFormatting(for: input, output, rule: .inheritanceClauses, options: options)
+    }
+
+    func testExcludesQualifiedEnumRawTypeFromComposition() {
+        let input = """
+        enum Foo: Swift.String, Hashable, Identifiable {
+            case foo
+        }
+        """
+        let output = """
+        enum Foo: Swift.String, Hashable & Identifiable {
             case foo
         }
         """

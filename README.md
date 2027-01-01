@@ -1221,6 +1221,8 @@ Known issues
 
 * When using `--inheritance-clauses comma-separated`, the `inheritanceClauses` rule moves a class's superclass to the start of its inheritance clause, since `class Foo: Bar, Superclass` doesn't compile. If the superclass is declared outside of the project (e.g. `class Foo: Bar & UIViewController`), the rule can't tell which of the types is the superclass, so it preserves the order of the types. If this causes a build failure, move the superclass to the start of the inheritance clause manually.
 
+* When using `--inheritance-clauses protocol-composition`, the `inheritanceClauses` rule excludes the raw type of an enum from the protocol composition, since `enum Foo: String & Bar` doesn't compile. Only standard types like `String` and `Int` are recognized. If an enum has a custom raw type, or a typealias for a standard type, use `// swiftformat:disable:next inheritanceClauses`.
+
 
 Tip Jar
 -----------

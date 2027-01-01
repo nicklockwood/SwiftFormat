@@ -1496,12 +1496,17 @@ final class ProjectIndexTests: XCTestCase {
     }
 
     func testIsClass() {
-        func isClass(_ name: String, moduleIdentifiers: [String] = ["App"]) -> Bool {
+        func isClass(
+            _ name: String,
+            enclosingTypes: [String] = [],
+            moduleIdentifiers: [String] = ["App"]
+        ) -> Bool {
             var projectIndex = ProjectIndex(files: [
                 "/Project/App.swift": makeSourceFileIndex(
                     from: """
                     class Foo {
                         class Nested {}
+                        struct Base {}
                     }
 
                     struct Bar {}
@@ -1518,7 +1523,7 @@ final class ProjectIndexTests: XCTestCase {
                 ),
             ])
             projectIndex.currentModuleIdentifiers = moduleIdentifiers
-            return projectIndex.isClass(named: name)
+            return projectIndex.isClass(named: name, enclosingTypes: enclosingTypes)
         }
 
         XCTAssertTrue(isClass("Foo"))
@@ -1526,6 +1531,9 @@ final class ProjectIndexTests: XCTestCase {
         XCTAssertTrue(isClass("Base"))
         XCTAssertFalse(isClass("Bar"))
         XCTAssertFalse(isClass("Nested"))
+        XCTAssertTrue(isClass("Nested", enclosingTypes: ["Foo"]))
+        XCTAssertTrue(isClass("Nested", enclosingTypes: ["Foo", "Inner"]))
+        XCTAssertFalse(isClass("Base", enclosingTypes: ["Foo"]))
         XCTAssertFalse(isClass("Unknown"))
         XCTAssertFalse(isClass("Shadowed"))
         XCTAssertTrue(isClass("Shadowed", moduleIdentifiers: ["Core"]))

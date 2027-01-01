@@ -24,12 +24,19 @@ public extension FormatRule {
 
             switch formatter.options.inheritanceClauses {
             case .commaSeparated:
+                lazy var enclosingTypes = formatter.namesOfEnclosingTypes(at: keywordIndex)
                 formatter.separateInheritedTypesWithCommas(inheritedTypes, isSuperclass: { type in
-                    keyword.string == "class" && project.isClass(named: String(type.string.prefix { $0 != "<" }))
+                    keyword.string == "class" && project.isClass(
+                        named: String(type.string.prefix { $0 != "<" }),
+                        enclosingTypes: enclosingTypes
+                    )
                 })
             case .protocolComposition:
                 // The raw type of an enum can't be part of a protocol composition
-                let hasRawType = keyword.string == "enum" && Formatter.rawValueTypes.contains(inheritedTypes[0].string)
+                let firstType = inheritedTypes[0].string
+                let hasRawType = keyword.string == "enum" && Formatter.rawValueTypes.contains(
+                    firstType.hasPrefix("Swift.") ? String(firstType.dropFirst("Swift.".count)) : firstType
+                )
                 formatter.composeInheritedTypes(Array(inheritedTypes.dropFirst(hasRawType ? 1 : 0)))
             }
         }
@@ -72,6 +79,12 @@ extension Formatter {
         else { return nil }
 
         return inheritedTypes
+    }
+
+    /// The names of the types that contain the given index, from outer-most to inner-most
+    func namesOfEnclosingTypes(at index: Int) -> [String] {
+        guard let type = parseEnclosingType(containing: index) else { return [] }
+        return namesOfEnclosingTypes(at: type.keywordIndex) + [type.name].compactMap { $0 }
     }
 
     /// Converts `Foo & Bar` to `Foo, Bar`

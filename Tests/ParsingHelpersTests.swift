@@ -5154,4 +5154,13 @@ final class ParsingHelpersTests: XCTestCase {
             XCTAssertEqual(sourceCode(for: formatter.tokens), output)
         }
     }
+
+    func testRemoveConformanceWithoutSpaceAfterSeparator() {
+        for input in ["struct Test: Foo&Bar {}", "struct Test: Foo,Bar {}"] {
+            let formatter = Formatter(tokenize(input))
+            let conformances = formatter.parseConformancesOfType(atKeywordIndex: 0)
+            formatter.removeConformance(at: conformances[0].index)
+            XCTAssertEqual(sourceCode(for: formatter.tokens), "struct Test: Bar {}")
+        }
+    }
 }

@@ -659,6 +659,39 @@ final class InheritanceClausesTests: XCTestCase {
         XCTAssertEqual(sourceCode(for: result.tokens), output)
     }
 
+    func testPreservesFirstTypeOfEnumOrClassBeforeComposition() {
+        let input = """
+        enum Foo: ExternalRawType, Bar & Baaz {}
+        class Quux: ExternalSuperclass, Bar & Baaz<Int, String> & Hashable {}
+        """
+        let options = FormatOptions(inheritanceClauses: .protocolComposition)
+        testFormatting(for: input, rule: .inheritanceClauses, options: options, exclude: [.preferFinalClasses])
+    }
+
+    func testComposesFirstTypeOfStructBeforeComposition() {
+        let input = """
+        struct Foo: Bar, Baaz & Quux {}
+        """
+        let output = """
+        struct Foo: Bar & Baaz & Quux {}
+        """
+        let options = FormatOptions(inheritanceClauses: .protocolComposition)
+        testFormatting(for: input, output, rule: .inheritanceClauses, options: options)
+    }
+
+    func testComposesFirstTypeOfEnumWhenOtherTypesAreNotAllInComposition() {
+        let input = """
+        enum Foo: Bar, Baaz & Quux, Hashable {}
+        enum Quuz: Bar & Baaz, Quux {}
+        """
+        let output = """
+        enum Foo: Bar & Baaz & Quux & Hashable {}
+        enum Quuz: Bar & Baaz & Quux {}
+        """
+        let options = FormatOptions(inheritanceClauses: .protocolComposition)
+        testFormatting(for: input, output, rule: .inheritanceClauses, options: options)
+    }
+
     func testComposesEnumConformancesNotKnownToBeRawType() {
         let input = """
         protocol Bar {}

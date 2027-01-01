@@ -1221,7 +1221,7 @@ Known issues
 
 * The `inheritanceClauses` rule uses the [project index](#project-indexing) to identify the superclass of a class and the raw type of an enum, since both must be the first type in a comma-separated inheritance clause, and a raw type can't be part of a protocol composition. The rule is still applied if the project index is disabled, or if a type isn't found in it, but may then produce code that doesn't compile:
   * With `--inheritance-clauses comma-separated`, `class Foo: Bar & UIViewController` becomes `class Foo: Bar, UIViewController`, since the rule can't tell which of the types is the superclass. To fix this, move the superclass to the start of the inheritance clause.
-  * With `--inheritance-clauses protocol-composition`, `enum Foo: ExternalRawType, Bar` becomes `enum Foo: ExternalRawType & Bar`. Standard types like `String` and `Int` are always recognized. For other raw types declared outside of the project, use `// swiftformat:disable:next inheritanceClauses`.
+  * With `--inheritance-clauses protocol-composition`, `enum Foo: ExternalRawType, Bar` becomes `enum Foo: ExternalRawType & Bar`. Standard types like `String` and `Int` are always recognized. For other raw types declared outside of the project, use `// swiftformat:disable:next inheritanceClauses`. This isn't necessary if the raw type is followed by a composition, like `enum Foo: ExternalRawType, Bar & Baaz`, which is left as-is.
 
 
 Tip Jar

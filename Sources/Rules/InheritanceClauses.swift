@@ -33,14 +33,17 @@ public extension FormatRule {
                     ) == ["class"]
                 })
             case .protocolComposition:
-                // The raw type of an enum can't be part of a protocol composition
-                let hasRawType = keyword.string == "enum" && formatter.isRawValueType(
-                    inheritedTypes[0],
-                    enclosingTypes: formatter.namesOfEnclosingTypes(at: keywordIndex),
-                    project: project,
-                    localTypealiases: localTypealiases
-                )
-                formatter.composeInheritedTypes(Array(inheritedTypes.dropFirst(hasRawType ? 1 : 0)))
+                // The raw type of an enum can't be part of a protocol composition. If only the first type of an enum
+                // or class is separated by a comma, assume that it's a raw type or superclass.
+                let preservesFirstType = ["class", "enum"].contains(keyword.string)
+                    && formatter.hasCompositionAfterFirstType(inheritedTypes)
+                    || keyword.string == "enum" && formatter.isRawValueType(
+                        inheritedTypes[0],
+                        enclosingTypes: formatter.namesOfEnclosingTypes(at: keywordIndex),
+                        project: project,
+                        localTypealiases: localTypealiases
+                    )
+                formatter.composeInheritedTypes(Array(inheritedTypes.dropFirst(preservesFirstType ? 1 : 0)))
             }
         }
     } examples: {
@@ -88,6 +91,14 @@ extension Formatter {
     func namesOfEnclosingTypes(at index: Int) -> [String] {
         guard let type = parseEnclosingType(containing: index) else { return [] }
         return namesOfEnclosingTypes(at: type.keywordIndex) + [type.name].compactMap { $0 }
+    }
+
+    /// Whether all of the types other than the first are in a single composition, like `Foo, Bar & Baaz`
+    func hasCompositionAfterFirstType(_ inheritedTypes: [TypeName]) -> Bool {
+        guard inheritedTypes.count > 2, let first = inheritedTypes.first, let last = inheritedTypes.last,
+              let lastComma = lastIndex(of: .delimiter(","), in: first.range.upperBound ..< last.range.lowerBound)
+        else { return false }
+        return lastComma < inheritedTypes[1].range.lowerBound
     }
 
     /// Whether the given type from the inheritance clause of an enum is known to be a raw type instead of a protocol

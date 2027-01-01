@@ -2931,6 +2931,20 @@ final class CommandLineTests: XCTestCase {
         }
 
         func testExcludeFileInDirectoryMatchedBelowSymlink() throws {
+            try checkExclusionBelowSymlink("Current/Sources/Nested/Skip.swift")
+        }
+
+        func testExcludeResolvedPathInDirectoryMatchedBelowSymlink() throws {
+            try checkExclusionBelowSymlink("Project/Sources/Nested/Skip.swift")
+            try checkExclusionBelowSymlink("Project/Sources/**/Sk*.swift")
+        }
+
+        func testUnexcludeFileBelowSymlinkWithEitherPath() throws {
+            try checkExclusionBelowSymlink("**/Skip.swift", unexclude: "Current/Sources/Nested/Skip.swift")
+            try checkExclusionBelowSymlink("**/Skip.swift", unexclude: "Project/Sources/Nested/Skip.swift")
+        }
+
+        private func checkExclusionBelowSymlink(_ exclude: String, unexclude: String? = nil) throws {
             CLI.print = { _, _ in }
             try withTmpDirectory([
                 "Project/Sources/Nested/Input.swift": "let x=1\n",
@@ -2938,12 +2952,16 @@ final class CommandLineTests: XCTestCase {
             ]) { root in
                 let link = root.appendingPathComponent("Current")
                 try FileManager.default.createSymbolicLink(at: link, withDestinationURL: root.appendingPathComponent("Project"))
-                let arguments = ["", "Current/Sources/Nes*", "--exclude", "Current/Sources/Nested/Skip.swift",
+                var arguments = ["", "Current/Sources/Nes*", "--exclude", exclude,
                                  "--rules", "spaceAroundOperators", "--cache", "ignore"]
+                if let unexclude {
+                    arguments += ["--unexclude", unexclude]
+                }
                 XCTAssertEqual(processArguments(arguments, in: root.path), .ok)
                 let nested = link.appendingPathComponent("Sources/Nested")
                 XCTAssertEqual(try String(contentsOf: nested.appendingPathComponent("Input.swift")), "let x = 1\n")
-                XCTAssertEqual(try String(contentsOf: nested.appendingPathComponent("Skip.swift")), "let x=1\n")
+                let expected = unexclude == nil ? "let x=1\n" : "let x = 1\n"
+                XCTAssertEqual(try String(contentsOf: nested.appendingPathComponent("Skip.swift")), expected, exclude)
             }
         }
 

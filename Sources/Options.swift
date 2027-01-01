@@ -1634,19 +1634,31 @@ public struct FileOptions {
     }
 
     public func shouldSkipFile(_ inputURL: URL) -> Bool {
-        let parts = inputURL.standardizedFileURL.path.components(separatedBy: "/")
-        var path: String!
-        var shouldSkip = false
-        for part in parts {
-            path = path.map { "\($0)/\(part)" } ?? part
-            if !shouldSkip, excludedGlobs.contains(where: { $0.matches(path) }) {
-                shouldSkip = true
-            }
-            if shouldSkip, unexcludedGlobs.contains(where: { $0.matches(path) }) {
-                shouldSkip = false
-            }
+        guard !excludedGlobs.isEmpty else {
+            return false
         }
-        return shouldSkip
+        var path = inputURL.standardizedFileURL.path
+        var resolved = inputURL.resolvingSymlinksInPath().standardizedFileURL.path
+        func matches(_ glob: Glob) -> Bool {
+            glob.matches(path) || (resolved != path && glob.matches(resolved))
+        }
+        func parent(of path: String) -> String {
+            guard let slash = path.lastIndex(of: "/") else { return "" }
+            return String(path[..<slash])
+        }
+        // The nearest rule wins. At the same level an unexclude overrides an
+        // exclusion, even when one uses a symlink and the other its target.
+        while !path.isEmpty || !resolved.isEmpty {
+            if unexcludedGlobs.contains(where: matches) {
+                return false
+            }
+            if excludedGlobs.contains(where: matches) {
+                return true
+            }
+            path = parent(of: path)
+            resolved = parent(of: resolved)
+        }
+        return false
     }
 
     /// Returns true if the URL is a build directory that has not been unexcluded.

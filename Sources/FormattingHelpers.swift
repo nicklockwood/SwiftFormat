@@ -1172,13 +1172,14 @@ extension Formatter {
                     return
                 }
 
-                // Don't wrap empty parameter lists for trivial functions
-                // like `func foo() {`, but allow wrapping if the function has
-                // a return type, effects, generics, etc.
-                if index(of: .nonSpaceOrCommentOrLinebreak, in: i + 1 ..< endOfScope) == nil,
+                // Keep empty parameter lists together when the signature fits without the break,
+                // or when there is no return type or effects to wrap.
+                if !hasSomeArguments,
+                   tokens[(i + 1) ..< endOfScope].allSatisfy(\.isSpaceOrLinebreak),
                    isParameterList(at: i),
-                   let nextTokenIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: endOfScope),
-                   tokens[nextTokenIndex] == .startOfScope("{")
+                   next(.nonSpaceOrCommentOrLinebreak, after: endOfScope) == .startOfScope("{") ||
+                   (maxWidth > 0 && lineLength(upTo: i + 1) +
+                       lineLength(from: endOfScope, upTo: self.endOfLine(at: endOfScope)) <= maxWidth)
                 {
                     if isEnabled {
                         // Unwrap linebreak before closing paren

@@ -173,7 +173,6 @@ public func enumerateFiles(withInputURLs inputURLs: [URL],
                            skipped: FileEnumerationHandler? = nil,
                            handler: @escaping FileEnumerationHandler) -> [Error]
 {
-    let manager = FileManager.default
     let keys: [URLResourceKey] = [
         .isRegularFileKey, .isDirectoryKey,
         .isAliasFileKey, .isSymbolicLinkKey,
@@ -299,8 +298,8 @@ public func enumerateFiles(withInputURLs inputURLs: [URL],
             let options = tempOptions
             let fileOptions = options.fileOptions ?? .default
             let enumerationOptions: FileManager.DirectoryEnumerationOptions = .skipsHiddenFiles
-            guard let files = try? manager.contentsOfDirectory(
-                at: inputURL, includingPropertiesForKeys: keys, options: enumerationOptions
+            guard let files = try? directoryContents(
+                at: inputURL, keys: keys, options: enumerationOptions
             ) else {
                 onComplete { throw FormatError.reading("Failed to read contents of directory at \(inputURL.path)") }
                 return
@@ -1010,6 +1009,22 @@ public func expandPath(_ path: String, in directory: String) -> URL {
         return URL(fileURLWithPath: nsPath as String).standardized
     }
     return URL(fileURLWithPath: directory, isDirectory: true).appendingPathComponent(path).standardized
+}
+
+func directoryContents(at directory: URL,
+                       keys: [URLResourceKey],
+                       options: FileManager.DirectoryEnumerationOptions = []) throws -> [URL]
+{
+    let files = try FileManager.default.contentsOfDirectory(
+        at: directory, includingPropertiesForKeys: keys, options: options
+    )
+    // Foundation can resolve symlinks in the parent. Keep the path used by input and exclusion globs.
+    guard let first = files.first, first.deletingLastPathComponent().path != directory.path else {
+        return files
+    }
+    return files.map {
+        directory.appendingPathComponent($0.lastPathComponent, isDirectory: $0.hasDirectoryPath)
+    }
 }
 
 func getResourceValues(for url: URL, keys: [URLResourceKey]) throws -> URLResourceValues {

@@ -254,6 +254,13 @@ final class SpaceAroundOperatorsTests: XCTestCase {
         testFormatting(for: input, output, rule: .spaceAroundOperators)
     }
 
+    func testPreserveSpaceBeforeDotFollowedByComment() {
+        let input = """
+        foo . /* comment */ bar
+        """
+        testFormatting(for: input, rule: .spaceAroundOperators)
+    }
+
     func testNoSpaceAroundDotOnNewLine() {
         let input = """
         foo

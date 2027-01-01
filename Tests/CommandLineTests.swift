@@ -2900,7 +2900,7 @@ final class CommandLineTests: XCTestCase {
 
     // MARK: file list
 
-    func testParseFileList() {
+    func testParseFileList() throws {
         let source = """
         #foo
         Package.swift #bar
@@ -2909,11 +2909,29 @@ final class CommandLineTests: XCTestCase {
         Sources/FormatRule.swift
         CommandLineTool/*.swift
         """
-        XCTAssertEqual(try parseFileList(source, in: projectDirectory.path), [
-            URL(fileURLWithPath: "\(projectDirectory.path)/Package.swift"),
-            URL(fileURLWithPath: "\(projectDirectory.path)/Sources/FormatRule.swift"),
-            URL(fileURLWithPath: "\(projectDirectory.path)/CommandLineTool/main.swift"),
+        let files = try parseFileList(source, in: projectDirectory.path)
+        XCTAssertTrue(files.allSatisfy(\.isFileURL))
+        // Directory enumeration may return canonically equivalent paths with different URL encodings.
+        XCTAssertEqual(files.map(\.path), [
+            "\(projectDirectory.path)/Package.swift",
+            "\(projectDirectory.path)/Sources/FormatRule.swift",
+            "\(projectDirectory.path)/CommandLineTool/main.swift",
         ])
+    }
+
+    func testFileListGlobInUnicodeDirectory() throws {
+        CLI.print = { _, _ in }
+        try withTmpFiles([
+            "Café/Input.swift": "let x=1\n",
+            "Café/files.txt": "Input*.swift\n",
+        ]) { url in
+            // Use the enumerated path so a symlink to the temporary directory doesn't affect matching.
+            let files = try FileManager.default.contentsOfDirectory(at: url.deletingLastPathComponent(), includingPropertiesForKeys: nil)
+            let fileList = try XCTUnwrap(files.first { $0.lastPathComponent == "files.txt" })
+            let arguments = ["", "--filelist", fileList.path, "--rules", "spaceAroundOperators", "--cache", "ignore"]
+            XCTAssertEqual(processArguments(arguments, in: ""), .ok)
+            XCTAssertEqual(try String(contentsOf: url), "let x = 1\n")
+        }
     }
 
     // MARK: script input files

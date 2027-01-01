@@ -48,8 +48,9 @@ public enum Glob: CustomStringConvertible, Hashable {
             guard path.hasPrefix(prefix) else {
                 return false
             }
-            let count = prefix.utf16.count
-            let range = NSRange(location: count, length: path.utf16.count - count)
+            // Canonically equivalent prefixes can have different UTF-16 lengths.
+            let suffix = path.dropFirst(prefix.count)
+            let range = NSRange(suffix.startIndex..., in: path)
             return regex.firstMatch(in: path, options: [], range: range) != nil
         }
     }

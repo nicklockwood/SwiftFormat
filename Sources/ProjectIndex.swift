@@ -491,6 +491,7 @@ struct ProjectIndex {
     private struct FunctionsTable: Codable {
         var functionDeclarationsByModule: [String: [String: [SourceFileIndex.FunctionDeclaration]]]
         var staticPropertiesByModule: [TypeKey: [SourceFileIndex.PropertyDeclaration]]
+        var instancePropertiesByModule: [TypeKey: [SourceFileIndex.PropertyDeclaration]]
         var propertiesByFile: [String: [SourceFileIndex.PropertyDeclaration]]
         var unqualifiedAccessWarningsByFile: [String: [SourceFileIndex.UnqualifiedAccessWarning]]
     }
@@ -502,6 +503,10 @@ struct ProjectIndex {
 
     private var staticPropertiesByModule: [TypeKey: [SourceFileIndex.PropertyDeclaration]] {
         functions.value.staticPropertiesByModule
+    }
+
+    private var instancePropertiesByModule: [TypeKey: [SourceFileIndex.PropertyDeclaration]] {
+        functions.value.instancePropertiesByModule
     }
 
     private struct MembersTable: Codable {
@@ -576,6 +581,7 @@ struct ProjectIndex {
         var protocolDeclarationsByModule = [TypeKey: [SourceFileIndex.ProtocolDeclaration]]()
         var conformancesByModule = [TypeKey: Set<String>]()
         var staticPropertiesByModule = [TypeKey: [SourceFileIndex.PropertyDeclaration]]()
+        var instancePropertiesByModule = [TypeKey: [SourceFileIndex.PropertyDeclaration]]()
         for file in files.values {
             for module in file.moduleIdentifiers {
                 for typealiasDeclaration in file.typealiases where !typealiasDeclaration.isFileScoped {
@@ -591,9 +597,13 @@ struct ProjectIndex {
                     let key = TypeKey(moduleIdentifier: module, name: conformance.typeName)
                     conformancesByModule[key, default: []].formUnion(conformance.conformances)
                 }
-                for property in file.propertyDeclarations where property.isStatic {
+                for property in file.propertyDeclarations {
                     let key = TypeKey(moduleIdentifier: module, name: "\(property.declaringType).\(property.name)")
-                    staticPropertiesByModule[key, default: []].append(property)
+                    if property.isStatic {
+                        staticPropertiesByModule[key, default: []].append(property)
+                    } else {
+                        instancePropertiesByModule[key, default: []].append(property)
+                    }
                 }
                 for type in file.typeDeclarations {
                     typesByModule[TypeKey(moduleIdentifier: module, name: type.name), default: []].append(type)
@@ -709,6 +719,7 @@ struct ProjectIndex {
         functions = ProjectIndexTable(value: .init(
             functionDeclarationsByModule: functionDeclarationsByModule,
             staticPropertiesByModule: staticPropertiesByModule,
+            instancePropertiesByModule: instancePropertiesByModule,
             propertiesByFile: files.mapValues(\.propertyDeclarations),
             unqualifiedAccessWarningsByFile: files.mapValues(\.unqualifiedAccessWarnings).filter { !$0.value.isEmpty }
         ))
@@ -865,6 +876,7 @@ struct ProjectIndex {
                 let table = partition.functions.value
                 result.functionDeclarationsByModule.merge(table.functionDeclarationsByModule) { $0.merging($1, uniquingKeysWith: +) }
                 result.staticPropertiesByModule.merge(table.staticPropertiesByModule, uniquingKeysWith: +)
+                result.instancePropertiesByModule.merge(table.instancePropertiesByModule, uniquingKeysWith: +)
                 result.propertiesByFile.merge(table.propertiesByFile, uniquingKeysWith: +)
                 result.unqualifiedAccessWarningsByFile.merge(table.unqualifiedAccessWarningsByFile, uniquingKeysWith: +)
             }
@@ -2986,9 +2998,15 @@ extension ProjectIndex {
         case type(String)
     }
 
+    /// Whether any property visible from `fileURL` has the given name.
+    func hasProperty(named name: String, visibleFrom fileURL: URL) -> Bool {
+        propertyDeclarations(visibleFrom: fileURL).contains { $0.name == name }
+    }
+
     /// Resolve without using the property's annotation to select an overload.
     func propertyValueType(
-        owner: String, member: String, argumentLabels: [String?]?, visibleFrom fileURL: URL
+        owner: String, member: String, argumentLabels: [String?]?,
+        isStatic: Bool = true, visibleFrom fileURL: URL
     ) -> PropertyTypeResult {
         guard let modules = files[fileURL.standardizedFileURL.path]?.moduleIdentifiers,
               !modules.isEmpty else { return .unknown }
@@ -3016,7 +3034,7 @@ extension ProjectIndex {
                 type = member == "init" ? owner : candidate.returnType
             } else {
                 let key = TypeKey(moduleIdentifier: module, name: "\(owner).\(member)")
-                let candidates = staticPropertiesByModule[key] ?? []
+                let candidates = (isStatic ? staticPropertiesByModule : instancePropertiesByModule)[key] ?? []
                 guard !candidates.isEmpty else { return modules.count == 1 ? .unknown : .unsafe }
                 guard candidates.count == 1 else { return .unsafe }
                 type = candidates.first?.type

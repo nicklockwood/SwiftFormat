@@ -5114,4 +5114,30 @@ final class ParsingHelpersTests: XCTestCase {
         XCTAssertEqual(declarationBodyBraces("switch foo { case .bar: baaz() }"), [false])
         XCTAssertEqual(declarationBodyBraces("if foo { bar() } else { baaz() }"), [false, false])
     }
+
+    func testExplicitBindingTypesTracksLocalityAndSkipsVariadic() throws {
+        let formatter = Formatter(tokenize("""
+        let global: Double = 6
+        func example(values: Double...) {
+            let first: Double = 1
+            let second: Double = first
+        }
+        """))
+        let bindings = formatter.explicitBindingTypes()
+        let globalBinding = try XCTUnwrap(bindings["global"]?.first)
+        XCTAssertFalse(globalBinding.isLocal)
+        XCTAssertNotNil(globalBinding.declarationRange)
+        XCTAssertEqual(globalBinding.type, "Double")
+
+        let valuesBinding = try XCTUnwrap(bindings["values"]?.first)
+        XCTAssertTrue(valuesBinding.isLocal)
+        XCTAssertEqual(valuesBinding.type, "")
+
+        let firstDecl = try XCTUnwrap(formatter.tokens.firstIndex(of: .identifier("first")))
+        let firstRef = try XCTUnwrap(formatter.tokens.lastIndex(of: .identifier("first")))
+        let firstIntroducer = try XCTUnwrap(formatter.index(of: .keyword("let"), before: firstDecl))
+        XCTAssertEqual(formatter.bindingType(named: "first", at: firstRef, bindings: bindings)?.type, "Double")
+        XCTAssertNil(formatter.bindingType(named: "first", at: firstIntroducer, bindings: bindings))
+        XCTAssertNil(formatter.bindingType(named: "first", at: firstRef, excludingDeclarationAt: firstIntroducer, bindings: bindings))
+    }
 }

@@ -998,6 +998,62 @@ final class ProjectIndexTests: XCTestCase {
         XCTAssertEqual(index.functionDeclarations.map(\.isFailable), [true, true, false])
     }
 
+    func testPropertyValueTypeResolvesInstanceProperties() {
+        let fileURL = URL(fileURLWithPath: "/Project/Example.swift")
+        let source = """
+        struct Config {
+            let spacing: Double = 6
+            let optional: Double? = 6
+            let iuo: Double! = 6
+            let ambiguous: Double = 6
+            let ambiguous: Int = 6
+            static let staticOnly: Double = 6
+        }
+
+        struct Generic<T> {
+            let value: Double = 6
+        }
+
+        protocol P {
+            var value: Double { get }
+        }
+        """
+        let project = ProjectIndex(files: [
+            fileURL.path: makeSourceFileIndex(from: source, moduleIdentifiers: ["App"]),
+        ])
+        if case let .type(type) = project.propertyValueType(
+            owner: "Config", member: "spacing", argumentLabels: nil, isStatic: false, visibleFrom: fileURL
+        ) {
+            XCTAssertEqual(type, "Double")
+        } else {
+            XCTFail("Expected Config.spacing to resolve to Double")
+        }
+        for (owner, member) in [
+            ("Config", "optional"),
+            ("Config", "iuo"),
+            ("Config", "ambiguous"),
+            ("Generic", "value"),
+            ("P", "value"),
+        ] {
+            if case .unsafe = project.propertyValueType(
+                owner: owner, member: member, argumentLabels: nil, isStatic: false, visibleFrom: fileURL
+            ) {
+                // Expected
+            } else {
+                XCTFail("Expected \(owner).\(member) to be .unsafe")
+            }
+        }
+        if case .unknown = project.propertyValueType(
+            owner: "Config", member: "staticOnly", argumentLabels: nil, isStatic: false, visibleFrom: fileURL
+        ) {
+            // Expected
+        } else {
+            XCTFail("Expected static property lookup with isStatic: false to be .unknown")
+        }
+        XCTAssertTrue(project.hasProperty(named: "spacing", visibleFrom: fileURL))
+        XCTAssertFalse(project.hasProperty(named: "missing", visibleFrom: fileURL))
+    }
+
     func testProjectIndexProviderBuildsOnDemandAndReusesFeatures() {
         var requestedFeatures = [Set<ProjectContextFeature>]()
         let provider = ProjectIndexProvider { features in

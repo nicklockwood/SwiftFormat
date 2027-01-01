@@ -46,9 +46,7 @@ public extension FormatRule {
 extension Formatter {
     func formatPropertyTypes() {
         let typeContext = propertyTypeContext()
-        removeRedundantPropertyTypes { type, expression in
-            self.canRemovePropertyType(type, from: expression, context: typeContext)
-        }
+        removeRedundantPropertyTypes(typeContext: typeContext)
         guard options.propertyTypesMode == .always else { return }
         forEach(.operator("=", .infix)) { equalsIndex, _ in
             // Preserve all properties in conditional statements like `if let foo = Bar() { ... }`
@@ -358,79 +356,6 @@ extension Formatter {
                 }
                 insert([.delimiter(":"), .space(" ")] + typeTokens, at: property.identifierIndex + 1)
             }
-        }
-    }
-}
-
-extension Formatter {
-    struct PropertyTypeContext {
-        let project: ProjectIndex
-        let fileURL: URL
-    }
-
-    func propertyTypeContext() -> PropertyTypeContext {
-        let fileURL = currentFileURL ?? URL(fileURLWithPath: "/SwiftFormat/Input.swift")
-        return PropertyTypeContext(project: projectIndexOrCurrentFile(), fileURL: fileURL)
-    }
-
-    func propertyValueType(
-        in expression: ClosedRange<Int>, expectedType: String?, context: PropertyTypeContext
-    ) -> ProjectIndex.PropertyTypeResult {
-        let start = expression.lowerBound
-        let owner: String
-        let memberIndex: Int
-        if tokens[start].isOperator(".", .prefix), let expectedType {
-            owner = expectedType
-            memberIndex = start
-        } else {
-            guard let type = parseType(at: start, excludeLowercaseIdentifiers: true),
-                  let next = index(of: .nonSpaceOrCommentOrLinebreak, after: type.range.upperBound)
-            else { return .unknown }
-            owner = type.string
-            memberIndex = next
-        }
-        let member: String
-        let arguments: [String?]?
-        if tokens[memberIndex] == .startOfScope("(") {
-            guard endOfScope(at: memberIndex) == expression.upperBound else { return .unknown }
-            member = "init"
-            arguments = parseFunctionCallArguments(startOfScope: memberIndex).map(\.label)
-        } else {
-            guard tokens[memberIndex].isOperator("."),
-                  let name = index(of: .nonSpaceOrCommentOrLinebreak, after: memberIndex),
-                  tokens[name].isIdentifier || tokens[name] == .keyword("init") else { return .unknown }
-            member = tokens[name].string
-            if name == expression.upperBound {
-                arguments = nil
-            } else {
-                guard let open = index(of: .nonSpaceOrCommentOrLinebreak, after: name),
-                      tokens[open] == .startOfScope("("), endOfScope(at: open) == expression.upperBound
-                else { return .unknown }
-                arguments = parseFunctionCallArguments(startOfScope: open).map(\.label)
-            }
-        }
-        return context.project.propertyValueType(
-            owner: owner, member: member, argumentLabels: arguments, visibleFrom: context.fileURL
-        )
-    }
-
-    func canRemovePropertyType(
-        _ type: String, from expression: ClosedRange<Int>, context: PropertyTypeContext
-    ) -> Bool {
-        if let branches = conditionalBranches(at: expression.lowerBound) {
-            return allRecursiveConditionalBranches(in: branches) { branch in
-                guard let start = index(of: .nonSpaceOrCommentOrLinebreak, after: branch.startOfBranch),
-                      let range = parseExpressionRange(startingAt: start) else { return false }
-                return canRemovePropertyType(type, from: range, context: context)
-            }
-        }
-        switch propertyValueType(in: expression, expectedType: type, context: context) {
-        case .unknown:
-            return true
-        case .unsafe:
-            return false
-        case let .type(result):
-            return tokenize(result).filter { !$0.isSpaceOrLinebreak } == tokenize(type).filter { !$0.isSpaceOrLinebreak }
         }
     }
 }

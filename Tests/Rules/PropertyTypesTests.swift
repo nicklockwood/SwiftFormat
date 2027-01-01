@@ -1182,4 +1182,348 @@ final class PropertyTypesTests: XCTestCase {
         XCTAssertTrue(FormatRule.propertyTypes.disabledByDefault)
         XCTAssertTrue(FormatRule.redundantType.isDeprecated)
     }
+
+    func testDropAnnotationWhenRHSIsStaticProperty() throws {
+        let declarations = """
+        enum Metrics {
+            static let avatarLabelSpacing: Double = 6
+        }
+        """
+        let input = """
+        struct AvatarLabelStyle {
+            var spacing: Double = Metrics.avatarLabelSpacing
+        }
+        """
+        let output = """
+        struct AvatarLabelStyle {
+            var spacing = Metrics.avatarLabelSpacing
+        }
+        """
+        try testPropertyTypeIndex(declarations: declarations, input: input, output: output, placement: .inferred)
+        testFormatting(
+            for: declarations + "\n\n" + input,
+            declarations + "\n\n" + output,
+            rule: .propertyTypes,
+            options: FormatOptions(propertyTypesMode: .redundantOnly, propertyTypes: .inferred)
+        )
+    }
+
+    func testDropAnnotationWhenRHSIsStaticComputedPropertyOrFactory() throws {
+        let declarations = """
+        enum Metrics {
+            static var defaultPadding: Double { 8 }
+            static func spacing() -> Double { 6 }
+            static func spacing(scale: Double) -> Double { 6 * scale }
+        }
+        """
+        let input = """
+        struct Style {
+            var padding: Double = Metrics.defaultPadding
+            var base: Double = Metrics.spacing()
+            var scaled: Double = Metrics.spacing(scale: 2)
+        }
+        """
+        let output = """
+        struct Style {
+            var padding = Metrics.defaultPadding
+            var base = Metrics.spacing()
+            var scaled = Metrics.spacing(scale: 2)
+        }
+        """
+        try testPropertyTypeIndex(declarations: declarations, input: input, output: output, placement: .inferred)
+    }
+
+    func testDropAnnotationWhenRHSUsesSelfStaticOrNestedType() {
+        let input = """
+        struct Outer {
+            enum Inner {
+                static let spacing: Double = 6
+                static let copy: Double = Self.spacing
+            }
+
+            let nested: Double = Outer.Inner.spacing
+        }
+        """
+        let output = """
+        struct Outer {
+            enum Inner {
+                static let spacing: Double = 6
+                static let copy = Self.spacing
+            }
+
+            let nested = Outer.Inner.spacing
+        }
+        """
+        testFormatting(for: input, output, rule: .propertyTypes, options: FormatOptions(propertyTypes: .inferred))
+    }
+
+    func testDropAnnotationWhenRHSIsTypedBinding() {
+        let input = """
+        let defaultSpacing: Double = 6
+        var spacing: Double = defaultSpacing
+
+        func make(parameterSpacing: Double) {
+            let localBase: Double = 6
+            let fromParam: Double = parameterSpacing
+            let fromLocal: Double = localBase
+        }
+        """
+        let output = """
+        let defaultSpacing: Double = 6
+        var spacing = defaultSpacing
+
+        func make(parameterSpacing: Double) {
+            let localBase: Double = 6
+            let fromParam = parameterSpacing
+            let fromLocal = localBase
+        }
+        """
+        testFormatting(for: input, output, rule: .propertyTypes, options: FormatOptions(propertyTypes: .inferred))
+    }
+
+    func testDropAnnotationWhenRHSIsInstanceProperty() throws {
+        let declarations = """
+        struct Config {
+            let spacing: Double = 6
+        }
+        """
+        let input = """
+        struct Style {
+            let defaultSpacing: Double = 6
+            func make(config: Config) {
+                let fromSelf: Double = self.defaultSpacing
+                let fromConfig: Double = config.spacing
+            }
+        }
+        """
+        let output = """
+        struct Style {
+            let defaultSpacing: Double = 6
+            func make(config: Config) {
+                let fromSelf = self.defaultSpacing
+                let fromConfig = config.spacing
+            }
+        }
+        """
+        try testPropertyTypeIndex(declarations: declarations, input: input, output: output, placement: .inferred)
+    }
+
+    func testDropAnnotationWhenConditionalBranchesHaveMatchingTypedRHS() {
+        let input = """
+        enum Metrics {
+            static let spacing: Double = 6
+        }
+
+        let ifValue: Double = if flag {
+            Double(4)
+        } else {
+            Metrics.spacing
+        }
+
+        let switchValue: Double = switch flag {
+        case true:
+            Metrics.spacing
+        case false:
+            Double(8)
+        }
+        """
+        let output = """
+        enum Metrics {
+            static let spacing: Double = 6
+        }
+
+        let ifValue = if flag {
+            Double(4)
+        } else {
+            Metrics.spacing
+        }
+
+        let switchValue = switch flag {
+        case true:
+            Metrics.spacing
+        case false:
+            Double(8)
+        }
+        """
+        testFormatting(
+            for: input, output, rule: .propertyTypes,
+            options: FormatOptions(propertyTypes: .inferred, swiftVersion: "5.9"),
+            exclude: [.wrapMultilineConditionalAssignment]
+        )
+    }
+
+    func testDropAnnotationInferLocalsOnly() {
+        let input = """
+        enum Metrics {
+            static let spacing: Double = 6
+        }
+
+        let global: Double = Metrics.spacing
+        struct Style {
+            var stored: Double = Metrics.spacing
+            func make() {
+                let local: Double = Metrics.spacing
+            }
+        }
+        """
+        let output = """
+        enum Metrics {
+            static let spacing: Double = 6
+        }
+
+        let global: Double = Metrics.spacing
+        struct Style {
+            var stored: Double = Metrics.spacing
+            func make() {
+                let local = Metrics.spacing
+            }
+        }
+        """
+        testFormatting(
+            for: input, output, rule: .propertyTypes,
+            options: FormatOptions(propertyTypes: .inferLocalsOnly)
+        )
+    }
+
+    func testDropAnnotationWithObserverAndCommentBeforeEquals() {
+        let input = """
+        enum Metrics {
+            static let spacing: Double = 6
+        }
+
+        struct Style {
+            var spacing: Double /* pts */ = Metrics.spacing {
+                didSet {}
+            }
+        }
+        """
+        let output = """
+        enum Metrics {
+            static let spacing: Double = 6
+        }
+
+        struct Style {
+            var spacing /* pts */ = Metrics.spacing {
+                didSet {}
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .propertyTypes, options: FormatOptions(propertyTypes: .inferred))
+    }
+
+    func testPreserveAnnotationWhenTypedRHSDoesNotMatchOrIsUnsafe() {
+        let input = """
+        enum Metrics {
+            static let spacing: Double = 6
+            static let optionalSpacing: Double? = 6
+            static let iuoSpacing: Double! = 6
+            static let untypedSpacing = 6
+            static let overloaded: Double = 6
+            static var overloaded: Int {
+                6
+            }
+
+            static func make() -> Double {
+                6
+            }
+
+            static func make() -> Int {
+                6
+            }
+
+            static func run() {}
+
+            static func generic<T>() -> T {
+                fatalError()
+            }
+
+            static let flag = true
+        }
+
+        enum Box<T> {
+            static var value: Double {
+                6
+            }
+        }
+
+        protocol P {}
+        extension P {
+            static var value: Double {
+                6
+            }
+        }
+
+        typealias Spacing = Double
+        let aliased: Spacing = 6
+
+        struct Style {
+            var mismatch: CGFloat = Metrics.spacing
+            var optionalMismatch: Double? = Metrics.spacing
+            var fromOptional: Double = Metrics.optionalSpacing
+            var fromIUO: Double = Metrics.iuoSpacing
+            var fromUntyped: Double = Metrics.untypedSpacing
+            var fromOverloadedProp: Double = Metrics.overloaded
+            var fromOverloadedFunc: Double = Metrics.make()
+            var fromVoid: Void = Metrics.run()
+            var fromGenericFunc: Double = Metrics.generic()
+            var fromGenericType: Double = Box<Int>.value
+            var fromProtocol: Double = P.value
+            var fromUnknown: Double = UnknownType.value
+            var fromAlias: Double = aliased
+            var compound: Double = Metrics.spacing + 1
+            var ternary: Double = Metrics.flag ? Metrics.spacing : 0
+            var chained: Double = Metrics.spacing.rounded()
+            var commentedType: /* pts */ Double = Metrics.spacing
+            var mixedIf: Double = if Metrics.flag { Metrics.spacing } else { 6 }
+        }
+        """
+        testFormatting(
+            for: input, rule: .propertyTypes,
+            options: FormatOptions(propertyTypes: .inferred, swiftVersion: "5.9"),
+            exclude: [.ifExpressions]
+        )
+    }
+
+    func testPreserveAnnotationForPreservedAndUnsafeBindings() {
+        let input = """
+        let shadowed: Double = 6
+        let selfRef: Double = selfRef
+
+        func example(values: Double...) {
+            let shadowed: Double = 6
+            let fromShadowed: Double = shadowed
+            let fromForward: Double = later
+            let later: Double = 6
+            let fromVariadic: Double = values
+        }
+        """
+        testFormatting(for: input, rule: .propertyTypes, options: FormatOptions(propertyTypes: .inferred))
+
+        let preservedInput = """
+        enum Metrics {
+            static let spacing: Double = 6
+        }
+
+        let value: Double = Metrics.spacing
+        """
+        for symbol in ["Double", "Metrics", "spacing"] {
+            testFormatting(
+                for: preservedInput, rule: .propertyTypes,
+                options: FormatOptions(propertyTypes: .inferred, preservedPropertyTypes: [symbol])
+            )
+        }
+    }
+
+    func testExplicitModePreservesTypedRHSAnnotation() {
+        let input = """
+        enum Metrics {
+            static let spacing: Double = 6
+        }
+
+        struct Style {
+            var spacing: Double = Metrics.spacing
+        }
+        """
+        testFormatting(for: input, rule: .propertyTypes, options: FormatOptions(propertyTypes: .explicit))
+    }
 }

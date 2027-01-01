@@ -576,6 +576,17 @@ extension Formatter {
         return index(of: .linebreak, in: keywordIndex + 1 ..< lastConditionIndex) != nil
     }
 
+    /// Whether the conditions of the two `if` or `guard` statements can be combined into one statement.
+    /// `#available` and `#unavailable` are not allowed in the same statement.
+    func canMergeConditions(ofStatementAt firstIndex: Int, withStatementAt secondIndex: Int) -> Bool {
+        let conditions = parseConditionalStatement(at: firstIndex) + parseConditionalStatement(at: secondIndex)
+        let availabilityKeywords = conditions.compactMap { condition -> Token? in
+            guard case let .availabilityCondition(range) = condition else { return nil }
+            return tokens[range.lowerBound]
+        }
+        return Set(availabilityKeywords).count <= 1
+    }
+
     /// Normalize condition separators without changing line breaks inside expressions.
     func wrapConditionSeparators(after keywordIndex: Int, endToken: Token) {
         guard options.wrapConditions == .disabled || options.wrapConditions == .beforeFirst ||

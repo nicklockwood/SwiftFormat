@@ -209,4 +209,23 @@ final class RepeatedGuardTests: XCTestCase {
         """
         testFormatting(for: input, rule: .repeatedGuard)
     }
+
+    func testMergesGuardsWithUnavailableConditions() {
+        let input = """
+        guard #unavailable(iOS 17) else { return }
+        guard #unavailable(macOS 14) else { return }
+        """
+        let output = """
+        guard #unavailable(iOS 17), #unavailable(macOS 14) else { return }
+        """
+        testFormatting(for: input, output, rule: .repeatedGuard)
+    }
+
+    func testDoesNotMergeGuardsMixingAvailableAndUnavailable() {
+        let input = """
+        guard #available(iOS 17, *) else { return }
+        guard #unavailable(iOS 18) else { return }
+        """
+        testFormatting(for: input, rule: .repeatedGuard)
+    }
 }

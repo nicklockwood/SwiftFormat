@@ -935,4 +935,20 @@ final class PreferContainsTests: XCTestCase {
 
         testFormatting(for: input, output, rule: .preferContains)
     }
+
+    func testConvertStringLiteralReceiverNegated() {
+        let input = """
+        let isConsonant = "aeiou".first(where: { $0 == letter }) == nil
+        let isMissing = "\\(first) \\(last)".range(of: query) == nil
+        let hasNoDigits = "\\(first)\\(last)".lowercased().filter { $0.isNumber }.isEmpty
+        let hasDigits = !"\\(first)\\(last)".filter { $0.isNumber }.isEmpty
+        """
+        let output = """
+        let isConsonant = !"aeiou".contains(where: { $0 == letter })
+        let isMissing = !"\\(first) \\(last)".contains(query)
+        let hasNoDigits = !"\\(first)\\(last)".lowercased().contains(where: { $0.isNumber })
+        let hasDigits = "\\(first)\\(last)".contains(where: { $0.isNumber })
+        """
+        testFormatting(for: input, output, rule: .preferContains)
+    }
 }

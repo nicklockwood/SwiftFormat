@@ -56,6 +56,32 @@ final class ParsingHelpersTests: XCTestCase {
         XCTAssertEqual(formatter.startOfMemberCallReceiver(endingAt: dot, inspectingChain: true), 0)
     }
 
+    func testMemberCallReceiverIncludesStringLiteral() throws {
+        for literal in [#""foo""#, #""foo \(bar.baz)""#, ##"#"foo"#"##, "\"\"\"\nfoo\n\"\"\""] {
+            for input in [
+                "\(literal).contains(1)",
+                "\(literal).uppercased().contains(1)",
+                "bar\n\(literal).contains(1)",
+                "bar()\n\(literal).contains(1)",
+            ] {
+                let formatter = Formatter(tokenize(input))
+                let dot = try XCTUnwrap(formatter.tokens.lastIndex(of: .operator(".", .infix)))
+                let start = try XCTUnwrap(formatter.tokens.firstIndex(where: \.isStringDelimiter))
+                XCTAssertEqual(formatter.startOfMemberCallReceiver(endingAt: dot), start, input)
+            }
+        }
+    }
+
+    func testMemberCallReceiverIgnoresStringLiteralOnPreviousStatement() throws {
+        let formatter = Formatter(tokenize("""
+        let foo = "foo"
+        bar.map { $0 }
+        """))
+        let dot = try XCTUnwrap(formatter.tokens.lastIndex(of: .operator(".", .infix)))
+        let bar = try XCTUnwrap(formatter.tokens.firstIndex(of: .identifier("bar")))
+        XCTAssertEqual(formatter.startOfMemberCallReceiver(endingAt: dot), bar)
+    }
+
     func testParseInlineArrayTypes() {
         for input in [
             """

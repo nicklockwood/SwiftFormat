@@ -4830,6 +4830,55 @@ final class IndentTests: XCTestCase {
         testFormatting(for: input, rule: .indent)
     }
 
+    func testIndentMultilineStringNestedInIndentedInterpolation() {
+        let input = """
+        let foo = \"\""
+        bar
+            \\(baz ? \"\""
+            quux
+            \"\"" : "")
+        \"\""
+        """
+        testFormatting(for: input, rule: .indent)
+    }
+
+    func testIndentMultilineStringNestedInClosureInIndentedInterpolation() {
+        let input = """
+        let foo = \"\""
+        struct Foo {
+            \\(bar.map { \"\""
+            let \\($0): Int
+            \"\"" })
+        }
+        \"\""
+        """
+        testFormatting(for: input, rule: .indent)
+    }
+
+    func testReindentMultilineStringNestedInIndentedInterpolation() {
+        let input = """
+        func foo() {
+        let bar = \"\""
+        baz
+            \\(quux ? \"\""
+            corge
+            \"\"" : "")
+        \"\""
+        }
+        """
+        let output = """
+        func foo() {
+            let bar = \"\""
+            baz
+                \\(quux ? \"\""
+                corge
+                \"\"" : "")
+            \"\""
+        }
+        """
+        testFormatting(for: input, output, rule: .indent)
+    }
+
     // indentStrings = true
 
     func testIndentMultilineStringInMethod() {

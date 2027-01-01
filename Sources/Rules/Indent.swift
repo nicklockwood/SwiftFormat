@@ -217,6 +217,10 @@ public extension FormatRule {
                     let stringIndent = formatter.stringBodyIndent(at: i)
                     stringBodyIndentStack[stringBodyIndentStack.count - 1] = stringIndent
                     indent += stringIndent + formatter.options.indent
+                case _ where token.isMultilineStringDelimiter:
+                    // A string that starts inside an interpolation sits in the body of the outer
+                    // string. Its lines keep that body indent, like its closing delimiter does.
+                    indent += stringBodyIndentStack[stringBodyIndentStack.count - indentCount]
                 case _ where token.isStringDelimiter, "//":
                     break
                 case "[", "(":

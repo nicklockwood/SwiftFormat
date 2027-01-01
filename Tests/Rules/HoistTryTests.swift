@@ -768,6 +768,73 @@ final class HoistTryTests: XCTestCase {
         testFormatting(for: input, output, rule: .hoistTry)
     }
 
+    func testHoistTryBeforeOptionalCast() {
+        let input = """
+        let foo = bar as? Baz == quux(try corge())
+        """
+        let output = """
+        let foo = try bar as? Baz == quux(corge())
+        """
+        testFormatting(for: input, output, rule: .hoistTry)
+    }
+
+    func testHoistTryBeforeForcedCast() {
+        let input = """
+        let foo = bar as! Baz == quux(try corge())
+        """
+        let output = """
+        let foo = try bar as! Baz == quux(corge())
+        """
+        testFormatting(for: input, output, rule: .hoistTry)
+    }
+
+    func testHoistTryBeforeCast() {
+        let input = """
+        let foo = bar as Baz == quux(try corge())
+        """
+        let output = """
+        let foo = try bar as Baz == quux(corge())
+        """
+        testFormatting(for: input, output, rule: .hoistTry)
+    }
+
+    func testHoistTryBeforeTypeCheck() {
+        let input = """
+        let foo = bar is Baz ? quux(try corge()) : nil
+        """
+        let output = """
+        let foo = try bar is Baz ? quux(corge()) : nil
+        """
+        testFormatting(for: input, output, rule: .hoistTry)
+    }
+
+    func testHoistTryBeforeCastToExistentialType() {
+        let input = """
+        let foo = bar is any Baz ? quux(try corge()) : nil
+        """
+        let output = """
+        let foo = try bar is any Baz ? quux(corge()) : nil
+        """
+        testFormatting(for: input, output, rule: .hoistTry)
+    }
+
+    func testHoistTryBeforeCastInsideMacro() {
+        let input = """
+        #expect(foo as? Bar == .baz(try quux()))
+        """
+        let output = """
+        #expect(try foo as? Bar == .baz(quux()))
+        """
+        testFormatting(for: input, output, rule: .hoistTry)
+    }
+
+    func testNoHoistTryBeforeCastAfterOptionalTry() {
+        let input = """
+        let foo = try? bar as? Baz == quux(try corge())
+        """
+        testFormatting(for: input, rule: .hoistTry)
+    }
+
     func testHoistTryAfterKeywordWithoutSpace() {
         let input = """
         repeat {

@@ -1996,6 +1996,9 @@ extension Formatter {
                 break loop
             case let .keyword(name) where ["is", "as", "try", "await"].contains(name):
                 break
+            case .identifier("any") where prevToken.isIdentifier:
+                // An existential type after a cast, like `foo as? any Bar`
+                break
             case .endOfScope("}") where prevToken.isOperator(ofType: .infix) || (
                 // A member chain continuing on the next line, e.g. `}` followed by `.connect(...)`
                 prevToken.isLinebreak && next(.nonSpaceOrCommentOrLinebreak, after: i)?.isOperator(ofType: .infix) == true
@@ -2020,7 +2023,10 @@ extension Formatter {
                     }
                     break loop
                 }
-                if prevToken != .startOfScope("("), prevToken != .startOfScope("[") {
+                if prevToken != .startOfScope("("), prevToken != .startOfScope("["),
+                   // The `?` or `!` of `as?` and `as!` belongs to the cast
+                   last(.nonSpaceOrComment, before: i) != .keyword("as")
+                {
                     fallthrough
                 }
             case .operator(_, .postfix), .identifier, .number,
@@ -2029,6 +2035,8 @@ extension Formatter {
                 switch prevToken {
                 case .operator(_, .infix), .operator(_, .postfix), .stringBody, .linebreak,
                      .startOfScope("<"), .startOfScope("["), .startOfScope("("),
+                     // A cast like `foo as Bar` or `foo is Bar` continues the expression
+                     .keyword("as"), .keyword("is"),
                      _ where currentScope(at: i + 1)?.isMultilineStringDelimiter == true:
                     break
                 default:

@@ -477,6 +477,28 @@ final class InheritanceClausesTests: XCTestCase {
         testFormatting(for: input, output, rule: .inheritanceClauses)
     }
 
+    func testDoesNotConfuseTypealiasInNamespaceWithSuperclass() {
+        let input = """
+        enum Namespace {
+            typealias Alias = Hashable
+        }
+
+        class Alias {}
+        class Base {}
+        class Foo: Identifiable & Namespace.Alias & Base {}
+        """
+        let output = """
+        enum Namespace {
+            typealias Alias = Hashable
+        }
+
+        class Alias {}
+        class Base {}
+        class Foo: Base, Identifiable, Namespace.Alias {}
+        """
+        testFormatting(for: input, output, rule: .inheritanceClauses)
+    }
+
     func testPreservesOrderOfTypesNotKnownToBeSuperclass() {
         let input = """
         protocol Bar {}

@@ -1106,7 +1106,9 @@ struct ProjectIndex {
     /// Whether the given type is declared as a class in the project, when referenced from within the given
     /// enclosing types (from outer-most to inner-most).
     func isClass(named name: String, enclosingTypes: [String] = []) -> Bool {
-        /// Returns `nil` if the type isn't declared in any of the given modules
+        let allModules = Array(typeVisibilitiesByModule.keys)
+
+        // Returns `nil` if the type isn't declared in any of the given modules
         func isDeclaredAsClass(_ name: String, in moduleIdentifiers: [String]) -> Bool? {
             let declarations = moduleIdentifiers.flatMap {
                 typesByModule[TypeKey(moduleIdentifier: $0, name: name)] ?? []
@@ -1114,23 +1116,34 @@ struct ProjectIndex {
             return declarations.isEmpty ? nil : declarations.allSatisfy { $0.keyword == "class" }
         }
 
-        // Types in an inner scope, or in the current file's modules, shadow other types with the same name
-        let names = enclosingTypes.indices.reversed().map {
-            (enclosingTypes[...$0] + [name]).joined(separator: ".")
-        } + [name]
-        let allModules = Array(typeVisibilitiesByModule.keys)
-        for moduleIdentifiers in [currentModuleIdentifiers, allModules] {
-            for name in names {
-                if let isClass = isDeclaredAsClass(name, in: moduleIdentifiers) {
-                    return isClass
+        // Returns `nil` if the type isn't declared in the project
+        func isDeclaredAsClass(_ name: String) -> Bool? {
+            // Types in an inner scope, or in the current file's modules, shadow other types with the same name
+            let names = enclosingTypes.indices.reversed().map {
+                (enclosingTypes[...$0] + [name]).joined(separator: ".")
+            } + [name]
+            for moduleIdentifiers in [currentModuleIdentifiers, allModules] {
+                for name in names {
+                    if let isClass = isDeclaredAsClass(name, in: moduleIdentifiers) {
+                        return isClass
+                    }
                 }
             }
+            return nil
         }
 
-        // The first component could be a module name, like `Core.Foo`. Module identifiers don't always include
-        // the name of the module, so look in the other modules first since that's what qualified names usually refer to.
-        guard let endOfModuleName = name.firstIndex(of: ".") else { return false }
-        let unqualifiedName = String(name[name.index(after: endOfModuleName)...])
+        if let isClass = isDeclaredAsClass(name) {
+            return isClass
+        }
+
+        // If the first component isn't a type, it could be a module name, like `Core.Foo`. Module identifiers
+        // don't always include the name of the module, so look in the other modules first since that's what
+        // qualified names usually refer to.
+        guard let endOfFirstComponent = name.firstIndex(of: "."),
+              isDeclaredAsClass(String(name[..<endOfFirstComponent])) == nil
+        else { return false }
+
+        let unqualifiedName = String(name[name.index(after: endOfFirstComponent)...])
         let otherModules = allModules.filter { !currentModuleIdentifiers.contains($0) }
         return isDeclaredAsClass(unqualifiedName, in: otherModules)
             ?? isDeclaredAsClass(unqualifiedName, in: currentModuleIdentifiers)

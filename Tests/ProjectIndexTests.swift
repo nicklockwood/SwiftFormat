@@ -1543,6 +1543,8 @@ final class ProjectIndexTests: XCTestCase {
         XCTAssertFalse(isClass("App.Bar"))
         XCTAssertFalse(isClass("Foo.Base"))
         XCTAssertFalse(isClass("Core.Unknown"))
+        XCTAssertFalse(isClass("Bar.Foo"))
+        XCTAssertFalse(isClass("Nested.Foo", enclosingTypes: ["Foo"]))
     }
 
     func testDeclarationFingerprintIncludesTypeConformancesAndProtocolInheritance() {

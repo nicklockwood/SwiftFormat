@@ -172,7 +172,7 @@ extension Formatter {
     }
 
     /// Whether the type enclosing the given index may be noncopyable, according to the project index.
-    /// The index doesn't include protocols or types from other modules, so for those this checks
+    /// The index doesn't include types from other modules, so for those this checks
     /// for a constraint like `extension Foo where Self: ~Copyable`.
     func selfMayBeNoncopyable(at index: Int, in project: ProjectIndex) -> Bool {
         guard let type = parseEnclosingType(containing: index), let name = type.name else { return false }

@@ -220,6 +220,21 @@ final class NoExplicitOwnershipTests: XCTestCase {
         try testProjectFormatting(for: input, output, declarations: declarations)
     }
 
+    func testProjectDoesntRemoveOwnershipKeywordsFromNoncopyableProtocolInAnotherFile() throws {
+        let declarations = """
+        protocol Foo: ~Copyable {}
+        """
+
+        let input = """
+        extension Foo {
+            consuming func take() -> Self { self }
+            func isIdentical(to other: borrowing Self) -> Bool { true }
+        }
+        """
+
+        try testProjectFormatting(for: input, input, declarations: declarations)
+    }
+
     func testProjectDoesntRemoveOwnershipKeywordsFromNoncopyableTypeInAnotherFile() throws {
         let declarations = """
         struct Foo: ~Copyable {}

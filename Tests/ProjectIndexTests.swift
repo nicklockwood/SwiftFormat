@@ -2065,6 +2065,8 @@ final class ProjectIndexTests: XCTestCase {
         struct Foo: ~Copyable {}
         struct Bar {}
         struct Box<T>: ~Copyable {}
+        struct Spaced: ~Swift . Copyable {}
+        protocol Resource: ~Copyable {}
 
         public extension Bar {
             struct Baaz: ~Swift.Copyable {}
@@ -2085,7 +2087,7 @@ final class ProjectIndexTests: XCTestCase {
             otherURL.path: makeSourceFileIndex(from: "typealias OtherAlias = Foo", moduleIdentifiers: ["Other"]),
         ])
 
-        for name in ["Foo", "Baaz", "FooAlias", "NestedAlias", "BoxAlias"] {
+        for name in ["Foo", "Baaz", "Spaced", "Resource", "FooAlias", "NestedAlias", "BoxAlias"] {
             XCTAssertTrue(projectIndex.isNoncopyableType(named: name, visibleFrom: appURL), name)
             XCTAssertFalse(projectIndex.isNoncopyableType(named: name, visibleFrom: otherURL), name)
             XCTAssertTrue(projectIndex.isNoncopyableType(named: name), name)

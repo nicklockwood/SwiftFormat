@@ -606,7 +606,7 @@ struct ProjectIndex {
                     if type.isDynamicMemberLookup {
                         dynamicMemberLookupTypesByModule[module, default: []].insert(type.name)
                     }
-                    if type.isNoncopyable, !type.isProtocol {
+                    if type.isNoncopyable {
                         noncopyableTypesByModule[module, default: []].insert(type.name.unqualifiedTypeName)
                     }
                 }
@@ -1905,9 +1905,7 @@ func makeSourceFileIndex(
                         }),
                     isResultBuilder: declaration.attributes.contains("@resultBuilder"),
                     isDynamicMemberLookup: declaration.attributes.contains("@dynamicMemberLookup"),
-                    isNoncopyable: typeDeclaration.conformances.contains {
-                        ["~Copyable", "~Swift.Copyable"].contains($0.conformance.string)
-                    },
+                    isNoncopyable: typeDeclaration.conformances.contains { formatter.isCopyableSuppression(at: $0.index) },
                     isUsableFromInline: declaration.hasModifier("@usableFromInline")
                 ))
             }

@@ -2937,9 +2937,23 @@ extension Formatter {
                     )
                 }
 
+                // At file scope, scan past whitespace and semicolons after the type's
+                // closing brace. If other tokens precede the next declaration, leave
+                // them outside the type's range.
+                var typeRange = declaration.range
+                if range == tokens.indices, typeRange.contains(endOfScope),
+                   let next = index(in: (endOfScope + 1) ..< (typeRange.upperBound + 1), where: {
+                       !$0.isSpaceOrLinebreak && $0 != .delimiter(";")
+                   })
+                {
+                    let lineStart = startOfLine(at: next)
+                    let end = lineStart > endOfScope ? lineStart : next
+                    typeRange = typeRange.lowerBound ... end - 1
+                }
+
                 return TypeDeclaration(
                     keyword: declaration.keyword,
-                    range: declaration.range,
+                    range: typeRange,
                     body: body,
                     formatter: self
                 )

@@ -10,6 +10,46 @@ import XCTest
 @testable import SwiftFormat
 
 final class DeclarationTests: XCTestCase {
+    func testTypeRangesExcludeInterveningAndTrailingStatements() {
+        let input = """
+        class Foo {}
+        print(Foo())
+        extension Foo {}; print(Foo())
+        """
+
+        let formatter = Formatter(tokenize(input))
+        let declarations = formatter.parseDeclarations()
+        XCTAssertEqual(declarations.count, 2)
+        XCTAssertEqual(declarations.first?.tokens.string, "class Foo {}\n")
+        XCTAssertEqual(declarations.last?.tokens.string, "extension Foo {}; ")
+    }
+
+    func testPropertyRangesPreserveCallsAfterTrailingClosures() throws {
+        let input = """
+        let values = [1, 2].map { $0 * 2 }
+
+            .filter { $0 > 2 }
+        struct Foo {
+            static let values = [1, 2].map { $0 * 2 }
+
+                .filter { $0 > 2 }
+            func run() {}
+        }
+        """
+
+        let formatter = Formatter(tokenize(input))
+        let declarations = formatter.parseDeclarations()
+        XCTAssertEqual(declarations.count, 2)
+        XCTAssertEqual(declarations.first?.keyword, "let")
+        XCTAssertTrue(declarations[0].tokens.string.contains(".filter { $0 > 2 }"))
+
+        let foo = try XCTUnwrap(declarations[1] as? TypeDeclaration)
+        XCTAssertEqual(foo.body.count, 2)
+        XCTAssertEqual(foo.body.first?.keyword, "let")
+        XCTAssertEqual(foo.body.last?.keyword, "func")
+        XCTAssertTrue(foo.body[0].tokens.string.contains(".filter { $0 > 2 }"))
+    }
+
     func testModifyingDeclarations() throws {
         let input = """
         import FooLib

@@ -89,14 +89,16 @@ public extension FormatRule {
                     continue
                 }
 
-                // Remove the `==` implementation
-                equatableType.equatableFunction.remove()
-
                 // Remove the `: Equatable` conformance.
                 //  - If this type uses as `: Hashable` conformance, we have to preserve that.
+                //  - This has to happen before removing the `==` implementation, which could come before
+                //    the conformance and would invalidate its index. Declaration indices update automatically.
                 if equatableConformance.conformance.string == "Equatable" {
                     formatter.removeConformance(at: equatableConformance.index)
                 }
+
+                // Remove the `==` implementation
+                equatableType.equatableFunction.remove()
 
                 // Add the `@Equatable` macro
                 formatter.insert(

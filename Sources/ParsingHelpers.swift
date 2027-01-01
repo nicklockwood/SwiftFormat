@@ -1993,7 +1993,11 @@ extension Formatter {
         if let nextTokenIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: baseType.range.upperBound),
            continuationOperators.contains(tokens[nextTokenIndex]),
            let followingToken = index(of: .nonSpaceOrCommentOrLinebreak, after: nextTokenIndex),
-           let followingType = parseType(at: followingToken, excludeLowercaseIdentifiers: excludeLowercaseIdentifiers)
+           let followingType = parseType(
+               at: followingToken,
+               excludeLowercaseIdentifiers: excludeLowercaseIdentifiers,
+               excludeProtocolCompositions: excludeProtocolCompositions
+           )
         {
             return TypeName(range: startOfTypeIndex ... followingType.range.upperBound, formatter: self)
         }
@@ -2004,7 +2008,11 @@ extension Formatter {
            tokens[nextTokenIndex] == .operator("::", .infix),
            let afterDoubleColonIndex = index(of: .nonSpaceOrComment, after: nextTokenIndex),
            !tokens[afterDoubleColonIndex].isLinebreak,
-           let followingType = parseType(at: afterDoubleColonIndex, excludeLowercaseIdentifiers: excludeLowercaseIdentifiers)
+           let followingType = parseType(
+               at: afterDoubleColonIndex,
+               excludeLowercaseIdentifiers: excludeLowercaseIdentifiers,
+               excludeProtocolCompositions: excludeProtocolCompositions
+           )
         {
             return TypeName(range: startOfTypeIndex ... followingType.range.upperBound, formatter: self)
         }
@@ -5027,6 +5035,7 @@ extension Formatter {
 
     /// Parses the list of conformances on this type, starting at
     /// the index of the type keyword (`struct`, `class`, `extension`, etc).
+    /// The elements of a protocol composition like `Foo & Bar` are separate conformances.
     func parseConformancesOfType(atKeywordIndex keywordIndex: Int) -> [(conformance: TypeName, index: Int)] {
         assert(Token.swiftTypeKeywords.contains(tokens[keywordIndex].string))
 
@@ -5040,23 +5049,20 @@ extension Formatter {
         var conformances = [(conformance: TypeName, index: Int)]()
         var nextConformanceIndex = firstConformanceIndex
 
-        while let type = parseType(at: nextConformanceIndex) {
+        while let type = parseType(at: nextConformanceIndex, excludeProtocolCompositions: true) {
             conformances.append((conformance: type, index: nextConformanceIndex))
 
-            if let nextTokenIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: type.range.upperBound) {
-                nextConformanceIndex = nextTokenIndex
-
-                // Skip over any comma tokens that separate conformances.
-                // If we find something other than a comma, like a `where` or `{`,
-                // then we reached the end of the conformance list.
-                guard tokens[nextTokenIndex] == .delimiter(","),
-                      let followingConformanceIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: nextTokenIndex)
-                else {
-                    return conformances
-                }
-
-                nextConformanceIndex = followingConformanceIndex
+            // Skip over any `,` or `&` tokens that separate conformances.
+            // If we find something other than a separator, like a `where` or `{`,
+            // or the end of the file, then we reached the end of the conformance list.
+            guard let nextTokenIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: type.range.upperBound),
+                  tokens[nextTokenIndex].isConformanceSeparator,
+                  let followingConformanceIndex = index(of: .nonSpaceOrCommentOrLinebreak, after: nextTokenIndex)
+            else {
+                return conformances
             }
+
+            nextConformanceIndex = followingConformanceIndex
         }
 
         return conformances
@@ -5070,20 +5076,22 @@ extension Formatter {
         else { return }
 
         // The first conformance will be preceded by a colon.
-        // Every conformance but the last one will be followed by a comma.
+        // Every conformance but the last one will be followed by a `,` or `&`.
         //  - for example: `Type: Foo, Bar, Baaz {`
         let isFirstConformance = tokens[previousToken] == .delimiter(":")
-        let isLastConformance = tokens[nextToken] != .delimiter(",")
+        let isLastConformance = !tokens[nextToken].isConformanceSeparator
         let isOnlyConformance = isFirstConformance && isLastConformance
 
         if isLastConformance || isOnlyConformance {
-            removeTokens(in: previousToken ... conformanceIndex)
+            // When changing `Foo & Bar` to just `Foo`, also remove the space between them
+            let hasSpaceBeforeSeparator = tokens[previousToken] == .operator("&", .infix) && tokens[previousToken - 1].isSpace
+            removeTokens(in: (hasSpaceBeforeSeparator ? previousToken - 1 : previousToken) ... conformanceIndex)
         } else {
             // When changing `Foo, Bar` to just `Bar`, also remove the space between them
             if token(at: nextToken + 1)?.isSpace == true {
                 removeTokens(in: conformanceIndex ... (nextToken + 1))
             } else {
-                removeTokens(in: conformanceIndex ... (nextToken + 1))
+                removeTokens(in: conformanceIndex ... nextToken)
             }
         }
     }
@@ -5449,6 +5457,11 @@ extension Token {
     /// All of the keywords defining top-level entity
     /// https://docs.swift.org/swift-book/ReferenceManual/Declarations.html#grammar_declaration
     static let swiftTypeKeywords: Set<String> = ["struct", "class", "actor", "protocol", "enum", "extension"]
+
+    /// Whether this token separates the types in an inheritance clause, like `Foo, Bar` or `Foo & Bar`
+    var isConformanceSeparator: Bool {
+        self == .delimiter(",") || self == .operator("&", .infix)
+    }
 
     /// All of the keywords that map to individual Declaration grammars
     /// https://docs.swift.org/swift-book/ReferenceManual/Declarations.html#grammar_declaration
@@ -6201,6 +6214,14 @@ extension Formatter {
     /// Standard library types known to conform to `ExpressibleByStringLiteral`
     static let stringLiteralTypes: Set<String> = [
         "String", "Substring", "StaticString",
+    ]
+
+    /// Standard types that can be the raw type of an enum
+    static let rawValueTypes: Set<String> = [
+        "String", "StaticString", "Substring", "Character", "Unicode.Scalar",
+        "Int", "Int8", "Int16", "Int32", "Int64", "Int128",
+        "UInt", "UInt8", "UInt16", "UInt32", "UInt64", "UInt128",
+        "Float", "Float16", "Float32", "Float64", "Float80", "Double", "CGFloat",
     ]
 
     /// Standard library types known to conform to `ExpressibleByArrayLiteral`

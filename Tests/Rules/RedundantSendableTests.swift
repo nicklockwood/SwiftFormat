@@ -326,4 +326,16 @@ final class RedundantSendableTests: XCTestCase {
         """
         try testProjectFormatting(for: input, output, otherFile: otherFile)
     }
+
+    func testRemovesSendableFromProtocolComposition() {
+        let input = """
+        struct Foo: Sendable & Equatable {}
+        struct Bar: Equatable & Sendable {}
+        """
+        let output = """
+        struct Foo: Equatable {}
+        struct Bar: Equatable {}
+        """
+        testFormatting(for: input, output, rule: .redundantSendable)
+    }
 }

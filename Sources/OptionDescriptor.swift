@@ -1784,6 +1784,27 @@ struct _Descriptors {
         help: "Assignments to align with each other:",
         keyPath: \.alignAssignments
     )
+    let inheritanceClauses = OptionDescriptor(
+        argumentName: "inheritance-clauses",
+        displayName: "Inheritance Clauses",
+        help: "Style for inheritance clauses with multiple types:",
+        keyPath: \.inheritanceClauses
+    )
+    let inheritanceClauseTypes = OptionDescriptor(
+        argumentName: "inheritance-clause-types",
+        displayName: "Inheritance Clause Declaration Types",
+        help: "Declarations to update inheritance clauses of (default: `class,actor,struct,enum,protocol,extension`)",
+        keyPath: \.inheritanceClauseTypes,
+        validate: { type in
+            guard Token.swiftTypeKeywords.contains(type) else {
+                throw FormatError.invalidOption(
+                    type,
+                    for: "inheritance-clause-types",
+                    with: Token.swiftTypeKeywords.sorted()
+                )
+            }
+        }
+    )
 
     // MARK: - Internal
 

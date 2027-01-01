@@ -113,7 +113,7 @@ extension Formatter {
         else { return }
 
         let removalRange: ClosedRange<Int>
-        if tokens[nextTokenIndex] == .delimiter(",") {
+        if tokens[nextTokenIndex].isConformanceSeparator {
             let upperBound: Int
             if token(at: nextTokenIndex + 1)?.isSpace == true {
                 upperBound = nextTokenIndex + 1
@@ -122,11 +122,11 @@ extension Formatter {
             }
             removalRange = conformanceIndex ... upperBound
         } else {
-            // When removing all conformances, also strip any space tokens immediately
-            // before the colon to avoid leaving a trailing double space
+            // When removing all conformances, or the last type of a protocol composition, also strip any
+            // space tokens immediately before the colon or `&` to avoid leaving a trailing double space
             // (e.g. `enum Bar : Sendable {` → `enum Bar {`, not `enum Bar  {`).
             var lower = previousTokenIndex
-            if tokens[lower] == .delimiter(":") {
+            if [.delimiter(":"), .operator("&", .infix)].contains(tokens[lower]) {
                 while lower > 0, token(at: lower - 1)?.isSpace == true {
                     lower -= 1
                 }

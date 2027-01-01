@@ -240,4 +240,67 @@ final class SortTypealiasesTests: XCTestCase {
         """
         testFormatting(for: input, rule: .sortTypealiases)
     }
+
+    func testSortTypealiasStartingWithQualifiedType() {
+        let input = """
+        typealias Placeholders = Module.Foo & Bar & Quux
+        """
+        let output = """
+        typealias Placeholders = Bar & Module.Foo & Quux
+        """
+        testFormatting(for: input, output, rule: .sortTypealiases)
+    }
+
+    func testPreservesTypeWithSameNameAsQualifiedTypeWithoutSeparator() {
+        let input = """
+        typealias Placeholders = Module.Foo & ModuleFoo & Module::Foo & Bar & Module.Foo
+        """
+        let output = """
+        typealias Placeholders = Bar & Module.Foo & Module::Foo & ModuleFoo
+        """
+        testFormatting(for: input, output, rule: .sortTypealiases)
+    }
+
+    func testSortSuppressedConformanceByTypeName() {
+        let input = """
+        typealias Placeholders = Quux & ~Copyable & Bar
+        """
+        let output = """
+        typealias Placeholders = Bar & ~Copyable & Quux
+        """
+        testFormatting(for: input, output, rule: .sortTypealiases)
+    }
+
+    func testSortTypealiasFollowedByClosingBraceOnSameLine() {
+        let input = """
+        enum Foo { typealias Placeholders = Module.Quux & Bar }
+        """
+        let output = """
+        enum Foo { typealias Placeholders = Bar & Module.Quux }
+        """
+        testFormatting(for: input, output, rule: .sortTypealiases)
+    }
+
+    func testSortTypealiasFollowedByDeclarationOnSameLine() {
+        let input = """
+        typealias Placeholders = Quux & Bar; let foo = 1
+        """
+        let output = """
+        typealias Placeholders = Bar & Quux; let foo = 1
+        """
+        testFormatting(for: input, output, rule: .sortTypealiases)
+    }
+
+    func testSortTypealiasWithCommentFollowedByDeclarationOnSameLine() {
+        let input = """
+        typealias Placeholders = Quux // quux
+            & Bar; let foo = 1
+        """
+        let output = """
+        typealias Placeholders = Bar
+            & Quux // quux
+        let foo = 1
+        """
+        testFormatting(for: input, [output], rules: [.sortTypealiases, .leadingDelimiters, .semicolons, .indent])
+    }
 }

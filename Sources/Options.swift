@@ -282,6 +282,14 @@ public enum ContentBuilderMode: String, CaseIterable {
     case explicit
 }
 
+/// How to separate the types in an inheritance clause
+public enum InheritanceClauseStyle: String, CaseIterable {
+    /// Separate inherited types with commas, like `Foo, Bar`
+    case commaSeparated = "comma-separated"
+    /// Combine inherited types into a protocol composition, like `Foo & Bar`
+    case protocolComposition = "protocol-composition"
+}
+
 /// Which assignments the `alignAssignments` rule aligns with each other
 public enum AlignAssignmentsMode: String, CaseIterable {
     /// Align assignments in the same scope that aren't separated by a blank line
@@ -1161,6 +1169,8 @@ public struct FormatOptions: CustomStringConvertible {
     public var contentBuilder: ContentBuilderMode
     public var preferContentBuilder: Bool
     public var alignAssignments: AlignAssignmentsMode
+    public var inheritanceClauses: InheritanceClauseStyle
+    public var inheritanceClauseTypes: Set<String>
 
     /// Deprecated
     public var indentComments: Bool
@@ -1366,6 +1376,8 @@ public struct FormatOptions: CustomStringConvertible {
                 contentBuilder: ContentBuilderMode = .implicit,
                 preferContentBuilder: Bool = false,
                 alignAssignments: AlignAssignmentsMode = .consecutive,
+                inheritanceClauses: InheritanceClauseStyle = .commaSeparated,
+                inheritanceClauseTypes: Set<String> = ["class", "actor", "struct", "enum", "protocol", "extension"],
                 // Doesn't really belong here, but hard to put elsewhere
                 fragment: Bool = false,
                 ignoreConflictMarkers: Bool = false,
@@ -1539,6 +1551,8 @@ public struct FormatOptions: CustomStringConvertible {
         self.contentBuilder = contentBuilder
         self.preferContentBuilder = preferContentBuilder
         self.alignAssignments = alignAssignments
+        self.inheritanceClauses = inheritanceClauses
+        self.inheritanceClauseTypes = inheritanceClauseTypes
         self.indentComments = indentComments
         self.fragment = fragment
         self.ignoreConflictMarkers = ignoreConflictMarkers

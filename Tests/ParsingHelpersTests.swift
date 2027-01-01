@@ -2937,6 +2937,14 @@ final class ParsingHelpersTests: XCTestCase {
         XCTAssertEqual(formatter.parseType(at: secondType)?.string, "(Foo) -> Bar")
     }
 
+    func testParseQualifiedTypeExcludingProtocolCompositions() {
+        for qualifiedType in ["Foo.Bar", "Foo.Bar.Baaz", "Foo<Bar>.Baaz", "Foo::Bar", "Foo::Bar.Baaz"] {
+            let formatter = Formatter(tokenize("\(qualifiedType) & Quux"))
+            XCTAssertEqual(formatter.parseType(at: 0)?.string, "\(qualifiedType) & Quux")
+            XCTAssertEqual(formatter.parseType(at: 0, excludeProtocolCompositions: true)?.string, qualifiedType)
+        }
+    }
+
     func testParseModuleQualifiedTypeWithNewlineBeforeDoubleColon() {
         let formatter = Formatter(tokenize("""
         let foo: NationalAeronauticsAndSpaceAdministration
@@ -5113,5 +5121,46 @@ final class ParsingHelpersTests: XCTestCase {
         XCTAssertEqual(declarationBodyBraces("guard let foo = bar else { return }"), [false])
         XCTAssertEqual(declarationBodyBraces("switch foo { case .bar: baaz() }"), [false])
         XCTAssertEqual(declarationBodyBraces("if foo { bar() } else { baaz() }"), [false, false])
+    }
+
+    // MARK: parseConformancesOfType
+
+    func testParseConformancesOfTypeWithoutBody() {
+        let formatter = Formatter(tokenize("protocol Foo: Bar, Baaz"))
+        let conformances = formatter.parseConformancesOfType(atKeywordIndex: 0)
+        XCTAssertEqual(conformances.map(\.conformance.string), ["Bar", "Baaz"])
+    }
+
+    func testParseConformancesOfTypeWithProtocolComposition() {
+        let formatter = Formatter(tokenize("class Foo: Bar.Baaz & Quux<A & B>, @unchecked Sendable & Quuz {}"))
+        let conformances = formatter.parseConformancesOfType(atKeywordIndex: 0)
+        XCTAssertEqual(
+            conformances.map(\.conformance.string),
+            ["Bar.Baaz", "Quux<A & B>", "@unchecked Sendable", "Quuz"]
+        )
+    }
+
+    // MARK: removeConformance
+
+    func testRemoveConformanceFromProtocolComposition() throws {
+        for (conformance, output) in [
+            ("Foo", "struct Test: Bar & Baaz {}"),
+            ("Bar", "struct Test: Foo & Baaz {}"),
+            ("Baaz", "struct Test: Foo & Bar {}"),
+        ] {
+            let formatter = Formatter(tokenize("struct Test: Foo & Bar & Baaz {}"))
+            let conformances = formatter.parseConformancesOfType(atKeywordIndex: 0)
+            try formatter.removeConformance(at: XCTUnwrap(conformances.first(where: { $0.conformance.string == conformance })?.index))
+            XCTAssertEqual(sourceCode(for: formatter.tokens), output)
+        }
+    }
+
+    func testRemoveConformanceWithoutSpaceAfterSeparator() {
+        for input in ["struct Test: Foo&Bar {}", "struct Test: Foo,Bar {}"] {
+            let formatter = Formatter(tokenize(input))
+            let conformances = formatter.parseConformancesOfType(atKeywordIndex: 0)
+            formatter.removeConformance(at: conformances[0].index)
+            XCTAssertEqual(sourceCode(for: formatter.tokens), "struct Test: Bar {}")
+        }
     }
 }

@@ -49,15 +49,24 @@ public extension FormatRule {
                 if !nextElementIsOnSameLine {
                     // Any comments on the same line as the type name should be considered part of this element.
                     // Any comments after the linebreak are consisidered part of the next element.
-                    // To do that we just extend this element to the end of the current line.
-                    elementEndIndex = formatter.endOfLine(at: elementEndIndex) - 1
+                    // To do that we just extend this element to the end of the current line, or to the last
+                    // token before any other code on the same line, like the `}` in `enum Foo { typealias ... }`.
+                    if let nextIndex = formatter.index(of: .nonSpaceOrComment, after: elementEndIndex),
+                       !formatter.tokens[nextIndex].isLinebreak
+                    {
+                        elementEndIndex = formatter.index(of: .nonSpace, before: nextIndex) ?? elementEndIndex
+                    } else {
+                        elementEndIndex = formatter.endOfLine(at: elementEndIndex) - 1
+                    }
                 }
 
                 guard elementEndIndex >= elementStartIndex else { return }
 
                 let tokens = Array(formatter.tokens[elementStartIndex ... elementEndIndex])
+                // Exclude the delimiter and any prefix operator like `~`, but preserve the separators in
+                // qualified names so that types like `Foo.Bar` and `FooBar` aren't considered duplicates.
                 let typeName = tokens
-                    .filter { !$0.isSpaceOrCommentOrLinebreak && !$0.isOperator }
+                    .filter { !$0.isSpaceOrCommentOrLinebreak && (!$0.isOperator || [".", "::"].contains($0.string)) }
                     .map(\.string).joined()
 
                 // While we're here, also filter out any duplicates.
@@ -114,9 +123,9 @@ public extension FormatRule {
                 }
 
                 // Make sure there's always a linebreak after any comments, to prevent
-                // them from accidentally commenting out following elements of the typealias
-                if elementIndex != sortedElements.indices.last,
-                   sortedElements[elementIndex].allTokens.last?.isComment == true,
+                // them from accidentally commenting out following elements of the typealias,
+                // or any code following the typealias
+                if sortedElements[elementIndex].allTokens.last?.isComment == true,
                    let nextToken = formatter.nextToken(after: parsedElements[elementIndex].endIndex),
                    !nextToken.isLinebreak
                 {

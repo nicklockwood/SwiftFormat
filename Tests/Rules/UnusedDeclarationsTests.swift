@@ -223,6 +223,49 @@ final class UnusedDeclarationsTests: XCTestCase {
         testFormatting(for: input, rule: .unusedDeclarations)
     }
 
+    func testPreservePropertyParticipatingInConformanceInheritedThroughProtocolComposition() {
+        let input = """
+        protocol EquatableValue: Swift.Equatable & Sendable {}
+        protocol HashableValue: Sendable & Swift.Hashable {}
+
+        struct EquatableToken: EquatableValue {
+            private let rawValue: String
+        }
+
+        struct HashableToken: HashableValue {
+            private let identifier: String
+        }
+        """
+        let options = FormatOptions(inheritanceClauses: .protocolComposition)
+        testFormatting(for: input, rule: .unusedDeclarations, options: options)
+    }
+
+    func testPreservePropertyParticipatingInConformanceDeclaredAsProtocolComposition() {
+        let input = """
+        struct Token: Equatable & TokenValue {
+            private let rawValue: String
+        }
+        """
+        let options = FormatOptions(inheritanceClauses: .protocolComposition)
+        testFormatting(for: input, rule: .unusedDeclarations, options: options)
+    }
+
+    func testDoNotPreservePropertyParticipatingInCustomQualifiedProtocolCompositionConformance() {
+        let input = """
+        struct Token: MyModule.Equatable & TokenValue {
+            let id: String
+            private let rawValue: String
+        }
+        """
+        let output = """
+        struct Token: MyModule.Equatable & TokenValue {
+            let id: String
+        }
+        """
+        let options = FormatOptions(inheritanceClauses: .protocolComposition)
+        testFormatting(for: input, output, rule: .unusedDeclarations, options: options)
+    }
+
     func testDoNotPreservePropertyParticipatingInCustomQualifiedHashableConformance() {
         let input = """
         struct Token: MyModule.Hashable {
@@ -259,15 +302,15 @@ final class UnusedDeclarationsTests: XCTestCase {
 
     func testPreservePropertyWhenConformanceUsesProtocolCompositionTypealias() {
         let input = """
-        typealias EquatableValue = Swift.Equatable & Sendable
+        typealias EquatableValue = Swift.Equatable & TokenValue
         typealias HashableValue = Sendable & Swift.Hashable
 
         struct EquatableToken: EquatableValue {
-            private let uuid: UUID = .init()
+            private let equatableUUID: UUID = .init()
         }
 
         struct HashableToken: HashableValue {
-            private let uuid: UUID = .init()
+            private let hashableUUID: UUID = .init()
         }
         """
         testFormatting(for: input, rule: .unusedDeclarations)

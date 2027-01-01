@@ -349,6 +349,79 @@ final class RedundantEquatableTests: XCTestCase {
         testFormatting(for: input, [output], rules: [.redundantEquatable, .blankLinesAtEndOfScope, .wrapAttributes], options: options)
     }
 
+    func testAdoptsEquatableMacroWhenConformanceFollowsEquatableFunction() {
+        let input = """
+        class Foo {
+            let bar: Bar
+
+            static func == (lhs: Foo, rhs: Foo) -> Bool {
+                lhs.bar == rhs.bar
+            }
+        }
+
+        extension Foo: Equatable {}
+        """
+
+        let output = """
+        import MyEquatableMacroLib
+
+        @Equatable
+        class Foo {
+            let bar: Bar
+        }
+
+        extension Foo {}
+        """
+
+        let options = FormatOptions(
+            typeAttributes: .prevLine,
+            equatableMacro: .macro("@Equatable", module: "MyEquatableMacroLib")
+        )
+
+        testFormatting(
+            for: input, [output],
+            rules: [.redundantEquatable, .blankLinesAtEndOfScope, .wrapAttributes],
+            options: options,
+            exclude: [.emptyExtensions]
+        )
+    }
+
+    func testAdoptsEquatableMacroWhenConformanceInCompositionFollowsEquatableFunction() {
+        let input = """
+        class Foo {
+            let bar: Bar
+
+            static func == (lhs: Foo, rhs: Foo) -> Bool {
+                lhs.bar == rhs.bar
+            }
+        }
+
+        extension Foo: Equatable & OtherConformance {}
+        """
+
+        let output = """
+        import MyEquatableMacroLib
+
+        @Equatable
+        class Foo {
+            let bar: Bar
+        }
+
+        extension Foo: OtherConformance {}
+        """
+
+        let options = FormatOptions(
+            typeAttributes: .prevLine,
+            equatableMacro: .macro("@Equatable", module: "MyEquatableMacroLib")
+        )
+
+        testFormatting(
+            for: input, [output],
+            rules: [.redundantEquatable, .blankLinesAtEndOfScope, .wrapAttributes],
+            options: options
+        )
+    }
+
     func testInsertsImportBelowHeaderCommentWithNoOtherComments() {
         let input = """
         // Created by Cal Stephens on 9/25/24.

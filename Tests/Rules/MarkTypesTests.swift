@@ -996,7 +996,8 @@ final class MarkTypesTests: XCTestCase {
         extension Foo: Bar & Baaz {}
         """
 
-        testFormatting(for: input, output, rule: .markTypes)
+        let options = FormatOptions(inheritanceClauses: .protocolComposition)
+        testFormatting(for: input, output, rule: .markTypes, options: options)
     }
 
     func testSupportsMaybeCopiable() {

@@ -1103,51 +1103,59 @@ struct ProjectIndex {
         }
     }
 
-    /// Whether the given type is declared as a class in the project, when referenced from within the given
-    /// enclosing types (from outer-most to inner-most).
-    func isClass(named name: String, enclosingTypes: [String] = []) -> Bool {
+    /// The keywords that the given type is declared with in the project, like `class` or `protocol`, when referenced
+    /// from within the given enclosing types (from outer-most to inner-most). Empty if the type isn't in the index.
+    func typeKeywords(named name: String, enclosingTypes: [String] = []) -> Set<String> {
         let allModules = Array(typeVisibilitiesByModule.keys)
 
-        // Returns `nil` if the type isn't declared in any of the given modules
-        func isDeclaredAsClass(_ name: String, in moduleIdentifiers: [String]) -> Bool? {
-            let declarations = moduleIdentifiers.flatMap {
-                typesByModule[TypeKey(moduleIdentifier: $0, name: name)] ?? []
-            }
-            return declarations.isEmpty ? nil : declarations.allSatisfy { $0.keyword == "class" }
+        func keywords(named name: String, in moduleIdentifiers: [String]) -> Set<String> {
+            Set(moduleIdentifiers.flatMap {
+                (typesByModule[TypeKey(moduleIdentifier: $0, name: name)] ?? []).map(\.keyword)
+            })
         }
 
-        // Returns `nil` if the type isn't declared in the project
-        func isDeclaredAsClass(_ name: String) -> Bool? {
+        func keywords(inScopeNamed name: String) -> Set<String> {
             // Types in an inner scope, or in the current file's modules, shadow other types with the same name
             let names = enclosingTypes.indices.reversed().map {
                 (enclosingTypes[...$0] + [name]).joined(separator: ".")
             } + [name]
             for moduleIdentifiers in [currentModuleIdentifiers, allModules] {
                 for name in names {
-                    if let isClass = isDeclaredAsClass(name, in: moduleIdentifiers) {
-                        return isClass
+                    let matches = keywords(named: name, in: moduleIdentifiers)
+                    if !matches.isEmpty {
+                        return matches
                     }
                 }
             }
-            return nil
+            return []
         }
 
-        if let isClass = isDeclaredAsClass(name) {
-            return isClass
-        }
+        let keywordsInScope = keywords(inScopeNamed: name)
 
         // If the first component isn't a type, it could be a module name, like `Core.Foo`. Module identifiers
         // don't always include the name of the module, so look in the other modules first since that's what
         // qualified names usually refer to.
-        guard let endOfFirstComponent = name.firstIndex(of: "."),
-              isDeclaredAsClass(String(name[..<endOfFirstComponent])) == nil
-        else { return false }
+        guard keywordsInScope.isEmpty,
+              let endOfFirstComponent = name.firstIndex(of: "."),
+              keywords(inScopeNamed: String(name[..<endOfFirstComponent])).isEmpty
+        else { return keywordsInScope }
 
         let unqualifiedName = String(name[name.index(after: endOfFirstComponent)...])
         let otherModules = allModules.filter { !currentModuleIdentifiers.contains($0) }
-        return isDeclaredAsClass(unqualifiedName, in: otherModules)
-            ?? isDeclaredAsClass(unqualifiedName, in: currentModuleIdentifiers)
-            ?? false
+        let keywordsInOtherModules = keywords(named: unqualifiedName, in: otherModules)
+        return keywordsInOtherModules.isEmpty
+            ? keywords(named: unqualifiedName, in: currentModuleIdentifiers)
+            : keywordsInOtherModules
+    }
+
+    /// The types that typealiases with the given name refer to, including local typealiases from the current source.
+    /// Typealiases are indexed by their unqualified name, so this can include unrelated typealiases.
+    func typealiasTargets(
+        named name: String,
+        including local: [SourceFileIndex.TypealiasDeclaration]
+    ) -> Set<String> {
+        let typealiases = types.value.typealiasesByModule.values.joined() + local
+        return Set(typealiases.filter { $0.name == name.unqualifiedTypeName }.map(\.target))
     }
 
     func declarationCountsAreUnambiguous(for shortName: String) -> Bool {

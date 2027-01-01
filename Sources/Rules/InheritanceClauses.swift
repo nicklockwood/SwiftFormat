@@ -15,6 +15,8 @@ public extension FormatRule {
         disabledByDefault: true,
         options: ["inheritance-clauses", "inheritance-clause-types"]
     ) { formatter in
+        // Can't be computed lazily, since iterating through the tokens isn't supported within `forEach`
+        let localTypealiases = formatter.indexedTypealiases()
         lazy var project: ProjectIndex = formatter.projectIndexOrCurrentFile()
 
         formatter.forEach(.keyword) { keywordIndex, keyword in
@@ -25,16 +27,18 @@ public extension FormatRule {
             switch formatter.options.inheritanceClauses {
             case .commaSeparated:
                 formatter.separateInheritedTypesWithCommas(inheritedTypes, isSuperclass: { type in
-                    keyword.string == "class" && project.isClass(
+                    keyword.string == "class" && project.typeKeywords(
                         named: formatter.nameWithoutGenericArguments(type),
                         enclosingTypes: formatter.namesOfEnclosingTypes(at: keywordIndex)
-                    )
+                    ) == ["class"]
                 })
             case .protocolComposition:
                 // The raw type of an enum can't be part of a protocol composition
-                let firstType = inheritedTypes[0].string
-                let hasRawType = keyword.string == "enum" && Formatter.rawValueTypes.contains(
-                    firstType.hasPrefix("Swift.") ? String(firstType.dropFirst("Swift.".count)) : firstType
+                let hasRawType = keyword.string == "enum" && formatter.isRawValueType(
+                    inheritedTypes[0],
+                    enclosingTypes: formatter.namesOfEnclosingTypes(at: keywordIndex),
+                    project: project,
+                    localTypealiases: localTypealiases
                 )
                 formatter.composeInheritedTypes(Array(inheritedTypes.dropFirst(hasRawType ? 1 : 0)))
             }
@@ -63,11 +67,11 @@ public extension FormatRule {
 
 extension Formatter {
     /// The types in the inheritance clause of the type with the given keyword index.
-    /// Returns `nil` if there are no types, or if the style of the clause can't be changed.
+    /// Returns `nil` if there are fewer than two types, or if the style of the clause can't be changed.
     func parseConvertibleInheritedTypes(atKeywordIndex keywordIndex: Int) -> [TypeName]? {
         // The legacy `class` constraint isn't parsed as a type, so `protocol Foo: class, Bar` is left as-is
         let inheritedTypes = parseConformancesOfType(atKeywordIndex: keywordIndex).map(\.conformance)
-        guard let first = inheritedTypes.first, let last = inheritedTypes.last else { return nil }
+        guard inheritedTypes.count > 1, let first = inheritedTypes.first, let last = inheritedTypes.last else { return nil }
 
         // An attribute or `nonisolated` isn't allowed after an `&`, and applies to the entire composition
         // when used before one. Changing only some of the separators could produce invalid code,
@@ -84,6 +88,28 @@ extension Formatter {
     func namesOfEnclosingTypes(at index: Int) -> [String] {
         guard let type = parseEnclosingType(containing: index) else { return [] }
         return namesOfEnclosingTypes(at: type.keywordIndex) + [type.name].compactMap { $0 }
+    }
+
+    /// Whether the given type from the inheritance clause of an enum is known to be a raw type instead of a protocol
+    func isRawValueType(
+        _ type: TypeName,
+        enclosingTypes: [String],
+        project: ProjectIndex,
+        localTypealiases: [SourceFileIndex.TypealiasDeclaration]
+    ) -> Bool {
+        func isStandardRawValueType(_ name: String) -> Bool {
+            Formatter.rawValueTypes.contains(name.hasPrefix("Swift.") ? String(name.dropFirst("Swift.".count)) : name)
+        }
+
+        let name = nameWithoutGenericArguments(type)
+        let keywords = project.typeKeywords(named: name, enclosingTypes: enclosingTypes)
+        guard keywords.isEmpty else { return keywords != ["protocol"] }
+
+        return isStandardRawValueType(name)
+            || project.typealiasTargets(named: name, including: localTypealiases).contains { target in
+                isStandardRawValueType(target)
+                    || project.typeKeywords(named: target, enclosingTypes: enclosingTypes).contains { $0 != "protocol" }
+            }
     }
 
     /// The name of the given type without any generic arguments, like `Foo.Bar` for `Foo<Int>.Bar`

@@ -566,6 +566,118 @@ final class InheritanceClausesTests: XCTestCase {
         testFormatting(for: input, output, rule: .inheritanceClauses, options: options)
     }
 
+    func testExcludesCustomEnumRawTypeFromComposition() {
+        let input = """
+        struct Raw: Equatable & ExpressibleByStringLiteral {
+            init(stringLiteral _: String) {}
+        }
+
+        enum Foo: Raw, Hashable, Identifiable {
+            case foo
+        }
+        """
+        let output = """
+        struct Raw: Equatable & ExpressibleByStringLiteral {
+            init(stringLiteral _: String) {}
+        }
+
+        enum Foo: Raw, Hashable & Identifiable {
+            case foo
+        }
+        """
+        let options = FormatOptions(inheritanceClauses: .protocolComposition)
+        testFormatting(for: input, output, rule: .inheritanceClauses, options: options)
+    }
+
+    func testExcludesTypealiasForStandardEnumRawTypeFromComposition() {
+        let input = """
+        typealias Raw = String
+
+        enum Foo: Raw, Hashable, Identifiable {
+            case foo
+        }
+        """
+        let output = """
+        typealias Raw = String
+
+        enum Foo: Raw, Hashable & Identifiable {
+            case foo
+        }
+        """
+        let options = FormatOptions(inheritanceClauses: .protocolComposition)
+        testFormatting(for: input, output, rule: .inheritanceClauses, options: options)
+    }
+
+    func testExcludesPrivateTypealiasForCustomEnumRawTypeFromComposition() {
+        let input = """
+        struct Raw: Equatable & ExpressibleByStringLiteral {
+            init(stringLiteral _: String) {}
+        }
+
+        private typealias Alias = Raw
+
+        private enum Foo: Alias, Hashable, Identifiable {
+            case foo
+        }
+        """
+        let output = """
+        struct Raw: Equatable & ExpressibleByStringLiteral {
+            init(stringLiteral _: String) {}
+        }
+
+        private typealias Alias = Raw
+
+        private enum Foo: Alias, Hashable & Identifiable {
+            case foo
+        }
+        """
+        let options = FormatOptions(inheritanceClauses: .protocolComposition)
+        testFormatting(for: input, output, rule: .inheritanceClauses, options: options)
+    }
+
+    func testExcludesEnumRawTypeDeclaredInOtherFileFromComposition() throws {
+        let input = """
+        enum Foo: Raw, Bar, Baaz {}
+        """
+        let output = """
+        enum Foo: Raw, Bar & Baaz {}
+        """
+        let inputURL = URL(fileURLWithPath: "/Project/Sources/App/Input.swift")
+        let otherURL = URL(fileURLWithPath: "/Project/Sources/App/Other.swift")
+        let projectIndex = ProjectIndex(files: [
+            inputURL.path: makeSourceFileIndex(from: input, moduleIdentifiers: ["App"]),
+            otherURL.path: makeSourceFileIndex(from: "typealias Raw = String", moduleIdentifiers: ["App"]),
+        ])
+        let result = try applyRules(
+            [.inheritanceClauses],
+            to: tokenize(input),
+            with: FormatOptions(inheritanceClauses: .protocolComposition),
+            trackChanges: false,
+            range: nil,
+            context: FormattingContext(currentFileURL: inputURL, projectIndex: projectIndex)
+        )
+        XCTAssertEqual(sourceCode(for: result.tokens), output)
+    }
+
+    func testComposesEnumConformancesNotKnownToBeRawType() {
+        let input = """
+        protocol Bar {}
+        typealias Quux = Bar
+        enum Foo: Bar, Hashable {}
+        enum Baaz: Quux, Hashable {}
+        enum Unknown: External, Hashable {}
+        """
+        let output = """
+        protocol Bar {}
+        typealias Quux = Bar
+        enum Foo: Bar & Hashable {}
+        enum Baaz: Quux & Hashable {}
+        enum Unknown: External & Hashable {}
+        """
+        let options = FormatOptions(inheritanceClauses: .protocolComposition)
+        testFormatting(for: input, output, rule: .inheritanceClauses, options: options)
+    }
+
     func testPreservesEnumWithOnlyRawTypeAndOneProtocol() {
         let input = """
         enum Foo: String, Hashable {

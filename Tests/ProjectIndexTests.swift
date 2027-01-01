@@ -1495,12 +1495,12 @@ final class ProjectIndexTests: XCTestCase {
         ), index)
     }
 
-    func testIsClass() {
-        func isClass(
+    func testTypeKeywords() {
+        func typeKeywords(
             _ name: String,
             enclosingTypes: [String] = [],
             moduleIdentifiers: [String] = ["App"]
-        ) -> Bool {
+        ) -> Set<String> {
             var projectIndex = ProjectIndex(files: [
                 "/Project/App.swift": makeSourceFileIndex(
                     from: """
@@ -1523,28 +1523,50 @@ final class ProjectIndexTests: XCTestCase {
                 ),
             ])
             projectIndex.currentModuleIdentifiers = moduleIdentifiers
-            return projectIndex.isClass(named: name, enclosingTypes: enclosingTypes)
+            return projectIndex.typeKeywords(named: name, enclosingTypes: enclosingTypes)
         }
 
-        XCTAssertTrue(isClass("Foo"))
-        XCTAssertTrue(isClass("Foo.Nested"))
-        XCTAssertTrue(isClass("Base"))
-        XCTAssertFalse(isClass("Bar"))
-        XCTAssertFalse(isClass("Nested"))
-        XCTAssertTrue(isClass("Nested", enclosingTypes: ["Foo"]))
-        XCTAssertTrue(isClass("Nested", enclosingTypes: ["Foo", "Inner"]))
-        XCTAssertFalse(isClass("Base", enclosingTypes: ["Foo"]))
-        XCTAssertFalse(isClass("Unknown"))
-        XCTAssertFalse(isClass("Shadowed"))
-        XCTAssertTrue(isClass("Shadowed", moduleIdentifiers: ["Core"]))
-        XCTAssertTrue(isClass("Core.Base"))
-        XCTAssertTrue(isClass("App.Foo.Nested"))
-        XCTAssertTrue(isClass("Core.Shadowed"))
-        XCTAssertFalse(isClass("App.Bar"))
-        XCTAssertFalse(isClass("Foo.Base"))
-        XCTAssertFalse(isClass("Core.Unknown"))
-        XCTAssertFalse(isClass("Bar.Foo"))
-        XCTAssertFalse(isClass("Nested.Foo", enclosingTypes: ["Foo"]))
+        XCTAssertEqual(typeKeywords("Foo"), ["class"])
+        XCTAssertEqual(typeKeywords("Foo.Nested"), ["class"])
+        XCTAssertEqual(typeKeywords("Base"), ["class"])
+        XCTAssertEqual(typeKeywords("Bar"), ["struct"])
+        XCTAssertEqual(typeKeywords("Nested"), [])
+        XCTAssertEqual(typeKeywords("Nested", enclosingTypes: ["Foo"]), ["class"])
+        XCTAssertEqual(typeKeywords("Nested", enclosingTypes: ["Foo", "Inner"]), ["class"])
+        XCTAssertEqual(typeKeywords("Base", enclosingTypes: ["Foo"]), ["struct"])
+        XCTAssertEqual(typeKeywords("Unknown"), [])
+        XCTAssertEqual(typeKeywords("Shadowed"), ["protocol"])
+        XCTAssertEqual(typeKeywords("Shadowed", moduleIdentifiers: ["Core"]), ["class"])
+        XCTAssertEqual(typeKeywords("Core.Base"), ["class"])
+        XCTAssertEqual(typeKeywords("App.Foo.Nested"), ["class"])
+        XCTAssertEqual(typeKeywords("Core.Shadowed"), ["class"])
+        XCTAssertEqual(typeKeywords("App.Bar"), ["struct"])
+        XCTAssertEqual(typeKeywords("Foo.Base"), ["struct"])
+        XCTAssertEqual(typeKeywords("Core.Unknown"), [])
+        XCTAssertEqual(typeKeywords("Bar.Foo"), [])
+        XCTAssertEqual(typeKeywords("Nested.Foo", enclosingTypes: ["Foo"]), [])
+    }
+
+    func testTypealiasTargets() {
+        let projectIndex = ProjectIndex(files: [
+            "/Project/App.swift": makeSourceFileIndex(
+                from: """
+                typealias Foo = String
+                private typealias Bar = Int
+                """,
+                moduleIdentifiers: ["App"]
+            ),
+            "/Project/Core.swift": makeSourceFileIndex(
+                from: "public enum Namespace { public typealias Foo = Double }",
+                moduleIdentifiers: ["Core"]
+            ),
+        ])
+        let local = Formatter(tokenize("private typealias Baaz = Float")).indexedTypealiases()
+
+        XCTAssertEqual(projectIndex.typealiasTargets(named: "Foo", including: local), ["String", "Double"])
+        XCTAssertEqual(projectIndex.typealiasTargets(named: "Namespace.Foo", including: local), ["String", "Double"])
+        XCTAssertEqual(projectIndex.typealiasTargets(named: "Baaz", including: local), ["Float"])
+        XCTAssertEqual(projectIndex.typealiasTargets(named: "Bar", including: local), [])
     }
 
     func testDeclarationFingerprintIncludesTypeConformancesAndProtocolInheritance() {

@@ -33,6 +33,11 @@ public extension FormatRule {
             case .startOfScope("("), .startOfScope("["):
                 formatter.unwrapCall(at: i)
                 formatter.unwrapType(at: i)
+            case .endOfScope("]"):
+                // Process nested collections before their enclosing collection.
+                if let open = formatter.startOfScope(at: i) {
+                    formatter.unwrapCollection(at: open)
+                }
             case .operator("=", .infix):
                 formatter.unwrapAssignment(at: i)
             case .keyword("if"), .keyword("guard"), .keyword("while"):
@@ -115,6 +120,13 @@ public extension FormatRule {
         -     to: sun
         - )
         + let distance = planet.distance(to: sun)
+        ```
+
+        ```diff
+        - let color = [
+        -     1, 1, 1,
+        - ]
+        + let color = [1, 1, 1]
         ```
         """
     }
@@ -228,6 +240,15 @@ extension Formatter {
         }
     }
 
+    func unwrapCollection(at open: Int) {
+        guard isCollectionLiteral(at: open),
+              let close = endOfScope(at: open),
+              !onSameLine(open, close)
+        else { return }
+
+        unwrapLines(in: open ... close, unwrappingCollection: true)
+    }
+
     func unwrapType(at start: Int) {
         let previous = index(of: .nonSpaceOrCommentOrLinebreak, before: start)
         let followsTypeDelimiter = previous.map { index in
@@ -332,7 +353,9 @@ extension Formatter {
         unwrapLines(in: keyword ... headerEnd, unwrappingCondition: true)
     }
 
-    func containsWrappedOperatorExpression(in range: ClosedRange<Int>, unwrappingType: Bool, unwrappingCondition: Bool) -> Bool {
+    func containsWrappedOperatorExpression(in range: ClosedRange<Int>, unwrappingType: Bool,
+                                           unwrappingCondition: Bool, unwrappingCollection: Bool) -> Bool
+    {
         zip(range, tokens[range]).contains { operation, token in
             guard case let .operator(name, .infix) = token,
                   !["=", ".", "::", "->"].contains(name),
@@ -342,6 +365,9 @@ extension Formatter {
             else { return false }
 
             if unwrappingCondition, startOfScope(at: operation).map({ $0 < range.lowerBound }) ?? true {
+                return false
+            }
+            if unwrappingCollection, startOfScope(at: operation) == range.lowerBound {
                 return false
             }
 
@@ -380,14 +406,17 @@ extension Formatter {
 
     /// Joins a range of code only when its complete line fits and every break can be removed safely.
     @discardableResult
-    func unwrapLines(in range: ClosedRange<Int>, unwrappingType: Bool = false, unwrappingCondition: Bool = false) -> Bool {
+    func unwrapLines(in range: ClosedRange<Int>, unwrappingType: Bool = false,
+                     unwrappingCondition: Bool = false, unwrappingCollection: Bool = false) -> Bool
+    {
         guard !onSameLine(range.lowerBound, range.upperBound),
               isEnabled(at: range.lowerBound), isEnabled(at: range.upperBound),
               !tokens[range].contains(where: {
                   $0.isComment || $0.isMultilineStringDelimiter ||
                       ["#if", "#elseif", "#else", "#endif"].contains($0.string)
               }),
-              !containsWrappedOperatorExpression(in: range, unwrappingType: unwrappingType, unwrappingCondition: unwrappingCondition),
+              !containsWrappedOperatorExpression(in: range, unwrappingType: unwrappingType,
+                                                 unwrappingCondition: unwrappingCondition, unwrappingCollection: unwrappingCollection),
               !containsCallWithWrappedArgumentChain(in: range)
         else { return false }
 
@@ -402,6 +431,14 @@ extension Formatter {
             lineLength(from: range.upperBound + 1, upTo: endOfLine(at: range.upperBound))
         width += lines.reduce(0) { $0 + lineLength(from: $1.lowerBound, upTo: $1.upperBound + 1) }
 
+        let trailingComma = unwrappingCollection
+            ? index(of: .nonSpaceOrCommentOrLinebreak, before: range.upperBound, if: { $0 == .delimiter(",") })
+            : nil
+        if let trailingComma {
+            width -= tokenLength(tokens[trailingComma])
+        }
+        let collectionScopeStart = unwrappingCollection ? range.lowerBound + 1 : 0
+
         let attributes = zip(range, tokens[range]).compactMap { index, token -> ClosedRange<Int>? in
             guard token.isAttribute else { return nil }
             return index ... (endOfAttribute(at: index) ?? index)
@@ -413,9 +450,10 @@ extension Formatter {
             let right = nextLine.lowerBound
             guard !attributes.contains(where: { $0.contains(left) || $0.contains(right) }),
                   !ternaryOperators.contains(tokens[left]), !ternaryOperators.contains(tokens[right]),
-                  !isInClosure(at: right), !isInMultipleElementList(at: right, startingAt: range.lowerBound),
+                  unwrappingCollection || !isInClosure(at: right),
+                  !isInMultipleElementList(at: right, startingAt: max(range.lowerBound, collectionScopeStart)),
                   !isInsideBlock(at: right, startingAt: range.lowerBound),
-                  !isInCollectionLiteral(at: left + 1),
+                  !isInCollectionLiteral(at: left + 1, startingAt: collectionScopeStart),
                   unwrappingType || !isInParenthesizedExpression(at: left + 1, startingAt: range.lowerBound),
                   !unwrappingType || !isWrappedProtocolComposition(between: left, and: right),
                   !isWrappedChain(between: left, and: right, unwrappingType: unwrappingType)
@@ -432,12 +470,16 @@ extension Formatter {
         {
             return false
         }
+        let trailingCommaIndex = trailingComma?.autoUpdating(in: self)
         for edit in edits.reversed() {
             if edit.space {
                 replaceTokens(in: edit.range, with: .space(" "))
             } else {
                 removeTokens(in: edit.range)
             }
+        }
+        if let trailingCommaIndex {
+            removeToken(at: trailingCommaIndex)
         }
         return true
     }
@@ -478,9 +520,9 @@ extension Formatter {
         return false
     }
 
-    func isInCollectionLiteral(at index: Int) -> Bool {
+    func isInCollectionLiteral(at index: Int, startingAt lowerBound: Int = 0) -> Bool {
         var scope = startOfScope(at: index)
-        while let current = scope {
+        while let current = scope, current >= lowerBound {
             if tokens[current] == .startOfScope("["), isCollectionLiteral(at: current) {
                 return true
             }

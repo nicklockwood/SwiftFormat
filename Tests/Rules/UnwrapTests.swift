@@ -511,7 +511,7 @@ final class UnwrapTests: XCTestCase {
         testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(trailingCommas: .never, swiftVersion: "6.2"))
     }
 
-    func testPreserveWrappedArrayThatFitsOnOneLine() {
+    func testUnwrapWrappedArrayThatFitsOnOneLine() {
         let input = """
         let innerPlanets = [
             mercury,
@@ -520,7 +520,112 @@ final class UnwrapTests: XCTestCase {
             mars,
         ]
         """
-        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+        let output = """
+        let innerPlanets = [mercury, venus, earth, mars]
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+    }
+
+    func testUnwrapAssignedArrayLiteral() {
+        let input = """
+        material.properties["emission"] = [
+            1,
+            1,
+            1,
+        ]
+        """
+        let output = """
+        material.properties["emission"] = [1, 1, 1]
+        """
+        for mode in [WrapMode.beforeFirst, .afterFirst, .preserve, .disabled] {
+            let options = FormatOptions(wrapCollections: mode, maxWidth: 120)
+            testFormatting(for: input, output, rule: .unwrap, options: options)
+        }
+    }
+
+    func testUnwrapWrappedDictionary() {
+        let input = """
+        let values = [
+            "x": 1,
+            "y": 2,
+        ]
+        """
+        let output = """
+        let values = ["x": 1, "y": 2]
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 80))
+    }
+
+    func testUnwrapNestedCollections() {
+        let input = """
+        let values = [
+            [1, 2],
+            [
+                3,
+                4,
+            ],
+        ]
+        """
+        let output = """
+        let values = [[1, 2], [3, 4]]
+        """
+        let options = FormatOptions(maxWidth: 80)
+        testFormatting(for: input, output, rule: .unwrap, options: options)
+        let formatter = Formatter(tokenize(input), options: options)
+        FormatRule.unwrap.apply(with: formatter)
+        XCTAssertEqual(sourceCode(for: formatter.tokens), output)
+    }
+
+    func testUnwrapArrayLiteralInClosure() {
+        let input = """
+        let result = values.map { value in
+            [
+                value,
+                value + 1,
+            ]
+        }
+        """
+        let output = """
+        let result = values.map { value in
+            [value, value + 1]
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 80))
+    }
+
+    func testPreserveArrayExceedingMaxWidth() {
+        let input = """
+        let values = [
+            firstValue,
+            secondValue,
+        ]
+        """
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 30))
+    }
+
+    func testUnwrapArrayAtExactMaximumWidth() {
+        let input = """
+        let x = [
+            1,
+            2,
+        ]
+        """
+        let output = """
+        let x = [1, 2]
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 14, listWrapThreshold: 14))
+    }
+
+    func testPreserveArrayExceedingListWrapThreshold() {
+        let input = """
+        let values = [
+            1,
+            2,
+            3,
+        ]
+        """
+        let options = FormatOptions(wrapCollections: .disabled, maxWidth: 100, listWrapThreshold: 20)
+        testFormatting(for: input, rule: .unwrap, options: options)
     }
 
     func testPreserveSingleArgumentCallExceedingListWrapThreshold() {
@@ -552,6 +657,134 @@ final class UnwrapTests: XCTestCase {
         let value = 1234
         """
         testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 100, listWrapThreshold: 0))
+    }
+
+    func testUnwrapIsStableWithOtherWrappingRulesAndOptions() throws {
+        let input = """
+        func configure(
+            color: Color,
+            count: Int
+        ) {
+            let values = [
+                1,
+                2,
+                3,
+            ]
+            let mapping = [
+                "first": [
+                    1,
+                    2,
+                ],
+                "second": [
+                    3,
+                    4,
+                ],
+            ]
+            let mapped = values.map { value in
+                [
+                    value,
+                    value + 1,
+                ]
+            }
+            let calculated = [
+                count +
+                    1,
+                count - 1,
+            ]
+            send(
+                message: values
+            )
+            if count !=
+                3
+            {
+                render(color: color, mapping: mapping, mapped: mapped, calculated: calculated)
+            }
+        }
+        """
+        let rules = (FormatRules.default + [
+            .unwrap, .wrapFunctionBodies, .wrapPropertyBodies,
+            .wrapIfStatementBodies, .wrapIfExpressionBodies, .wrapGuardStatementBodies,
+            .wrapLoopBodies, .wrapDoBodies, .wrapCaseBodies, .wrapClosureBodies,
+            .wrapMultilineConditionalAssignment,
+        ]).sorted()
+        let modes: [WrapMode] = [.beforeFirst, .afterFirst, .preserve, .disabled]
+        let configurations: [(maxWidth: Int, threshold: Int?, trailingCommas: TrailingCommas,
+                              allowPartialWrapping: Bool, allman: Bool, closingParen: ClosingParenPosition)] = [
+            (120, nil, .always, true, false, .balanced),
+            (40, nil, .never, false, true, .sameLine),
+            (120, 30, .collectionsOnly, false, false, .balanced),
+            (0, 0, .multiElementLists, true, true, .sameLine),
+        ]
+
+        for collectionMode in modes {
+            for argumentMode in modes {
+                for configuration in configurations {
+                    var options = FormatOptions(
+                        trailingCommas: configuration.trailingCommas,
+                        allmanBraces: configuration.allman,
+                        wrapArguments: argumentMode,
+                        wrapParameters: argumentMode,
+                        wrapCollections: collectionMode,
+                        closingParenPosition: configuration.closingParen,
+                        maxWidth: configuration.maxWidth,
+                        listWrapThreshold: configuration.threshold,
+                        allowPartialWrapping: configuration.allowPartialWrapping,
+                        swiftVersion: "6.2"
+                    )
+                    options.enabledRules = Set(rules.map(\.name))
+                    let output = try format(input, rules: rules, options: options).output
+                    let formatter = Formatter(tokenize(output), options: options)
+                    // Formatting can appear stable if one rule always undoes another rule's edits.
+                    // Check that unwrap makes no edits during a further pass of all the rules.
+                    for rule in rules where !rule.runOnceOnly {
+                        let before = formatter.tokens
+                        rule.apply(with: formatter)
+                        if rule == .unwrap {
+                            XCTAssertEqual(sourceCode(for: formatter.tokens), sourceCode(for: before),
+                                           "Unwrap made edits with collections: \(collectionMode), arguments: \(argumentMode), configuration: \(configuration)")
+                        }
+                    }
+                    XCTAssertEqual(sourceCode(for: formatter.tokens), output)
+                }
+            }
+        }
+    }
+
+    func testUnwrapIsStableWhenPairedWithEachRule() throws {
+        let input = """
+        let small = [
+            1,
+            2,
+            3,
+        ]
+        let large = [
+            1000,
+            2000,
+            3000,
+        ]
+        """
+        for rule in FormatRules.all where rule != .unwrap && !rule.isDeprecated {
+            let rules = [rule, .unwrap].sorted()
+            var options = FormatOptions(wrapCollections: .beforeFirst, maxWidth: 40, listWrapThreshold: 26)
+            options.enabledRules = Set(rules.map(\.name))
+            let output = try format(input, rules: rules, options: options).output
+            let formatter = Formatter(tokenize(output), options: options)
+            for rule in rules where !rule.runOnceOnly {
+                let before = sourceCode(for: formatter.tokens)
+                rule.apply(with: formatter)
+                XCTAssertEqual(sourceCode(for: formatter.tokens), before, "\(rule.name) edited the converged result")
+            }
+        }
+    }
+
+    func testPreserveCommentInArray() {
+        let input = """
+        let values = [
+            1, // first
+            2,
+        ]
+        """
+        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 100))
     }
 
     func testPreserveWrappedArgumentListThatFitsOnOneLine() {
@@ -879,7 +1112,7 @@ final class UnwrapTests: XCTestCase {
         testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 80))
     }
 
-    func testPreserveMultilineListsAndMemberChains() {
+    func testUnwrapArrayWhilePreservingOtherMultilineListsAndMemberChains() {
         let input = """
         send(
             first,
@@ -900,7 +1133,20 @@ final class UnwrapTests: XCTestCase {
                 .save()
         )
         """
-        testFormatting(for: input, rule: .unwrap)
+        let output = """
+        send(
+            first,
+            second
+        )
+        send([first, second])
+        let values = [first + second, third]
+        send(
+            source
+                .load()
+                .save()
+        )
+        """
+        testFormatting(for: input, output, rule: .unwrap)
     }
 
     func testPreserveAssignmentValueWithTwoWrappedMemberAccesses() {
@@ -1647,17 +1893,20 @@ final class UnwrapTests: XCTestCase {
         testFormatting(for: input, output, rule: .unwrap)
     }
 
-    func testPreserveStandaloneDictionary() {
+    func testUnwrapStandaloneDictionary() {
         let input = """
         let values = [
             key:
                 value,
         ]
         """
-        testFormatting(for: input, rule: .unwrap)
+        let output = """
+        let values = [key: value]
+        """
+        testFormatting(for: input, output, rule: .unwrap)
     }
 
-    func testPreserveReturnedArray() {
+    func testUnwrapReturnedArray() {
         let input = #"""
         func makeMembers() -> [DeclSyntax] {
             if types.isEmpty {
@@ -1669,10 +1918,19 @@ final class UnwrapTests: XCTestCase {
             return members
         }
         """#
-        testFormatting(for: input, rule: .unwrap, options: FormatOptions(trailingCommas: .never, maxWidth: 130))
+        let output = #"""
+        func makeMembers() -> [DeclSyntax] {
+            if types.isEmpty {
+                return ["\(raw: visibilityString)init() {}"]
+            }
+
+            return members
+        }
+        """#
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(trailingCommas: .never, maxWidth: 130))
     }
 
-    func testPreserveArrayStoredInProperty() {
+    func testUnwrapArrayStoredInProperty() {
         let input = """
         struct EventKeyFoundationMacroPlugin: CompilerPlugin {
             let providingMacros: [Macro.Type] = [
@@ -1680,7 +1938,12 @@ final class UnwrapTests: XCTestCase {
             ]
         }
         """
-        testFormatting(for: input, rule: .unwrap, options: FormatOptions(trailingCommas: .never, maxWidth: 130))
+        let output = """
+        struct EventKeyFoundationMacroPlugin: CompilerPlugin {
+            let providingMacros: [Macro.Type] = [EventKeyMacro.self]
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(trailingCommas: .never, maxWidth: 130))
     }
 
     func testUnwrapArrayTypeInInitializer() {
@@ -1707,7 +1970,7 @@ final class UnwrapTests: XCTestCase {
         testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
     }
 
-    func testPreserveDictionaryBeforeTrailingClosure() {
+    func testUnwrapDictionaryBeforeTrailingClosure() {
         let input = """
         override func invokeTest() {
             withMacroTesting(macros: [
@@ -1717,10 +1980,17 @@ final class UnwrapTests: XCTestCase {
             }
         }
         """
-        testFormatting(for: input, rule: .unwrap, options: FormatOptions(trailingCommas: .never, maxWidth: 130))
+        let output = """
+        override func invokeTest() {
+            withMacroTesting(macros: ["ComponentAnimationDefinition": ComponentAnimationDefinitionMacro.self]) {
+                super.invokeTest()
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(trailingCommas: .never, maxWidth: 130))
     }
 
-    func testPreserveDictionaryInMultiArgumentCall() {
+    func testUnwrapDictionaryInMultiArgumentCall() {
         let input = """
         assertMacroExpansion(
             source,
@@ -1729,10 +1999,16 @@ final class UnwrapTests: XCTestCase {
             ]
         )
         """
-        testFormatting(for: input, rule: .unwrap, options: FormatOptions(maxWidth: 130))
+        let output = """
+        assertMacroExpansion(
+            source,
+            macroSpecs: ["ScreenAnimationDefinition": MacroSpec(type: ScreenAnimationDefinitionMacro.self, conformances: [])]
+        )
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(maxWidth: 130))
     }
 
-    func testPreserveArrayWhenEntireCallFits() {
+    func testUnwrapArrayWhenEntireCallFits() {
         let input = """
         handleEventsWithAdditionalContext(
             events: [
@@ -1740,7 +2016,10 @@ final class UnwrapTests: XCTestCase {
             ]
         )
         """
-        testFormatting(for: input, rule: .unwrap, options: FormatOptions(trailingCommas: .never, maxWidth: 130))
+        let output = """
+        handleEventsWithAdditionalContext(events: [eventWithLongName])
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(trailingCommas: .never, maxWidth: 130))
     }
 
     func testUnwrapSubscriptInMultiArgumentCall() {
@@ -1761,7 +2040,7 @@ final class UnwrapTests: XCTestCase {
         testFormatting(for: input, output, rule: .unwrap)
     }
 
-    func testPreserveDefaultArrayWhenEntireDeclarationFits() {
+    func testUnwrapDefaultArrayWhenEntireDeclarationFits() {
         let input = """
         func configure(
             items: [String] = [
@@ -1771,10 +2050,15 @@ final class UnwrapTests: XCTestCase {
             store(items)
         }
         """
-        testFormatting(for: input, rule: .unwrap, options: FormatOptions(trailingCommas: .never, maxWidth: 60))
+        let output = """
+        func configure(items: [String] = ["default item"]) {
+            store(items)
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(trailingCommas: .never, maxWidth: 60))
     }
 
-    func testPreserveDefaultArrayWhenWhereClausePreventsUnwrapping() {
+    func testUnwrapDefaultArrayWhenWhereClausePreventsUnwrappingDeclaration() {
         let input = """
         func configure<T: Collection>(
             items: [T.Element] = [
@@ -1786,7 +2070,16 @@ final class UnwrapTests: XCTestCase {
             store(items)
         }
         """
-        testFormatting(for: input, rule: .unwrap, options: FormatOptions(wrapWhereClause: .ifMultiline, maxWidth: 85))
+        let output = """
+        func configure<T: Collection>(
+            items: [T.Element] = [.defaultValue]
+        )
+            where T.Element: DefaultValueProviding
+        {
+            store(items)
+        }
+        """
+        testFormatting(for: input, output, rule: .unwrap, options: FormatOptions(wrapWhereClause: .ifMultiline, maxWidth: 85))
     }
 
     func testPreserveParenthesizedExpressionWithOptionalChaining() {

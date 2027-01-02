@@ -36,27 +36,36 @@ public extension FormatRule {
                 return
             }
 
-            // Handle declarations that define multiple properties like `let foo, bar: Int = 10`
+            // Handle declarations that define multiple properties like `let foo, bar: Int`
             if let multiplePropertyDecl = formatter.parseMultiplePropertyDeclaration(at: i) {
-                // In `let foo, bar: String` (when only the last property has a type, and it _doesn't_ have a default value),
-                // the type applies to all of the properties.
-                var sharedTypeTokens: [Token]?
-                let lastProperty = multiplePropertyDecl.properties.last!
-                let propertiesBeforeLast = multiplePropertyDecl.properties.dropLast()
+                let startOfModifiers = formatter.startOfModifiers(at: i, includingAttributes: true)
+                let endOfDeclaration = multiplePropertyDecl.range.upperBound
+                guard formatter.isEnabled(at: startOfModifiers), formatter.isEnabled(at: endOfDeclaration) else {
+                    return
+                }
 
-                // If ONLY the final property has a type or default value, redistribute it to all properties
-                let singleTypeSharedByAllProperties = propertiesBeforeLast.allSatisfy { $0.typeRange == nil && $0.valueRange == nil }
-                    && lastProperty.typeRange != nil
-                    && lastProperty.valueRange == nil
-
-                if singleTypeSharedByAllProperties, let lastPropertyType = lastProperty.typeRange {
-                    sharedTypeTokens = Array(formatter.tokens[lastPropertyType])
+                // In `let a, b: Int, c, d: String`, each type applies to the bare names immediately before it.
+                let hasComments = formatter.tokens[startOfModifiers ... endOfDeclaration].contains(where: \.isComment)
+                var typeRanges = multiplePropertyDecl.properties.map(\.typeRange)
+                var sharedTypeRange: ClosedRange<Int>?
+                for (index, property) in multiplePropertyDecl.properties.enumerated().reversed() {
+                    if property.valueRange != nil {
+                        sharedTypeRange = nil
+                    } else if let typeRange = property.typeRange {
+                        sharedTypeRange = typeRange
+                    } else {
+                        guard !hasComments, let sharedTypeRange,
+                              formatter.canSharePropertyType(endingAt: sharedTypeRange.upperBound)
+                        else {
+                            return
+                        }
+                        typeRanges[index] = sharedTypeRange
+                    }
                 }
 
                 // Build replacement tokens for all declarations
                 var allReplacementTokens: [Token] = []
 
-                let startOfModifiers = formatter.startOfModifiers(at: i, includingAttributes: true)
                 let modifierTokens = Array(formatter.tokens[startOfModifiers ..< i])
                 let keywordToken = formatter.tokens[i]
 
@@ -80,14 +89,10 @@ public extension FormatRule {
                     allReplacementTokens.append(.identifier(property.identifier))
 
                     // Add type annotation if available or shared
-                    if let typeRange = property.typeRange {
+                    if let typeRange = typeRanges[index] {
                         allReplacementTokens.append(.delimiter(":"))
                         allReplacementTokens.append(.space(" "))
                         allReplacementTokens.append(contentsOf: formatter.tokens[typeRange])
-                    } else if let sharedTypeTokens {
-                        allReplacementTokens.append(.delimiter(":"))
-                        allReplacementTokens.append(.space(" "))
-                        allReplacementTokens.append(contentsOf: sharedTypeTokens)
                     }
 
                     // Add value assignment if available
@@ -99,8 +104,8 @@ public extension FormatRule {
                     }
                 }
 
-                // Replace the entire multiple property declaration with the new tokens
-                formatter.replaceTokens(in: startOfModifiers ... multiplePropertyDecl.range.upperBound, with: allReplacementTokens)
+                // Keep the final token of the type or value in place so insertions stay inside the selected line range.
+                formatter.replaceTokens(in: startOfModifiers ..< endOfDeclaration, with: allReplacementTokens.dropLast())
             }
 
             // Handle tuple destructing properties like `let (foo, bar) = (1, 2)
@@ -233,5 +238,21 @@ public extension FormatRule {
           let (foo, bar) = methodCallWithPossibleSideEffects()
         ```
         """
+    }
+}
+
+extension Formatter {
+    /// The type parser can stop early, e.g. after `Int?` in `Int?.Type`. Only copy a complete annotation.
+    func canSharePropertyType(endingAt index: Int) -> Bool {
+        guard let next = self.index(of: .nonSpaceOrCommentOrLinebreak, after: index) else { return true }
+        switch tokens[next] {
+        case .delimiter(","), .delimiter(";"), .endOfScope("}"), .startOfScope("#if"), .endOfScope("#endif"):
+            return true
+        case .identifier, .keyword:
+            // A function type can continue on the next line after an attribute or before its effects.
+            return !onSameLine(index, next) && !isAttribute(at: index) && parseFunctionDeclarationEffectsClause(at: index) == nil
+        default:
+            return false
+        }
     }
 }

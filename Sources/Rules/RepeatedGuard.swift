@@ -36,6 +36,7 @@ extension Formatter {
               tokens[nextGuardIndex] == .keyword("guard"),
               let secondGuard = repeatedGuardParts(at: nextGuardIndex),
               repeatedGuardBodiesMatch(firstGuard.bodyRange, secondGuard.bodyRange),
+              canMergeConditions(ofStatementAt: guardIndex, withStatementAt: nextGuardIndex),
               let firstNames = namesDeclaredByRepeatedGuard(at: guardIndex),
               namesDeclaredByRepeatedGuard(at: nextGuardIndex) != nil,
               !firstNames.contains(where: { name in

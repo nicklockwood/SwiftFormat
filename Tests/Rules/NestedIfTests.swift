@@ -740,4 +740,51 @@ final class NestedIfTests: XCTestCase {
         """#
         testFormatting(for: input, rule: .nestedIf)
     }
+
+    func testMergesNestedAvailabilityConditions() {
+        let input = """
+        if #available(iOS 17, *) {
+            if #available(macOS 14, *) {
+                foo()
+            }
+        }
+        """
+        let output = """
+        if #available(iOS 17, *), #available(macOS 14, *) {
+            foo()
+        }
+        """
+        testFormatting(for: input, output, rule: .nestedIf)
+    }
+
+    func testDoesNotMergeAvailableAndUnavailableConditions() {
+        let input = """
+        if #available(iOS 17, *) {
+            if #unavailable(iOS 18) {
+                foo()
+            }
+        }
+        """
+        testFormatting(for: input, rule: .nestedIf)
+    }
+
+    func testMergesOnlyConditionsThatDoNotMixAvailableAndUnavailable() {
+        let input = """
+        if foo, #unavailable(iOS 18) {
+            if bar {
+                if let baz, #available(iOS 17, *) {
+                    print(baz)
+                }
+            }
+        }
+        """
+        let output = """
+        if foo, #unavailable(iOS 18), bar {
+            if let baz, #available(iOS 17, *) {
+                print(baz)
+            }
+        }
+        """
+        testFormatting(for: input, output, rule: .nestedIf)
+    }
 }

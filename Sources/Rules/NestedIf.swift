@@ -106,6 +106,7 @@ extension Formatter {
                   in: outerBodyStart + 1 ..< nestedIfIndex
               ),
               !tokens[outerConditionEnd + 1 ... outerBodyStart].contains(where: \.isComment),
+              canMergeConditions(ofStatementAt: ifIndex, withStatementAt: nestedIfIndex),
               // Detecting result builders is expensive, so only do it once everything else matches.
               !isInResultBuilder(at: ifIndex)
         else {

@@ -304,6 +304,34 @@ final class PreferForLoopTests: XCTestCase {
         testFormatting(for: input, output, rule: .preferForLoop)
     }
 
+    func testDefaultNameForSubjectNamedS() {
+        let input = """
+        s.forEach {
+            print($0)
+        }
+        """
+        let output = """
+        for item in s {
+            print(item)
+        }
+        """
+        testFormatting(for: input, output, rule: .preferForLoop)
+    }
+
+    func testNameForSubjectStartingWithAll() {
+        let input = """
+        allocations.forEach {
+            print($0)
+        }
+        """
+        let output = """
+        for allocation in allocations {
+            print(allocation)
+        }
+        """
+        testFormatting(for: input, output, rule: .preferForLoop)
+    }
+
     func testPreserveForEachWithGlobalActor() {
         let input = """
         views.forEach { @MainActor view in

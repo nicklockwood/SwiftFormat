@@ -144,15 +144,10 @@ extension Formatter {
     /// The start of the receiver of a `.data(using:)` call whose dot is at the given index.
     /// Returns nil if the receiver can't be wrapped in `Data(...)`, e.g. because it uses optional chaining.
     func startOfUTF8ConversionReceiver(endingAt dotIndex: Int) -> Int? {
-        guard let start = startOfMemberCallReceiver(endingAt: dotIndex) else { return nil }
-        guard tokens[start].isOperator(".") else { return start }
-
-        // The receiver walk stops at the dot after a string literal root,
-        // e.g. `"foo".data(using: .utf8)` or `"foo".lowercased().data(using: .utf8)`
-        guard let prevIndex = index(of: .nonSpaceOrCommentOrLinebreak, before: start),
-              tokens[prevIndex].isStringDelimiter
+        guard let start = startOfMemberCallReceiver(endingAt: dotIndex),
+              !tokens[start].isOperator(".")
         else { return nil }
-        return startOfScope(at: prevIndex)
+        return start
     }
 
     /// Whether the given operand is a single identifier or a string literal without interpolation,

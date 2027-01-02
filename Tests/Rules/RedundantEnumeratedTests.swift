@@ -364,4 +364,18 @@ final class RedundantEnumeratedTests: XCTestCase {
         """
         testFormatting(for: input, output, rule: .redundantEnumerated)
     }
+
+    func testRemovesEnumeratedFromStringLiteral() {
+        let input = """
+        for (_, character) in "foo".enumerated() {
+            print(character)
+        }
+        """
+        let output = """
+        for character in "foo" {
+            print(character)
+        }
+        """
+        testFormatting(for: input, output, rule: .redundantEnumerated)
+    }
 }

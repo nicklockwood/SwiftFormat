@@ -697,7 +697,8 @@ extension Formatter {
                 // that can't occur mid-expression — it means `prev` is the last token of a *previous*
                 // statement on the line above (Swift's newline statement terminator isn't a token, so
                 // it can't otherwise bound the walk). The current `start` is the receiver root.
-                if tokens[start].isIdentifier {
+                // A string literal is always the root too, since it can't be a member or an argument list.
+                if tokens[start].isIdentifier || tokens[start].isStringDelimiter {
                     return start
                 }
                 start = prev
@@ -719,13 +720,19 @@ extension Formatter {
                 // isn't safe to insert another prefix here.
                 return crossedUnwrap ? start : nil
 
-            case .endOfScope(")"), .endOfScope("]"), .endOfScope(">"), .endOfScope("}"):
-                // A closing scope directly followed by an identifier (`start`) is a juxtaposition
-                // that can't occur mid-expression (a member access would need a `.` between them), so
-                // `prev` closes a *previous* statement on the line above and `start` is the receiver
-                // root. Otherwise skip the balanced trailing scope: call parens `()`, subscripts `[]`,
-                // generic argument clauses `<>`, and trailing closures `{}` (`foo.filter { ... }.bar`).
-                if tokens[start].isIdentifier {
+            case .endOfScope(")"), .endOfScope("]"), .endOfScope(">"), .endOfScope("}"),
+                 .endOfScope where tokens[prev].isStringDelimiter:
+                // A closing scope directly followed by an identifier or a string literal (`start`) is a
+                // juxtaposition that can't occur mid-expression (a member access would need a `.` between
+                // them), so `prev` closes a *previous* statement on the line above and `start` is the
+                // receiver root. Otherwise skip the balanced trailing scope: call parens `()`, subscripts
+                // `[]`, generic argument clauses `<>`, trailing closures `{}` (`foo.filter { ... }.bar`),
+                // and string literals (`"foo".bar`).
+                if tokens[start].isIdentifier || tokens[start].isStringDelimiter {
+                    return start
+                }
+                // A `[` or `(` on the line below a string literal starts a new statement.
+                if tokens[prev].isStringDelimiter, !tokens[start].isOperator("."), !onSameLine(prev, start) {
                     return start
                 }
                 guard let scopeStart = startOfScope(at: prev) else { return nil }

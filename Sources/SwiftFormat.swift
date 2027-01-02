@@ -420,25 +420,34 @@ func gatherOptions(_ options: inout Options, for inputURL: URL, with logger: Log
     var directory = URL(fileURLWithPath: inputURL.pathComponents[0]).standardized
     for part in inputURL.pathComponents.dropFirst().dropLast() {
         directory.appendPathComponent(part)
-        if options.shouldSkipFile(directory) {
+        // An explicitly unexcluded input still needs the configuration below an excluded ancestor.
+        if options.shouldSkipFile(directory), options.shouldSkipFile(inputURL) {
             return
         }
-        try processDirectory(directory, with: &options, logger: logger)
+        try processDirectory(directory, for: inputURL, with: &options, logger: logger)
     }
 }
 
-/// Process configuration files in specified directory.
-private var configCache = [URL: [[String: String]]]()
+/// An explicit --config skips local configuration files, even for a directory seen earlier.
+private struct ConfigCacheKey: Hashable {
+    let directory: URL
+    let explicitConfig: Bool
+}
+
+private var configCache = [ConfigCacheKey: [[String: String]]]()
 private let configQueue = DispatchQueue(label: "swiftformat.config", qos: .userInteractive)
-private func processDirectory(_ inputURL: URL, with options: inout Options, logger: Logger?) throws {
+
+/// Process configuration files in specified directory.
+private func processDirectory(_ inputURL: URL, for input: URL? = nil, with options: inout Options, logger: Logger?) throws {
     let inputURL = inputURL.standardizedFileURL
+    let key = ConfigCacheKey(directory: inputURL, explicitConfig: options.configURLs != nil)
     let args = try configQueue.sync { () throws -> [[String: String]] in
-        if let args = configCache[inputURL] {
+        if let args = configCache[key] {
             return args
         }
 
         let args = try parseConfigArguments(in: inputURL, options: options, logger: logger)
-        configCache[inputURL] = args
+        configCache[key] = args
         return args
     }
 
@@ -457,9 +466,21 @@ private func processDirectory(_ inputURL: URL, with options: inout Options, logg
     }
     try options.addArguments(baseArgs, in: inputURL.path, logger: logger)
 
+    // Evaluate exclusions per input after applying this directory's config. A previous
+    // visit may have skipped the version files for a different input.
+    if options.shouldSkipFile(inputURL), input.map(options.shouldSkipFile) ?? true {
+        return
+    }
+    let version = try configQueue.sync {
+        try swiftVersionFromFile(for: key, baseArgs: baseArgs, logger: logger)
+    }
+    if let version {
+        options.formatOptions?.swiftVersion = version
+        options.swiftVersionIsInferred = false
+    }
+
     // Use the package manifest's Swift version, unless a version was specified. The nearest manifest wins.
     if (options.formatOptions ?? .default).swiftVersion == .undefined || options.swiftVersionIsInferred,
-       !options.shouldSkipFile(inputURL),
        let version = configQueue.sync(execute: { swiftToolsVersion(inPackageAt: inputURL, logger: logger) })
     {
         options.formatOptions?.swiftVersion = version
@@ -496,29 +517,33 @@ private func parseConfigArguments(in inputURL: URL, options: Options, logger: Lo
             args = try parseConfigFile(data, logger: logger)
         }
     }
-    let versionFile = inputURL.appendingPathComponent(swiftVersionFile)
-    if manager.fileExists(atPath: versionFile.path) {
-        // Don't read .swift-version from directories that will be excluded (affects no files)
-        let baseArgs = args.filter { $0["filter"] == nil }
-        var tempOptions = options
-        try tempOptions.addArguments(baseArgs, in: inputURL.standardizedFileURL.path, logger: logger)
-        if !tempOptions.shouldSkipFile(inputURL) {
+    return args
+}
+
+private var swiftVersionCache = [ConfigCacheKey: Version?]()
+private func swiftVersionFromFile(for key: ConfigCacheKey, baseArgs: [[String: String]], logger: Logger?) throws -> Version? {
+    if let version = swiftVersionCache[key] {
+        return version
+    }
+    let versionFile = key.directory.appendingPathComponent(swiftVersionFile)
+    var version: Version?
+    if FileManager.default.fileExists(atPath: versionFile.path) {
+        if baseArgs.contains(where: { $0["swift-version"] != nil }) {
+            logger?.info("Ignoring swift-version file at \(versionFile.path)")
+        } else {
             let versionString = try String(contentsOf: versionFile, encoding: .utf8)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            if baseArgs.contains(where: { $0["swift-version"] != nil }) {
-                logger?.info("Ignoring swift-version file at \(versionFile.path)")
-            } else if Version(rawValue: versionString) != nil {
+            if let parsed = Version(rawValue: versionString) {
                 logger?.info("Reading swift-version file at \(versionFile.path) (version \(versionString))")
-                // Add as a separate section so that it isn't limited to `--filter`ed files
-                args.insert(["swift-version": versionString], at: 0)
+                version = parsed
             } else {
                 // Don't treat as error, per: https://github.com/nicklockwood/SwiftFormat/issues/639
-                // TODO: find a better solution for logging warnings here
                 logger?.warn("Unrecognized swift version string '\(versionString)' in \(versionFile.path)")
             }
         }
     }
-    return args
+    swiftVersionCache[key] = .some(version)
+    return version
 }
 
 /// The lowest `swift-tools-version` declared by the package manifests in the specified directory.

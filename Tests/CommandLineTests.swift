@@ -2931,6 +2931,97 @@ final class CommandLineTests: XCTestCase {
         }
 
         func testExcludeFileInDirectoryMatchedBelowSymlink() throws {
+            try checkExclusionBelowSymlink("Current/Sources/Nested/Skip.swift")
+        }
+
+        func testExcludeResolvedPathInDirectoryMatchedBelowSymlink() throws {
+            try checkExclusionBelowSymlink("Project/Sources/Nested/Skip.swift")
+            try checkExclusionBelowSymlink("Project/Sources/**/Sk*.swift")
+        }
+
+        func testUnexcludeFileBelowSymlinkWithEitherPath() throws {
+            try checkExclusionBelowSymlink("**/Skip.swift", unexclude: "Current/Sources/Nested/Skip.swift")
+            try checkExclusionBelowSymlink("**/Skip.swift", unexclude: "Project/Sources/Nested/Skip.swift")
+        }
+
+        func testUnexcludedFileBelowSymlinkUsesNestedConfig() throws {
+            CLI.print = { _, _ in }
+            try withTmpDirectory([
+                "Project/Sources/Nested/Input.swift": "let x=1\n",
+                "Project/Sources/Nested/.swiftformat": "--min-version 99.0.0\n",
+            ]) { root in
+                let link = root.appendingPathComponent("Current")
+                try FileManager.default.createSymbolicLink(at: link, withDestinationURL: root.appendingPathComponent("Project"))
+                let file = "Current/Sources/Nested/Input.swift"
+                XCTAssertEqual(processArguments([
+                    "", file, "--exclude", "Project/Sources", "--unexclude", file, "--cache", "ignore",
+                ], in: root.path), .error)
+                XCTAssertEqual(try String(contentsOf: root.appendingPathComponent(file)), "let x=1\n")
+            }
+        }
+
+        func testUnexcludedFileBelowSymlinkUsesNestedSwiftVersion() throws {
+            for (file, contents) in [(".swift-version", "5.9\n"), ("Package.swift", "// swift-tools-version:5.9\n")] {
+                try withTmpDirectory([
+                    "Project/Sources/Nested/Input.swift": "let x=1\n",
+                    "Project/Sources/Nested/\(file)": contents,
+                ]) { root in
+                    let link = root.appendingPathComponent("Current")
+                    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: root.appendingPathComponent("Project"))
+                    let path = "Current/Sources/Nested/Input.swift"
+                    var options = try Options(["exclude": "Project/Sources", "unexclude": path], in: root.path)
+                    options.formatOptions = .default
+                    try gatherOptions(&options, for: root.appendingPathComponent(path), with: nil)
+                    XCTAssertEqual(options.formatOptions?.swiftVersion, "5.9", file)
+                }
+            }
+        }
+
+        func testExcludedDirectoryDoesNotCacheMissingSwiftVersion() throws {
+            try withTmpDirectory([
+                "Nested/.swiftformat": "--exclude .\n",
+                "Nested/.swift-version": "5.9\n",
+                "Nested/Input.swift": "let x=1\n",
+            ]) { root in
+                let input = root.appendingPathComponent("Nested/Input.swift")
+                var excluded = Options.default
+                try gatherOptions(&excluded, for: input, with: nil)
+                XCTAssertTrue(excluded.shouldSkipFile(input))
+                XCTAssertEqual(excluded.formatOptions?.swiftVersion, .undefined)
+
+                var included = Options.default
+                try included.addArguments(["unexclude": "Nested/Input.swift"], in: root.path)
+                try gatherOptions(&included, for: input, with: nil)
+                XCTAssertFalse(included.shouldSkipFile(input))
+                XCTAssertEqual(included.formatOptions?.swiftVersion, "5.9")
+
+                // An explicit config bypasses the local exclusion even after both visits.
+                var explicit = Options.default
+                explicit.configURLs = [root.appendingPathComponent("Other.swiftformat")]
+                try gatherOptions(&explicit, for: input, with: nil)
+                XCTAssertFalse(explicit.shouldSkipFile(input))
+                XCTAssertEqual(explicit.formatOptions?.swiftVersion, "5.9")
+            }
+        }
+
+        func testSwiftVersionPreservesExclusionsInPathWithComma() throws {
+            CLI.print = { _, _ in }
+            try withTmpDirectory([
+                "Parent/With,Comma/.swiftformat": "--exclude Skip.swift\n",
+                "Parent/With,Comma/.swift-version": "5.9\n",
+                "Parent/With,Comma/Skip.swift": "let x=1\n",
+                "Parent/With,Comma/Input.swift": "let x=1\n",
+            ]) { root in
+                XCTAssertEqual(processArguments([
+                    "", "Parent", "--rules", "spaceAroundOperators", "--cache", "ignore",
+                ], in: root.path), .ok)
+                let folder = root.appendingPathComponent("Parent/With,Comma")
+                XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("Skip.swift")), "let x=1\n")
+                XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("Input.swift")), "let x = 1\n")
+            }
+        }
+
+        private func checkExclusionBelowSymlink(_ exclude: String, unexclude: String? = nil) throws {
             CLI.print = { _, _ in }
             try withTmpDirectory([
                 "Project/Sources/Nested/Input.swift": "let x=1\n",
@@ -2938,12 +3029,16 @@ final class CommandLineTests: XCTestCase {
             ]) { root in
                 let link = root.appendingPathComponent("Current")
                 try FileManager.default.createSymbolicLink(at: link, withDestinationURL: root.appendingPathComponent("Project"))
-                let arguments = ["", "Current/Sources/Nes*", "--exclude", "Current/Sources/Nested/Skip.swift",
+                var arguments = ["", "Current/Sources/Nes*", "--exclude", exclude,
                                  "--rules", "spaceAroundOperators", "--cache", "ignore"]
+                if let unexclude {
+                    arguments += ["--unexclude", unexclude]
+                }
                 XCTAssertEqual(processArguments(arguments, in: root.path), .ok)
                 let nested = link.appendingPathComponent("Sources/Nested")
                 XCTAssertEqual(try String(contentsOf: nested.appendingPathComponent("Input.swift")), "let x = 1\n")
-                XCTAssertEqual(try String(contentsOf: nested.appendingPathComponent("Skip.swift")), "let x=1\n")
+                let expected = unexclude == nil ? "let x=1\n" : "let x = 1\n"
+                XCTAssertEqual(try String(contentsOf: nested.appendingPathComponent("Skip.swift")), expected, exclude)
             }
         }
 

@@ -1488,7 +1488,7 @@ final class ProjectIndexTests: XCTestCase {
             moduleIdentifiers: ["App"]
         )
 
-        XCTAssertEqual(SourceFileIndex.cacheVersion, 17)
+        XCTAssertEqual(SourceFileIndex.cacheVersion, 18)
         XCTAssertEqual(try JSONDecoder().decode(
             SourceFileIndex.self,
             from: JSONEncoder().encode(index)
@@ -2326,6 +2326,64 @@ final class ProjectIndexTests: XCTestCase {
         let names = try XCTUnwrap(projectIndex.declarationNames(upTo: .internal, visibleFrom: callURL))
         XCTAssertTrue(names.eligible.contains("AppReciever"))
         XCTAssertFalse(names.declared.contains("LibraryReciever"))
+    }
+
+    func testProjectIndexTracksLocalDeclarationNamesForCollisionChecksOnly() throws {
+        let callURL = URL(fileURLWithPath: "/Project/Sources/App/Call.swift")
+        let appURL = URL(fileURLWithPath: "/Project/Sources/App/App.swift")
+        let libraryURL = URL(fileURLWithPath: "/Project/Sources/Library/Library.swift")
+        let projectIndex = ProjectIndex(files: [
+            callURL.path: makeSourceFileIndex(from: "struct Identifier { let childId: Int }", moduleIdentifiers: ["App"]),
+            appURL.path: makeSourceFileIndex(
+                from: """
+                func next() {
+                    let childID = 1
+                    print(childID)
+                }
+                """,
+                moduleIdentifiers: ["App"]
+            ),
+            libraryURL.path: makeSourceFileIndex(
+                from: """
+                func other() {
+                    let libraryLocalID = 1
+                    print(libraryLocalID)
+                }
+                """,
+                moduleIdentifiers: ["Library"]
+            ),
+        ])
+
+        let names = try XCTUnwrap(projectIndex.declarationNames(upTo: .internal, visibleFrom: callURL))
+        XCTAssertTrue(names.declared.contains("childID"))
+        XCTAssertTrue(names.localDeclared.contains("childID"))
+        XCTAssertFalse(names.eligible.contains("childID"))
+        XCTAssertFalse(names.protected.contains("childID"))
+        XCTAssertFalse(names.declared.contains("libraryLocalID"))
+        XCTAssertFalse(projectIndex.containsSymbolDeclaration(named: "childID"))
+
+        let changedIndex = ProjectIndex(files: [
+            callURL.path: makeSourceFileIndex(from: "struct Identifier { let childId: Int }", moduleIdentifiers: ["App"]),
+            appURL.path: makeSourceFileIndex(
+                from: """
+                func next() {
+                    let otherLocal = 1
+                    print(otherLocal)
+                }
+                """,
+                moduleIdentifiers: ["App"]
+            ),
+            libraryURL.path: makeSourceFileIndex(
+                from: """
+                func other() {
+                    let libraryLocalID = 1
+                    print(libraryLocalID)
+                }
+                """,
+                moduleIdentifiers: ["Library"]
+            ),
+        ])
+        XCTAssertNotEqual(projectIndex.fingerprints.declarations, changedIndex.fingerprints.declarations)
     }
 
     func testTypesInPublicOrPackageExtensionsAreNotInternal() {

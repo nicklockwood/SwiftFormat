@@ -295,7 +295,7 @@ struct SourceFileIndex: Codable, Equatable {
         }
     }
 
-    static let cacheVersion = 17
+    static let cacheVersion = 18
 
     var contentHash: String
     var moduleIdentifiers: [String]
@@ -309,6 +309,7 @@ struct SourceFileIndex: Codable, Equatable {
     var propertyDeclarations: [PropertyDeclaration]
     var typeMembers: [TypeMembers]
     var symbolDeclarations: [SymbolDeclaration]
+    var localDeclarationNames: [String]
     var functionReferences: [FunctionReference]
     var symbolReferences: [String]
     var includesFunctionReferences: Bool
@@ -327,6 +328,7 @@ struct SourceFileIndex: Codable, Equatable {
         propertyDeclarations: [PropertyDeclaration] = [],
         typeMembers: [TypeMembers],
         symbolDeclarations: [SymbolDeclaration],
+        localDeclarationNames: [String] = [],
         functionReferences: [FunctionReference] = [],
         symbolReferences: [String] = [],
         includesFunctionReferences: Bool = true,
@@ -344,6 +346,7 @@ struct SourceFileIndex: Codable, Equatable {
         self.propertyDeclarations = propertyDeclarations
         self.typeMembers = typeMembers
         self.symbolDeclarations = symbolDeclarations
+        self.localDeclarationNames = localDeclarationNames
         self.functionReferences = functionReferences
         self.symbolReferences = symbolReferences
         self.includesFunctionReferences = includesFunctionReferences
@@ -382,6 +385,7 @@ struct ProjectIndex {
         var declared: Set<String>
         var eligible: Set<String>
         var protected: Set<String>
+        var localDeclared: Set<String> = []
     }
 
     enum ConformanceRequirementStatus: Equatable {
@@ -534,11 +538,16 @@ struct ProjectIndex {
 
     private struct SymbolsTable: Codable {
         var symbolDeclarationsByModule: [String: [SourceFileIndex.SymbolDeclaration]]
+        var localDeclarationNamesByModule: [String: Set<String>]
     }
 
     private let symbols: ProjectIndexTable<SymbolsTable>
     private var symbolDeclarationsByModule: [String: [SourceFileIndex.SymbolDeclaration]] {
         symbols.value.symbolDeclarationsByModule
+    }
+
+    private var localDeclarationNamesByModule: [String: Set<String>] {
+        symbols.value.localDeclarationNamesByModule
     }
 
     private struct FunctionReferencesTable: Codable {
@@ -569,6 +578,7 @@ struct ProjectIndex {
         var noncopyableTypesByModule = [String: Set<String>]()
         var typealiasesByModule = [String: [SourceFileIndex.TypealiasDeclaration]]()
         var symbolDeclarationsByModule = [String: [SourceFileIndex.SymbolDeclaration]]()
+        var localDeclarationNamesByModule = [String: Set<String>]()
         // Resolve extension targets across files before trusting their return types.
         // A generic parameter can shadow a nominal type with the same name.
         var typesByModule = [TypeKey: [SourceFileIndex.TypeDeclaration]]()
@@ -661,6 +671,11 @@ struct ProjectIndex {
                 symbolDeclarationsByModule[moduleIdentifier, default: []].append(
                     contentsOf: file.symbolDeclarations
                 )
+                if !file.localDeclarationNames.isEmpty {
+                    localDeclarationNamesByModule[moduleIdentifier, default: []].formUnion(
+                        file.localDeclarationNames
+                    )
+                }
             }
         }
         var symbolDeclarationCountsByName = [String: Int]()
@@ -721,7 +736,8 @@ struct ProjectIndex {
             symbolDeclarationNames: Set(symbolDeclarationCountsByName.keys)
         ))
         symbols = ProjectIndexTable(value: .init(
-            symbolDeclarationsByModule: symbolDeclarationsByModule
+            symbolDeclarationsByModule: symbolDeclarationsByModule,
+            localDeclarationNamesByModule: localDeclarationNamesByModule
         ))
         functionReferences = ProjectIndexTable(value: .init(
             functionReferencesByModule: functionReferencesByModule,
@@ -790,6 +806,7 @@ struct ProjectIndex {
                 .map { "\($0.name):\($0.visibility):\($0.canBeRenamed)" }
                 .sorted()
                 .joined(separator: ",")
+            let localDeclarationNames = file.localDeclarationNames.sorted().joined(separator: ",")
             let functionReferences = file.functionReferences
                 .map { reference in
                     let labels = reference.argumentLabels?.map { $0 ?? "_" }.joined(separator: ",") ?? "*"
@@ -800,7 +817,7 @@ struct ProjectIndex {
                 .joined(separator: ",")
             let declarations = "\(file.moduleIdentifiers.joined(separator: ",")):\(types):\(classInheritances):" +
                 "\(typeConformances):\(protocolDeclarations):\(functions):\(unqualifiedAccessWarnings):" +
-                "\(members):\(properties):\(symbolDeclarations):\(typealiases)"
+                "\(members):\(properties):\(symbolDeclarations):\(localDeclarationNames):\(typealiases)"
             let symbolReferences = file.symbolReferences.sorted().joined(separator: ",")
             return (declarations, functionReferences, symbolReferences)
         }
@@ -896,6 +913,7 @@ struct ProjectIndex {
             for partition in ordered {
                 let table = partition.symbols.value
                 result.symbolDeclarationsByModule.merge(table.symbolDeclarationsByModule, uniquingKeysWith: +)
+                result.localDeclarationNamesByModule.merge(table.localDeclarationNamesByModule) { $0.union($1) }
             }
             return result
         })
@@ -1670,7 +1688,8 @@ struct ProjectIndex {
 
         func names(in moduleIdentifier: String) -> DeclarationNames {
             let declarations = symbolDeclarationsByModule[moduleIdentifier] ?? []
-            let declared = Set(declarations.map(\.name))
+            let symbolDeclared = Set(declarations.map(\.name))
+            let localDeclared = localDeclarationNamesByModule[moduleIdentifier] ?? []
             let eligible = Set(declarations.compactMap { declaration -> String? in
                 guard declaration.canBeRenamed,
                       let declarationVisibility = Visibility(rawValue: declaration.visibility),
@@ -1679,9 +1698,10 @@ struct ProjectIndex {
                 return declaration.name
             })
             return DeclarationNames(
-                declared: declared,
+                declared: symbolDeclared.union(localDeclared),
                 eligible: eligible,
-                protected: declared.subtracting(eligible)
+                protected: symbolDeclared.subtracting(eligible),
+                localDeclared: localDeclared
             )
         }
 
@@ -1691,7 +1711,8 @@ struct ProjectIndex {
             return DeclarationNames(
                 declared: result.declared.union(other.declared),
                 eligible: result.eligible.intersection(other.eligible),
-                protected: result.protected.union(other.protected)
+                protected: result.protected.union(other.protected),
+                localDeclared: result.localDeclared.union(other.localDeclared)
             )
         }
     }
@@ -2002,6 +2023,7 @@ func makeSourceFileIndex(
                 ? function.arguments.map(\.type.string) : nil
         ))
     }
+    let localDeclarationNames = formatter.localDeclarationNames().declared.sorted()
     formatter.clearDerivedCaches()
     return SourceFileIndex(
         contentHash: contentHash ?? computeHash(source),
@@ -2016,6 +2038,7 @@ func makeSourceFileIndex(
         propertyDeclarations: propertyDeclarations,
         typeMembers: typeMembers,
         symbolDeclarations: symbolDeclarations,
+        localDeclarationNames: localDeclarationNames,
         functionReferences: functionReferences,
         symbolReferences: symbolReferences,
         includesFunctionReferences: includeFunctionReferences,

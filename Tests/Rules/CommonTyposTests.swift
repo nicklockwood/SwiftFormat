@@ -544,4 +544,22 @@ final class CommonTyposTests: XCTestCase {
         """
         testFormatting(for: input, rule: .commonTypos)
     }
+
+    func testDisableNextPreservesNestedLocalDeclarationInMultilineExpression() {
+        let input = """
+        public func render() {
+            // swiftformat:disable:next commonTypos
+            let values = [1].map { value in let widht = value
+                return widht
+            } +
+                [2]
+            print(values)
+        }
+        """
+        testFormatting(
+            for: input,
+            rule: .commonTypos,
+            exclude: [.redundantVariable, .wrapMultilineBodies]
+        )
+    }
 }

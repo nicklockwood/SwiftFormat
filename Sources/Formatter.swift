@@ -231,6 +231,16 @@ public final class Formatter: NSObject {
         return true
     }
 
+    /// Runs `body` without allowing lookahead directive checks to mutate current enablement state.
+    func preservingEnablement<T>(_ body: () -> T) -> T {
+        guard !applicableDirectives.isEmpty else {
+            return body()
+        }
+        let state = (disabled, options, tempOptions)
+        defer { (disabled, options, tempOptions) = state }
+        return body()
+    }
+
     private struct Directive {
         var type: DirectiveType
         var toggle: Bool

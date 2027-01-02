@@ -18,14 +18,13 @@ extension Formatter {
         using transform: (String) -> String
     ) {
         var declaredNames = Set<String>()
+        var currentFileNames = Set<String>()
         var protectedNames = Set<String>()
         var eligibleNames = Set<String>()
+        let projectIndex = maximumVisibility == .file || currentFileURL == nil ?
+            nil : projectIndex(requiring: [.declarations])
         let projectDeclarationNames: ProjectIndex.DeclarationNames? = currentFileURL.flatMap { fileURL in
-            guard maximumVisibility != .file else { return nil }
-            return projectIndex(requiring: [.declarations])?.declarationNames(
-                upTo: maximumVisibility,
-                visibleFrom: fileURL
-            )
+            projectIndex?.declarationNames(upTo: maximumVisibility, visibleFrom: fileURL)
         }
         if let projectDeclarationNames {
             declaredNames.formUnion(projectDeclarationNames.declared)
@@ -34,7 +33,7 @@ extension Formatter {
         }
         parseDeclarations().forEachRecursiveDeclaration { declaration in
             let names = namesInDeclaration(at: declaration.keywordIndex) ?? declaration.name.map { [$0] } ?? []
-            declaredNames.formUnion(names)
+            currentFileNames.formUnion(names)
 
             let functionArgumentNames: [String]
             if declaration.keyword.isFunctionDeclarationKeyword,
@@ -43,7 +42,7 @@ extension Formatter {
                 functionArgumentNames = function.arguments.flatMap { argument in
                     [argument.externalLabel, argument.internalLabel].compactMap { $0 }
                 }
-                declaredNames.formUnion(functionArgumentNames)
+                currentFileNames.formUnion(functionArgumentNames)
             } else {
                 functionArgumentNames = []
             }
@@ -63,18 +62,20 @@ extension Formatter {
                   let names = namesInDeclaration(at: index),
                   declarationScope(at: index) == .local
             else { return }
-            declaredNames.formUnion(names)
+            currentFileNames.formUnion(names)
             eligibleNames.formUnion(names)
             if token.isFunctionDeclarationKeyword, let function = parseFunctionDeclaration(keywordIndex: index) {
                 let argumentNames = function.arguments.flatMap { argument in
                     [argument.externalLabel, argument.internalLabel].compactMap { $0 }
                 }
-                declaredNames.formUnion(argumentNames)
+                currentFileNames.formUnion(argumentNames)
                 eligibleNames.formUnion(argumentNames)
             }
         }
+        declaredNames.formUnion(currentFileNames)
 
         var renames = [String: String]()
+        var qualifiedRenames = [String: String]()
         var transformedNames = [String: [String]]()
         for name in eligibleNames.subtracting(protectedNames) {
             let transformedName = transform(name)
@@ -83,10 +84,23 @@ extension Formatter {
         }
 
         // Avoid introducing an ambiguous reference or combining two distinct declarations.
-        for (transformedName, names) in transformedNames
-            where names.count == 1 && !declaredNames.contains(transformedName)
-        {
-            renames[names[0]] = transformedName
+        for (transformedName, names) in transformedNames where names.count == 1 {
+            // If one file has to keep the name of a shared declaration, then every file has to keep it.
+            if let currentFileURL, let projectIndex, projectDeclarationNames?.declared.contains(names[0]) == true,
+               projectIndex.hasLocalCollision(renaming: names[0], to: transformedName, visibleFrom: currentFileURL)
+            {
+                continue
+            }
+            if !declaredNames.contains(transformedName) {
+                renames[names[0]] = transformedName
+            } else if let projectDeclarationNames,
+                      !projectDeclarationNames.declared.contains(transformedName),
+                      !currentFileNames.contains(names[0])
+            {
+                // Other files can't see this file's local declarations, so they still rename the declaration.
+                // Member accesses and argument labels can't refer to a local, so are safe to rename here too.
+                qualifiedRenames[names[0]] = transformedName
+            }
         }
 
         forEachToken { index, token in
@@ -94,6 +108,8 @@ extension Formatter {
             case let .identifier(name):
                 let transformedName: String
                 if let renamed = renames[name] {
+                    transformedName = renamed
+                } else if let renamed = qualifiedRenames[name], isMemberAccessOrArgumentLabel(at: index) {
                     transformedName = renamed
                 } else if maximumVisibility != .file,
                           projectDeclarationNames == nil,
@@ -115,6 +131,18 @@ extension Formatter {
                 break
             }
         }
+    }
+
+    /// Whether the identifier is a member access like `.name`, or an argument label like `name:` in `foo(name: 1)`.
+    func isMemberAccessOrArgumentLabel(at index: Int) -> Bool {
+        guard let prevToken = last(.nonSpaceOrCommentOrLinebreak, before: index) else { return false }
+        if prevToken.isOperator(".") {
+            return true
+        }
+        guard isLabel(at: index), [.startOfScope("("), .delimiter(",")].contains(prevToken),
+              let scopeStart = startOfScope(at: index), tokens[scopeStart] == .startOfScope("(")
+        else { return false }
+        return !isParameterList(at: scopeStart)
     }
 
     /// Whether renaming this declaration cannot affect a public or serialized API contract.

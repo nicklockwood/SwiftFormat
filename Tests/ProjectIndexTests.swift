@@ -2386,6 +2386,58 @@ final class ProjectIndexTests: XCTestCase {
         XCTAssertNotEqual(projectIndex.fingerprints.declarations, changedIndex.fingerprints.declarations)
     }
 
+    func testProjectIndexSharesCollisionNamesAcrossConnectedModules() throws {
+        let sharedURL = URL(fileURLWithPath: "/Project/Sources/Shared/Identifier.swift")
+        let appURL = URL(fileURLWithPath: "/Project/Sources/App/AppUse.swift")
+        let libraryURL = URL(fileURLWithPath: "/Project/Sources/Library/LibraryUse.swift")
+        let sharedSource = """
+        struct Identifier {
+            let childId: Int
+        }
+        """
+        let appSource = """
+        func read(_ id: Identifier) -> Int {
+            id.childId
+        }
+        """
+        let librarySource = """
+        func localOnly() {
+            let childID = 1
+            print(childID)
+        }
+        """
+        let projectIndex = ProjectIndex(files: [
+            sharedURL.path: makeSourceFileIndex(from: sharedSource, moduleIdentifiers: ["App", "Library"]),
+            appURL.path: makeSourceFileIndex(from: appSource, moduleIdentifiers: ["App"]),
+            libraryURL.path: makeSourceFileIndex(from: librarySource, moduleIdentifiers: ["Library"]),
+        ])
+
+        let appNames = try XCTUnwrap(projectIndex.declarationNames(upTo: .internal, visibleFrom: appURL))
+        XCTAssertTrue(appNames.declared.contains("childID"))
+        XCTAssertTrue(appNames.localDeclared.contains("childID"))
+        XCTAssertFalse(appNames.eligible.contains("localOnly"))
+
+        _ = FormatRules.all
+        let sharedFormatted = try applyRules(
+            [.acronyms],
+            to: tokenize(sharedSource),
+            with: .default,
+            trackChanges: false,
+            range: nil,
+            context: FormattingContext(currentFileURL: sharedURL, projectIndex: projectIndex)
+        )
+        let appFormatted = try applyRules(
+            [.acronyms],
+            to: tokenize(appSource),
+            with: .default,
+            trackChanges: false,
+            range: nil,
+            context: FormattingContext(currentFileURL: appURL, projectIndex: projectIndex)
+        )
+        XCTAssertEqual(sourceCode(for: sharedFormatted.tokens), sharedSource)
+        XCTAssertEqual(sourceCode(for: appFormatted.tokens), appSource)
+    }
+
     func testTypesInPublicOrPackageExtensionsAreNotInternal() {
         let callURL = URL(fileURLWithPath: "/Project/Call.swift")
         let projectIndex = ProjectIndex(files: [

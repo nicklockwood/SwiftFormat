@@ -1705,16 +1705,47 @@ struct ProjectIndex {
             )
         }
 
-        let first = names(in: firstModule)
-        return moduleIdentifiers.dropFirst().reduce(first) { result, moduleIdentifier in
-            let other = names(in: moduleIdentifier)
-            return DeclarationNames(
-                declared: result.declared.union(other.declared),
-                eligible: result.eligible.intersection(other.eligible),
-                protected: result.protected.union(other.protected),
-                localDeclared: result.localDeclared.union(other.localDeclared)
-            )
+        // Files shared across modules link those modules' rename decisions, so gather
+        // collision and protected names from the full transitively connected module group.
+        let connected = connectedModules(from: moduleIdentifiers)
+        var declared = Set<String>()
+        var protected = Set<String>()
+        var localDeclared = Set<String>()
+        for moduleIdentifier in connected {
+            let moduleNames = names(in: moduleIdentifier)
+            declared.formUnion(moduleNames.declared)
+            protected.formUnion(moduleNames.protected)
+            localDeclared.formUnion(moduleNames.localDeclared)
         }
+        let eligible = moduleIdentifiers.dropFirst().reduce(names(in: firstModule).eligible) { result, moduleIdentifier in
+            result.intersection(names(in: moduleIdentifier).eligible)
+        }
+        return DeclarationNames(
+            declared: declared,
+            eligible: eligible,
+            protected: protected,
+            localDeclared: localDeclared
+        )
+    }
+
+    private func connectedModules(from moduleIdentifiers: [String]) -> Set<String> {
+        var visited = Set(moduleIdentifiers)
+        var modulesByModule = [String: Set<String>]()
+        for file in files.values where file.moduleIdentifiers.count > 1 {
+            for module in file.moduleIdentifiers {
+                modulesByModule[module, default: []].formUnion(file.moduleIdentifiers)
+            }
+        }
+        var queue = moduleIdentifiers
+        var index = 0
+        while index < queue.count {
+            let current = queue[index]
+            index += 1
+            for neighbor in modulesByModule[current] ?? [] where visited.insert(neighbor).inserted {
+                queue.append(neighbor)
+            }
+        }
+        return visited
     }
 }
 

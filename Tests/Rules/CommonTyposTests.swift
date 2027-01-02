@@ -532,4 +532,16 @@ final class CommonTyposTests: XCTestCase {
             options: FormatOptions(typoVisibility: .internal)
         )
     }
+
+    func testDisableNextPreservesMultilineLocalDeclarationAndReferences() {
+        let input = """
+        public func render() {
+            // swiftformat:disable:next commonTypos
+            let widht =
+                10
+            print(widht)
+        }
+        """
+        testFormatting(for: input, rule: .commonTypos)
+    }
 }

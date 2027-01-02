@@ -115,13 +115,16 @@ extension Formatter {
         var declared = Set<String>()
         var eligible = Set<String>()
         forEachToken(onlyWhereEnabled: false) { index, token in
+            // Capture enablement before parsing the declaration, since scanning across
+            // linebreaks in a multiline declaration can update `isEnabled`.
+            let declarationEnabled = isEnabled
             guard case let .keyword(keyword) = token,
                   ["let", "var", "func", "class", "actor", "struct", "enum"].contains(keyword),
                   declarationScope(at: index) == .local,
                   let names = namesInDeclaration(at: index)
             else { return }
             declared.formUnion(names)
-            if isEnabled {
+            if declarationEnabled {
                 eligible.formUnion(names)
             }
             if token.isFunctionDeclarationKeyword, let function = parseFunctionDeclaration(keywordIndex: index) {
@@ -129,7 +132,7 @@ extension Formatter {
                     [argument.externalLabel, argument.internalLabel].compactMap { $0 }
                 }
                 declared.formUnion(argumentNames)
-                if isEnabled {
+                if declarationEnabled {
                     eligible.formUnion(argumentNames)
                 }
             }

@@ -28,7 +28,10 @@ public extension FormatRule {
                 typoCorrections[spelling] = correction
             }
         }
-        formatter.renameIdentifiersAndComments(upTo: formatter.options.typoVisibility) { text in
+        formatter.renameIdentifiersAndComments(
+            upTo: formatter.options.typoVisibility,
+            transformID: ["commonTypos", typoCorrections, ignoredTypos] as [AnyHashable]
+        ) { text in
             formatter.correctingCommonTypos(in: text, using: typoCorrections, ignoring: ignoredTypos)
         }
     } examples: {

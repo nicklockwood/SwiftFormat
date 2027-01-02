@@ -82,6 +82,7 @@ public extension FormatRule {
 
         formatter.renameIdentifiersAndComments(
             upTo: formatter.options.acronymVisibility,
+            transformID: ["acronyms", formatter.options.acronyms, formatter.options.preserveAcronyms] as [AnyHashable],
             using: capitalizingAcronyms
         )
     } examples: {

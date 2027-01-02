@@ -82,6 +82,26 @@ final class ParsingHelpersTests: XCTestCase {
         XCTAssertEqual(formatter.startOfMemberCallReceiver(endingAt: dot), bar)
     }
 
+    func testMemberCallReceiverIgnoresStringLiteralBeforeBracketOnNextLine() throws {
+        for (literal, root) in [("\"foo\"", "["), ("\"foo\"", "("), ("\"\"\"\nfoo\n\"\"\"", "[")] {
+            let input = "let foo = \(literal)\n\(root)bar\(root == "[" ? "]" : ")").map { $0 }"
+            let formatter = Formatter(tokenize(input))
+            let dot = try XCTUnwrap(formatter.tokens.lastIndex(of: .operator(".", .infix)))
+            let start = try XCTUnwrap(formatter.tokens.firstIndex(of: .startOfScope(root)))
+            XCTAssertEqual(formatter.startOfMemberCallReceiver(endingAt: dot), start, input)
+        }
+    }
+
+    func testMemberCallReceiverIncludesStringLiteralOnPreviousLine() throws {
+        let formatter = Formatter(tokenize("""
+        let foo = "foo"
+            .map { $0 }
+        """))
+        let dot = try XCTUnwrap(formatter.tokens.firstIndex(where: { $0.string == "." }))
+        let start = try XCTUnwrap(formatter.tokens.firstIndex(where: \.isStringDelimiter))
+        XCTAssertEqual(formatter.startOfMemberCallReceiver(endingAt: dot), start)
+    }
+
     func testParseInlineArrayTypes() {
         for input in [
             """

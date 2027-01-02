@@ -731,6 +731,10 @@ extension Formatter {
                 if tokens[start].isIdentifier || tokens[start].isStringDelimiter {
                     return start
                 }
+                // A `[` or `(` on the line below a string literal starts a new statement.
+                if tokens[prev].isStringDelimiter, !tokens[start].isOperator("."), !onSameLine(prev, start) {
+                    return start
+                }
                 guard let scopeStart = startOfScope(at: prev) else { return nil }
                 start = scopeStart
 

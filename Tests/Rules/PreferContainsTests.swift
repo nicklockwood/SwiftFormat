@@ -951,4 +951,16 @@ final class PreferContainsTests: XCTestCase {
         """
         testFormatting(for: input, output, rule: .preferContains)
     }
+
+    func testConvertArrayLiteralReceiverBelowStringLiteral() {
+        let input = """
+        let title = "foo"
+        ["bar"].filter { $0.isEmpty }.isEmpty
+        """
+        let output = """
+        let title = "foo"
+        !["bar"].contains(where: { $0.isEmpty })
+        """
+        testFormatting(for: input, output, rule: .preferContains)
+    }
 }

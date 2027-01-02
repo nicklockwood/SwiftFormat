@@ -295,7 +295,7 @@ struct SourceFileIndex: Codable, Equatable {
         }
     }
 
-    static let cacheVersion = 17
+    static let cacheVersion = 18
 
     var contentHash: String
     var moduleIdentifiers: [String]
@@ -439,6 +439,7 @@ struct ProjectIndex {
         var typeAndProtocolCountsByModule: [TypeKey: Int]
         var dynamicMemberLookupTypesByModule: [String: Set<String>]
         var noncopyableTypesByModule: [String: Set<String>]
+        var typeAliasTargetsByModule: [TypeKey: Set<String>]
         var typealiasesByModule: [String: [SourceFileIndex.TypealiasDeclaration]]
         var protocolNames: Set<String>
         var conformancesByFile: [String: [SourceFileIndex.TypeConformance]]
@@ -486,6 +487,10 @@ struct ProjectIndex {
 
     private var noncopyableTypesByModule: [String: Set<String>] {
         types.value.noncopyableTypesByModule
+    }
+
+    private var typeAliasTargetsByModule: [TypeKey: Set<String>] {
+        types.value.typeAliasTargetsByModule
     }
 
     private struct FunctionsTable: Codable {
@@ -567,6 +572,7 @@ struct ProjectIndex {
         var memberNamesByModule = [String: MemberNamesByType]()
         var dynamicMemberLookupTypesByModule = [String: Set<String>]()
         var noncopyableTypesByModule = [String: Set<String>]()
+        var typeAliasTargetsByModule = [TypeKey: Set<String>]()
         var typealiasesByModule = [String: [SourceFileIndex.TypealiasDeclaration]]()
         var symbolDeclarationsByModule = [String: [SourceFileIndex.SymbolDeclaration]]()
         // Resolve extension targets across files before trusting their return types.
@@ -603,6 +609,11 @@ struct ProjectIndex {
                     if type.isNoncopyable {
                         noncopyableTypesByModule[module, default: []].insert(type.name.unqualifiedTypeName)
                     }
+                }
+                for typealiasDeclaration in file.typealiases {
+                    guard let target = typealiasDeclaration.referencedTypeName else { continue }
+                    let key = TypeKey(moduleIdentifier: module, name: typealiasDeclaration.name)
+                    typeAliasTargetsByModule[key, default: []].insert(target)
                 }
             }
         }
@@ -702,6 +713,7 @@ struct ProjectIndex {
             typeAndProtocolCountsByModule: typeAndProtocolCountsByModule,
             dynamicMemberLookupTypesByModule: dynamicMemberLookupTypesByModule,
             noncopyableTypesByModule: noncopyableTypesByModule,
+            typeAliasTargetsByModule: typeAliasTargetsByModule,
             typealiasesByModule: typealiasesByModule,
             protocolNames: Set(files.values.flatMap { $0.protocolDeclarations.map(\.name.unqualifiedTypeName) }),
             conformancesByFile: files.mapValues(\.typeConformances)
@@ -853,6 +865,7 @@ struct ProjectIndex {
                 result.typeAndProtocolCountsByModule.merge(table.typeAndProtocolCountsByModule, uniquingKeysWith: +)
                 result.dynamicMemberLookupTypesByModule.merge(table.dynamicMemberLookupTypesByModule) { $0.union($1) }
                 result.noncopyableTypesByModule.merge(table.noncopyableTypesByModule) { $0.union($1) }
+                result.typeAliasTargetsByModule.merge(table.typeAliasTargetsByModule) { $0.union($1) }
                 result.typealiasesByModule.merge(table.typealiasesByModule, uniquingKeysWith: +)
                 result.protocolNames.formUnion(table.protocolNames)
                 result.conformancesByFile.merge(table.conformancesByFile, uniquingKeysWith: +)
@@ -1087,9 +1100,12 @@ struct ProjectIndex {
         return result
     }
 
-    /// Whether the given type is declared in every module containing the current file.
-    func containsType(named name: String, visibleFrom fileURL: URL) -> Bool {
-        let path = fileURL.standardizedFileURL.path
+    /// Whether the given type is declared in every module containing the current file,
+    /// or in any module if there is no file URL.
+    func containsType(named name: String, visibleFrom fileURL: URL? = nil) -> Bool {
+        guard let path = fileURL?.standardizedFileURL.path else {
+            return typeVisibilitiesByModule.values.contains { $0.value[name] != nil }
+        }
         guard let moduleIdentifiers = files[path]?.moduleIdentifiers,
               !moduleIdentifiers.isEmpty
         else { return false }
@@ -1654,11 +1670,26 @@ struct ProjectIndex {
         return moduleIdentifiers.contains { dynamicMemberLookupTypesByModule[$0]?.contains(name) == true }
     }
 
-    /// Whether a project-defined type with the given unqualified name is declared `~Copyable`
-    /// in any module containing the current file.
-    func isNoncopyableType(named name: String, visibleFrom fileURL: URL) -> Bool {
-        let moduleIdentifiers = files[fileURL.standardizedFileURL.path]?.moduleIdentifiers ?? []
-        return moduleIdentifiers.contains { noncopyableTypesByModule[$0]?.contains(name) == true }
+    /// Whether a project-defined type with the given unqualified name is declared `~Copyable`,
+    /// or is a type alias of one that is, in any module containing the current file,
+    /// or in any module if there is no file URL.
+    func isNoncopyableType(named name: String, visibleFrom fileURL: URL? = nil) -> Bool {
+        let moduleIdentifiers = fileURL.map { files[$0.standardizedFileURL.path]?.moduleIdentifiers ?? [] }
+            ?? Array(typeVisibilitiesByModule.keys)
+
+        // Follow type aliases to their targets, visiting each name once.
+        var visited: Set<String> = [name]
+        var pending = [name]
+        while let name = pending.popLast() {
+            for module in moduleIdentifiers {
+                if noncopyableTypesByModule[module]?.contains(name) == true {
+                    return true
+                }
+                let targets = typeAliasTargetsByModule[TypeKey(moduleIdentifier: module, name: name)] ?? []
+                pending += targets.filter { visited.insert($0).inserted }
+            }
+        }
+        return false
     }
 
     /// Project declaration names that can participate in coordinated renaming.
@@ -1874,7 +1905,7 @@ func makeSourceFileIndex(
                         }),
                     isResultBuilder: declaration.attributes.contains("@resultBuilder"),
                     isDynamicMemberLookup: declaration.attributes.contains("@dynamicMemberLookup"),
-                    isNoncopyable: typeDeclaration.conformances.contains { $0.conformance.string == "~Copyable" },
+                    isNoncopyable: typeDeclaration.conformances.contains { formatter.isCopyableSuppression(at: $0.index) },
                     isUsableFromInline: declaration.hasModifier("@usableFromInline")
                 ))
             }

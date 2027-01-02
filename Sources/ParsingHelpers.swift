@@ -3136,6 +3136,20 @@ extension Formatter {
         return nil
     }
 
+    /// Whether the given range contains a `~Copyable` suppression,
+    /// e.g. the declaration of `struct Foo: ~Copyable` or `extension Foo where Self: ~Copyable`
+    func containsCopyableSuppression(in range: Range<Int>) -> Bool {
+        range.contains { isCopyableSuppression(at: $0) }
+    }
+
+    /// Whether the token at the given index is the `~` of a `~Copyable` or `~Swift.Copyable` suppression
+    func isCopyableSuppression(at index: Int) -> Bool {
+        guard tokens[index] == .operator("~", .prefix) else { return false }
+        let nextTokens = Array(tokens[(index + 1)...].lazy.filter { !$0.isSpaceOrCommentOrLinebreak }.prefix(3))
+        return nextTokens.first == .identifier("Copyable")
+            || nextTokens == [.identifier("Swift"), .operator(".", .infix), .identifier("Copyable")]
+    }
+
     /// Parses the inner-most type that contains the given index.
     func parseEnclosingType(containing index: Int, declarations: [Declaration]? = nil) -> TypeDeclaration? {
         guard let startOfScope = startOfScope(at: index) else { return nil }

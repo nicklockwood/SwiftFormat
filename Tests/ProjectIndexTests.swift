@@ -1488,7 +1488,7 @@ final class ProjectIndexTests: XCTestCase {
             moduleIdentifiers: ["App"]
         )
 
-        XCTAssertEqual(SourceFileIndex.cacheVersion, 17)
+        XCTAssertEqual(SourceFileIndex.cacheVersion, 18)
         XCTAssertEqual(try JSONDecoder().decode(
             SourceFileIndex.self,
             from: JSONEncoder().encode(index)
@@ -2058,6 +2058,68 @@ final class ProjectIndexTests: XCTestCase {
         )
         XCTAssertEqual(projectIndex.unqualifiedAccessWarningFunctionNames(visibleFrom: appURL), ["foo", "default"])
         XCTAssertEqual(projectIndex.unqualifiedAccessWarningFunctionNames(visibleFrom: otherURL), [])
+    }
+
+    func testProjectIndexFindsNoncopyableTypesVisibleFromFile() {
+        let source = """
+        struct Foo: ~Copyable {}
+        struct Bar {}
+        struct Box<T>: ~Copyable {}
+        struct Spaced: ~Swift . Copyable {}
+        protocol Resource: ~Copyable {}
+
+        public extension Bar {
+            struct Baaz: ~Swift.Copyable {}
+        }
+
+        typealias FooAlias = Foo
+        typealias NestedAlias = FooAlias
+        typealias BoxAlias = Box<Int>
+        typealias BarAlias = Bar
+        typealias Element = Bar.Element
+        """
+        let fooURL = URL(fileURLWithPath: "/Project/Sources/App/Foo.swift")
+        let appURL = URL(fileURLWithPath: "/Project/Sources/App/App.swift")
+        let otherURL = URL(fileURLWithPath: "/Project/Sources/Other/Other.swift")
+        let projectIndex = ProjectIndex(files: [
+            fooURL.path: makeSourceFileIndex(from: source, moduleIdentifiers: ["App"]),
+            appURL.path: makeSourceFileIndex(from: "", moduleIdentifiers: ["App"]),
+            otherURL.path: makeSourceFileIndex(from: "typealias OtherAlias = Foo", moduleIdentifiers: ["Other"]),
+        ])
+
+        for name in ["Foo", "Baaz", "Spaced", "Resource", "FooAlias", "NestedAlias", "BoxAlias"] {
+            XCTAssertTrue(projectIndex.isNoncopyableType(named: name, visibleFrom: appURL), name)
+            XCTAssertFalse(projectIndex.isNoncopyableType(named: name, visibleFrom: otherURL), name)
+            XCTAssertTrue(projectIndex.isNoncopyableType(named: name), name)
+        }
+        for name in ["Bar", "BarAlias", "Element"] {
+            XCTAssertFalse(projectIndex.isNoncopyableType(named: name, visibleFrom: appURL), name)
+            XCTAssertFalse(projectIndex.isNoncopyableType(named: name), name)
+        }
+
+        // An alias in one module can refer to a type from another
+        XCTAssertTrue(projectIndex.isNoncopyableType(named: "OtherAlias"))
+    }
+
+    func testProjectIndexVisitsEachTypeAliasOnce() {
+        // The aliases share targets, so following every path separately would take minutes
+        let aliases = (0 ..< 40).map { "typealias A\($0) = A\($0 + 1)" }.joined(separator: "\n")
+        let otherAliases = (0 ..< 40).map { "typealias A\($0) = A\($0 + 2)" }.joined(separator: "\n")
+        let source = """
+        struct Foo: ~Copyable {}
+        enum Bar {
+        \(aliases)
+        }
+        enum Baaz {
+        \(otherAliases)
+        }
+        """
+        let fooURL = URL(fileURLWithPath: "/Project/Sources/App/Foo.swift")
+        let projectIndex = ProjectIndex(files: [
+            fooURL.path: makeSourceFileIndex(from: source, moduleIdentifiers: ["App"]),
+        ])
+
+        XCTAssertFalse(projectIndex.isNoncopyableType(named: "A0", visibleFrom: fooURL))
     }
 
     func testSourceFileIndexExtractsClosureFunctionSignatures() {

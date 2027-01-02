@@ -165,18 +165,6 @@ extension Formatter {
         }
         return names
     }
-
-    /// Whether the given range contains a `~Copyable` suppression,
-    /// e.g. the declaration of `struct Foo: ~Copyable` or `extension Foo where Self: ~Copyable`
-    func containsCopyableSuppression(in range: Range<Int>) -> Bool {
-        range.contains { isCopyableSuppression(at: $0) }
-    }
-
-    /// Whether the token at the given index is the `~` of a `~Copyable` suppression
-    func isCopyableSuppression(at index: Int) -> Bool {
-        tokens[index] == .operator("~", .prefix)
-            && next(.nonSpaceOrCommentOrLinebreak, after: index) == .identifier("Copyable")
-    }
 }
 
 extension TypeName {

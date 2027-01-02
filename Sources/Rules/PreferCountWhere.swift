@@ -17,7 +17,10 @@ public extension FormatRule {
         guard formatter.options.swiftVersion >= "6.0" else { return }
 
         formatter.forEach(.identifier("filter")) { filterIndex, _ in
-            guard let nextIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: filterIndex) else { return }
+            // An unqualified filter can be a local function or closure with no count(where:) equivalent.
+            guard formatter.last(.nonSpaceOrCommentOrLinebreak, before: filterIndex) == .operator(".", .infix),
+                  let nextIndex = formatter.index(of: .nonSpaceOrCommentOrLinebreak, after: filterIndex)
+            else { return }
 
             // Parse the `filter` call, which takes exactly one closure
             // and is either `filter { ... }` or `filter({ ... })`

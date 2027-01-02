@@ -2414,4 +2414,53 @@ final class RedundantMemberwiseInitTests: XCTestCase {
         """
         testFormatting(for: input, rule: .redundantMemberwiseInit)
     }
+
+    func testRemoveRedundantInitWithoutSurroundingBlankLines() {
+        let input = """
+        struct Person {
+            let name: String
+            init(name: String) { self.name = name }
+            func greet() {}
+        }
+        """
+        let output = """
+        struct Person {
+            let name: String
+            func greet() {}
+        }
+        """
+        testFormatting(for: input, output, rule: .redundantMemberwiseInit)
+    }
+
+    func testRemoveRedundantInitThatIsFirstMember() {
+        let input = """
+        struct Person {
+            init(name: String) { self.name = name }
+            let name: String
+        }
+        """
+        let output = """
+        struct Person {
+            let name: String
+        }
+        """
+        testFormatting(for: input, output, rule: .redundantMemberwiseInit)
+    }
+
+    func testRemoveRedundantInitFollowedByComment() {
+        let input = """
+        struct Person {
+            let name: String
+            init(name: String) { self.name = name } // synthesized
+            func greet() {}
+        }
+        """
+        let output = """
+        struct Person {
+            let name: String // synthesized
+            func greet() {}
+        }
+        """
+        testFormatting(for: input, output, rule: .redundantMemberwiseInit)
+    }
 }

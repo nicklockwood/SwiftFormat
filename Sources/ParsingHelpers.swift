@@ -4168,10 +4168,12 @@ extension Formatter {
         }
         switch keyword {
         case "let", "var":
-            var index = index + 1
-            var names = Set<String>()
-            processDeclaredVariables(at: &index, names: &names)
-            return names
+            return preservingEnablement {
+                var index = index + 1
+                var names = Set<String>()
+                processDeclaredVariables(at: &index, names: &names)
+                return names
+            }
         case "func", "class", "actor", "struct", "enum":
             guard let name = next(.identifier, after: index) else {
                 return nil

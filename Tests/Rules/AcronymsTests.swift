@@ -317,4 +317,70 @@ final class AcronymsTests: XCTestCase {
         """
         try testProjectFormatting(for: input, input, declarations: declarations)
     }
+
+    func testProjectIndexPreservesDeclarationWhenOtherFileDeclaresTransformedNameLocally() throws {
+        let use = """
+        func next(after id: Identifier) -> Identifier {
+            let childID = Identifier(childId: id.childId + 1)
+            return childID
+        }
+        """
+        let input = """
+        struct Identifier {
+            let childId: Int
+        }
+        """
+        try testProjectFormatting(for: input, input, declarations: use)
+    }
+
+    func testProjectIndexPreservesUsesWhenFileDeclaresTransformedNameLocally() throws {
+        let declarations = """
+        struct Identifier {
+            let childId: Int
+        }
+        """
+        let input = """
+        func next(after id: Identifier) -> Identifier {
+            let childID = Identifier(childId: id.childId + 1)
+            return childID
+        }
+        """
+        try testProjectFormatting(for: input, input, declarations: declarations)
+    }
+
+    func testProjectIndexStillRenamesLocalDeclarationInOwningFile() throws {
+        let otherFile = """
+        func externalCall() {
+            externalApi.tempUrl()
+        }
+        """
+        let input = """
+        func helper() {
+            let tempUrl = ""
+            print(tempUrl)
+        }
+        """
+        let output = """
+        func helper() {
+            let tempURL = ""
+            print(tempURL)
+        }
+        """
+        try testProjectFormatting(for: input, output, declarations: otherFile)
+    }
+
+    func testProjectIndexLocalDeclarationDoesNotRenameUnknownReferencesInOtherFile() throws {
+        let helperFile = """
+        func helper() {
+            let tempUrl = ""
+            print(tempUrl)
+        }
+        """
+        let input = """
+        func externalCall() {
+            externalApi.tempUrl()
+        }
+        """
+        try testProjectFormatting(for: input, input, declarations: helperFile)
+    }
 }

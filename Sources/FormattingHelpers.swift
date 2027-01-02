@@ -58,25 +58,16 @@ extension Formatter {
         }
 
         // Local declarations aren't included in the declaration tree, but are safe to rename.
-        forEachToken { index, token in
-            guard case .keyword = token,
-                  let names = namesInDeclaration(at: index),
-                  declarationScope(at: index) == .local
-            else { return }
-            declaredNames.formUnion(names)
-            eligibleNames.formUnion(names)
-            if token.isFunctionDeclarationKeyword, let function = parseFunctionDeclaration(keywordIndex: index) {
-                let argumentNames = function.arguments.flatMap { argument in
-                    [argument.externalLabel, argument.internalLabel].compactMap { $0 }
-                }
-                declaredNames.formUnion(argumentNames)
-                eligibleNames.formUnion(argumentNames)
-            }
-        }
+        let localNames = localDeclarationNames()
+        declaredNames.formUnion(localNames.declared)
+        eligibleNames.formUnion(localNames.eligible)
 
+        // Include other files' local names when checking transform collisions so every file
+        // makes the same rename decision, while only renaming names eligible in this file.
+        let projectLocalNames = projectDeclarationNames?.localDeclared ?? []
         var renames = [String: String]()
         var transformedNames = [String: [String]]()
-        for name in eligibleNames.subtracting(protectedNames) {
+        for name in eligibleNames.union(projectLocalNames).subtracting(protectedNames) {
             let transformedName = transform(name)
             guard transformedName != name else { continue }
             transformedNames[transformedName, default: []].append(name)
@@ -84,7 +75,9 @@ extension Formatter {
 
         // Avoid introducing an ambiguous reference or combining two distinct declarations.
         for (transformedName, names) in transformedNames
-            where names.count == 1 && !declaredNames.contains(transformedName)
+            where names.count == 1 &&
+            eligibleNames.contains(names[0]) &&
+            !declaredNames.contains(transformedName)
         {
             renames[names[0]] = transformedName
         }
@@ -115,6 +108,36 @@ extension Formatter {
                 break
             }
         }
+    }
+
+    /// Names declared in local scopes (function bodies, closures, conditionals).
+    func localDeclarationNames() -> (declared: Set<String>, eligible: Set<String>) {
+        var declared = Set<String>()
+        var eligible = Set<String>()
+        forEachToken(onlyWhereEnabled: false) { index, token in
+            // Capture enablement before parsing the declaration, since scanning across
+            // linebreaks in a multiline declaration can update `isEnabled`.
+            let declarationEnabled = isEnabled
+            guard case let .keyword(keyword) = token,
+                  ["let", "var", "func", "class", "actor", "struct", "enum"].contains(keyword),
+                  declarationScope(at: index) == .local,
+                  let names = namesInDeclaration(at: index)
+            else { return }
+            declared.formUnion(names)
+            if declarationEnabled {
+                eligible.formUnion(names)
+            }
+            if token.isFunctionDeclarationKeyword, let function = parseFunctionDeclaration(keywordIndex: index) {
+                let argumentNames = function.arguments.flatMap { argument in
+                    [argument.externalLabel, argument.internalLabel].compactMap { $0 }
+                }
+                declared.formUnion(argumentNames)
+                if declarationEnabled {
+                    eligible.formUnion(argumentNames)
+                }
+            }
+        }
+        return (declared: declared, eligible: eligible)
     }
 
     /// Whether renaming this declaration cannot affect a public or serialized API contract.

@@ -512,4 +512,54 @@ final class CommonTyposTests: XCTestCase {
             )
         )
     }
+
+    func testProjectIndexPreservesDeclarationWhenOtherFileHasCollidingLocalTypo() throws {
+        let use = """
+        func compute(box: Box) -> Int {
+            let heigth = box.hieght
+            return heigth
+        }
+        """
+        let input = """
+        struct Box {
+            let hieght: Int
+        }
+        """
+        try testProjectFormatting(
+            for: input,
+            input,
+            declarations: use,
+            options: FormatOptions(typoVisibility: .internal)
+        )
+    }
+
+    func testDisableNextPreservesMultilineLocalDeclarationAndReferences() {
+        let input = """
+        public func render() {
+            // swiftformat:disable:next commonTypos
+            let widht =
+                10
+            print(widht)
+        }
+        """
+        testFormatting(for: input, rule: .commonTypos)
+    }
+
+    func testDisableNextPreservesNestedLocalDeclarationInMultilineExpression() {
+        let input = """
+        public func render() {
+            // swiftformat:disable:next commonTypos
+            let values = [1].map { value in let widht = value
+                return widht
+            } +
+                [2]
+            print(values)
+        }
+        """
+        testFormatting(
+            for: input,
+            rule: .commonTypos,
+            exclude: [.redundantVariable, .wrapMultilineBodies]
+        )
+    }
 }
